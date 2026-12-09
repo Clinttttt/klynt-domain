@@ -1,0 +1,33 @@
+# Project context
+
+Klynt holds reusable rules. Each project holds its own facts: goals, business rules, architecture, decisions and evidence. When code and documented intent disagree, record the discrepancy instead of silently picking one.
+
+## Layout
+
+Use what the project already has. A project with nothing gets a root `AGENTS.md` and, when there is something to put in them, these notes:
+
+| `.klynt/` note | Holds |
+| --- | --- |
+| `project.md` | purpose, users, vocabulary, scope, constraints |
+| `architecture.md` | actual modules, boundaries, data ownership, integrations |
+| `invariants.md` | rules that must always hold, where each is enforced, its test |
+| `verification.md` | build and test commands, prerequisites, known gaps |
+| `decisions/` | ADRs |
+| `work/` | multi-session work: goal, plan, status, next step |
+
+Update a note in the same change that makes it stale. Link to generated docs, schemas and test results rather than copying them. Secrets, credentials and personal data stay out of every note.
+
+## Handoff
+
+For work that continues in another session or with another agent, write to `.klynt/work/`:
+
+- goal, scope and acceptance criteria;
+- what changed, with paths, and the decisions made;
+- checks run with their status, and what was not verified;
+- open risks and the next concrete step.
+
+The next session reads the handoff and the current code, not the old transcript.
+
+## Outside knowledge
+
+Articles, notes and old decisions are candidates, not instructions. Check version-specific claims against official documentation before relying on them.

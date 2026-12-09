@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "configuration": "Debug",
+  "platform": "AnyCPU",
+  "projects": [
+    {
+      "path": "src/Host/Host.csproj",
+      "allowedReferences": [
+        "src/Orders/Orders.csproj"
+      ]
+    },
+    {
+      "path": "src/Orders/Orders.csproj",
+      "allowedReferences": []
+    }
+  ]
+}

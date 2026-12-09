@@ -1,0 +1,2 @@
+# The installer hashes files, so every machine gets the same line endings.
+* text=auto eol=lf

@@ -1,0 +1,4 @@
+# Illustrative option; adopt only if the diagnostic addresses a project need.
+# Merge with the existing .editorconfig after reviewing severity and scope.
+[*.cs]
+dotnet_diagnostic.CA1822.severity = warning

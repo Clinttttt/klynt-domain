@@ -1,0 +1,38 @@
+# Enforcement
+
+Turning rules into checks. When an agent repeats a mistake, prefer, in this order: types and visibility, project references, architecture tests and analyzers, behavior tests, and prose last (see the correction loop in [Trust model](../../klynt%20Agent/core/trust-model.md)).
+
+## Architecture tests
+
+`templates/ArchitectureTests.example.cs` is an xUnit class using the `NetArchTest.Rules` package (test project only). Copy it into the test project, set `Root` to the API's root namespace, and delete rules the layout does not use.
+
+| Test | Goes red when |
+| --- | --- |
+| `Http_edge_does_not_use_persistence` | an endpoint or controller (including its lambdas) uses EF Core or `Infrastructure.Persistence` |
+| `Domain_depends_on_nothing_outside_it` | Domain uses EF Core, ASP.NET Core, EF mapping attributes, Features or Infrastructure |
+| `Infrastructure_does_not_depend_on_features` | shared infrastructure uses a feature type |
+| `Handlers_do_not_use_http_types` | a handler in `Features` uses `HttpContext`, `IHttpContextAccessor`, `IResult`, MVC types or `ClaimsPrincipal` (claims come through `CurrentUser`). When handlers share an interface, select by it (comment in the template) so a handler with another name is still checked |
+| `Slices_do_not_depend_on_each_other` | one use-case folder uses another (`Features/Orders/Refund` injecting `Cancel`'s handler). `Features/Shared` and `Features/{Entity}/Shared` are allowed |
+
+Before trusting a new rule, break it once on purpose and watch it fail.
+
+In an existing project, run the tests once and pass today's offenders to `Check` as a baseline (example at the top of the template). New offenders fail, and a fixed offender fails until it is deleted from the list, so the list only shrinks.
+
+## Compiler and analyzers
+
+- New projects: `Nullable` enabled and `TreatWarningsAsErrors`.
+- Raise a specific analyzer rule to error in `.editorconfig` (`dotnet_diagnostic.<id>.severity = error`) when it catches a mistake that keeps recurring. Example: `templates/editorconfig.example`.
+- `internal` hides types from other assemblies only. Inside one project, the architecture tests enforce the boundaries.
+
+## Project reference check
+
+For multi-project solutions. `scripts/Test-KlyntProjectDependencies.ps1` compares evaluated `ProjectReference` edges with an allow-list and detects cycles. Copy `templates/dependency-policy.example.json` into the project (for example `.klynt/dependency-policy.json`) and list every project with its allowed references.
+
+```powershell
+& 'C:\Klynt Domain\Klynt Architecture\verification\scripts\Test-KlyntProjectDependencies.ps1' -Root 'C:\path\to\project' -Policy 'C:\path\to\project\.klynt\dependency-policy.json'
+```
+
+- Exit codes: 0 PASS, 1 FAIL (undeclared edge or cycle), 2 BLOCKED (invalid policy or evaluation failure).
+- Needs the .NET SDK with MSBuild 17.8 or later. MSBuild evaluation runs project code, so use it on trusted repositories only.
+- It sees direct `ProjectReference` items only: not packages, transitive type use, reflection or runtime calls. Multi-target projects are reported as blocked.
+- Self-test: `scripts/Test-KlyntSafeguards.ps1 -TargetFramework net10.0`.

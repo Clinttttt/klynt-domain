@@ -1,0 +1,29 @@
+# Writing conventions
+
+For Klynt, project context, ADRs, reports and handoffs.
+
+## Voice
+
+| Document | Voice | Example |
+| --- | --- | --- |
+| Instructions, skills, procedures | imperative | Inspect the contract before changing it. |
+| Reference, architecture, facts | neutral third person | The Orders module owns order state. |
+| Status report, handoff | factual; first person only for actions taken | The PostgreSQL test failed. I did not change the schema. |
+| Personal intent | first person, only when Clint wrote or approved it | I want to understand the trade-off before delegating. |
+
+## Precision
+
+- must is an obligation, should a default with stated exceptions, may an option.
+- Describe behavior ("returns 409 on a duplicate reference"), not qualities ("robust", "seamless", "production-grade").
+- Keep each fact in one place and link to it elsewhere.
+- Every paragraph carries a fact, action, constraint, reason or example.
+- Keep exact names of APIs, paths, commands and UI labels.
+
+## Writing for agents (skills, AGENTS.md, Klynt itself)
+
+- State the behavior you want. Use a prohibition only as a hard guardrail, paired with the positive target.
+- Replace "where relevant", "as appropriate" and "proportionate" with the trigger: "when the change touches authorization".
+- End every step on a checkable done-criterion.
+- Delete any line the model already follows unprompted; settle doubts by running a real task with and without it.
+- Put what every task needs in the skill; put what only some tasks need in its own file behind a "read when" pointer.
+- Before adding a rule, try a check (test, analyzer, architecture test): see the correction loop in [Trust model](trust-model.md).

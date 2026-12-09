@@ -1,0 +1,53 @@
+# Creates a new .NET API from the Klynt starter in an empty project folder:
+#   & "<KLYNT_ROOT>\Klynt Architecture\starter\New-KlyntApi.ps1" -Name Todo.Api
+# Files that already exist (README.md, .gitignore) are kept and listed. Shared code comes from Klynt's templates,
+# so the starter and the templates never drift.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidatePattern('^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$')][string]$Name,
+    [string]$Path = (Get-Location).Path
+)
+$ErrorActionPreference = 'Stop'
+
+$architecture = Split-Path -Parent $PSScriptRoot
+$starter = Join-Path $PSScriptRoot 'dotnet-api'
+$Path = [IO.Path]::GetFullPath($Path)
+
+$existingProject = Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.Extension -in '.csproj', '.sln', '.slnx' -and $_.FullName -notmatch '[\\/](bin|obj|node_modules|\.git)[\\/]' } |
+    Select-Object -First 1
+if ($existingProject) { throw "A .NET project already exists ($($existingProject.FullName)). The starter is for new projects; follow the project's own layout instead." }
+
+$plan = New-Object 'System.Collections.Generic.List[object]'
+Get-ChildItem -LiteralPath $starter -Recurse -File -Force |
+    Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
+    ForEach-Object { $plan.Add([pscustomobject]@{ Source = $_.FullName; Target = $_.FullName.Substring($starter.Length + 1); StripHeader = $false }) }
+$shared = [ordered]@{
+    'templates\Result.example.cs'                        = 'src\Project.Api\Domain\Common\Result.cs'
+    'templates\ResultHttp.example.cs'                    = 'src\Project.Api\Infrastructure\Http\ResultHttp.cs'
+    'templates\Endpoints.example.cs'                     = 'src\Project.Api\Abstractions\Endpoints.cs'
+    'templates\ValidationFilter.example.cs'              = 'src\Project.Api\Infrastructure\Http\ValidationFilter.cs'
+    'verification\templates\ArchitectureTests.example.cs' = 'tests\Project.Api.Tests\ArchitectureTests.cs'
+}
+foreach ($entry in $shared.GetEnumerator()) {
+    $plan.Add([pscustomobject]@{ Source = Join-Path $architecture $entry.Key; Target = $entry.Value; StripHeader = $true })
+}
+
+$secretsId = [guid]::NewGuid().ToString()
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$kept = New-Object 'System.Collections.Generic.List[string]'
+foreach ($item in $plan) {
+    $target = Join-Path $Path $item.Target.Replace('Project.Api', $Name)
+    if (Test-Path -LiteralPath $target) { $kept.Add($target); continue }
+    $text = [IO.File]::ReadAllText($item.Source)
+    if ($item.StripHeader) { $text = $text -replace '\A(//[^\n]*\n)+', '' }   # the "copy into ..." notes are for Klynt readers
+    $text = $text.Replace('Project.Api', $Name).Replace('KLYNT_USER_SECRETS_ID', $secretsId)
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+    [IO.File]::WriteAllText($target, $text, $utf8)
+}
+
+Write-Output "Created $Name in $Path ($($plan.Count - $kept.Count) files)."
+if ($kept.Count) { Write-Output ("Kept existing files (merge the starter's version by hand if needed): " + ($kept -join ', ')) }
+Write-Output 'Next: dotnet test (needs Docker). Then replace the Orders example with the real feature, keeping its shape:'
+Write-Output '  delete Features/Orders, Domain/Order.cs, Domain/Errors/OrderErrors.cs, its EF configuration and Infrastructure/Persistence/Migrations, then run'
+Write-Output "  dotnet ef migrations add Initial --project src/$Name --output-dir Infrastructure/Persistence/Migrations"

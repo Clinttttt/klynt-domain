@@ -1,0 +1,12 @@
+using Project.Api.Domain.Common;
+
+namespace Project.Api.Domain.Errors;
+
+internal static class OrderErrors
+{
+    public static Error NotFound(Guid id) =>
+        new("Orders.NotFound", $"Order {id} was not found.", ErrorType.NotFound);
+
+    public static readonly Error AlreadyCancelled =
+        new("Orders.AlreadyCancelled", "The order is already cancelled.", ErrorType.Conflict);
+}

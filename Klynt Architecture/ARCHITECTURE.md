@@ -1,0 +1,54 @@
+# Architecture
+
+Choosing structure. For a scoped change in an existing system, keep its architecture. For a new system, start with the defaults below and move to the next option only when its trigger is true today, not forecast. Code placement inside a project: [Code structure](code-structure.md).
+
+## Topology
+
+| Option | Use when | Costs |
+| --- | --- | --- |
+| Monolith (default) | one deployable meets the need | boundaries erode without architecture tests |
+| Modular monolith | separate business capabilities need clear ownership; one deployment is still enough | module contracts and their enforcement |
+| Microservices | independent deployment, scaling or team ownership is a present, measured need | network failures, data coordination, versioning, observability, operations |
+| Desktop, library, pipeline, serverless | the platform dictates the shape | judge on platform terms |
+
+Fixing a wrong boundary inside one solution is a refactor; across services it is a migration. Prove boundaries in a modular monolith before splitting deployables.
+
+## Modular monolith rules
+
+- A module is a business capability (Orders, Billing), not an entity or a table.
+- One database, one schema per module, one `DbContext` per module that maps only its tables, with its own migrations history table.
+- A `{Module}.PublicApi` project is the only way in: one interface plus request and response records. The implementation is `internal sealed`. Extracting a service later turns that interface into an HTTP client.
+- Inside a module, organize by vertical slices as in Code structure.
+- A module writes only its own tables. Cross-module reads go through the other module's public API; add batch methods to avoid N+1; copy rarely changing data into your own schema through events.
+- One database is not one transaction: a transaction across two `DbContext`s needs one shared connection. Pick consistency by the cost of being wrong: one transaction where a mistake costs money (selling the last item twice), events with an outbox where a retry later is fine (a carrier notification).
+- Architecture tests guard module references. The compiler accepts a "just for today" reference, and agents take the same shortcut.
+- Extract a module only when it needs its own team, release schedule or scaling: first its own host project in the same solution, then HTTP instead of method calls, then a message broker.
+
+## Code organization
+
+| Option | Use when |
+| --- | --- |
+| Vertical slices (default) | work arrives as features; one API, one database |
+| Clean Architecture, four projects | the triggers in Code structure, "Add only when" |
+| Ports and adapters | an external system really varies (two payment providers) or must be faked in tests |
+| Layered by technical role | the existing project already uses it |
+
+## Domain modeling
+
+| Option | Use when |
+| --- | --- |
+| Entities with behavior methods (default) | anything with a lifecycle or rules: order, booking, invoice |
+| Plain records and direct queries | read models and CRUD with no rules |
+| CQRS read models | read and write shapes or load differ materially; same database first |
+| Event sourcing | replaying history is itself a product requirement |
+
+## Boundaries
+
+- Every piece of mutable data has one owner that performs all writes.
+- Dependencies point one way. Break a cycle by moving the rule to its owner; a catch-all `Shared` project only hides the cycle.
+- Enforce invariants in the database as well: unique indexes, foreign keys, check constraints, concurrency tokens. A check in code (`AnyAsync` before insert) cannot stop a competing write.
+- Contracts (HTTP, events, public APIs) evolve by addition. Renaming or removing a field is a breaking change: version it and coordinate consumers.
+
+## Decisions
+
+Record a choice that is costly to reverse as an ADR in the project, using the [ADR template](decisions/adr-template.md). A routine choice needs one line in the report or PR.
