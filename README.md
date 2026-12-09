@@ -1,177 +1,92 @@
 <p align="center">
-  <img src="assets/logo.svg" width="130" alt="Klynt logo">
-</p>
-
-<h1 align="center">Klynt</h1>
-
-<p align="center">
-  <em>House rules for AI coding agents.</em>
+  <img src="assets/banner.webp" width="100%" alt="Klynt. Your AI writes the code. Klynt sets the standard. Engineering standards for Claude Code and Codex.">
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/works%20with-Claude%20Code%20%7C%20Codex-0891b2?style=flat-square" alt="Works with Claude Code and Codex">
-  <img src="https://img.shields.io/badge/.NET-10-0891b2?style=flat-square" alt=".NET 10">
-  <img src="https://img.shields.io/badge/platform-Windows-0891b2?style=flat-square" alt="Windows">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0891b2?style=flat-square" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/Claude_Code-0e7490?style=flat-square" alt="Claude Code">
+  <img src="https://img.shields.io/badge/Codex-0e7490?style=flat-square" alt="Codex">
+  <img src="https://img.shields.io/badge/.NET_10-0e7490?style=flat-square" alt=".NET 10">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0e7490?style=flat-square&labelColor=164e63" alt="MIT license"></a>
 </p>
 
 <p align="center">
-  <a href="#before--after">Before / after</a> &middot;
-  <a href="#install">Install</a> &middot;
-  <a href="#use">Use</a> &middot;
-  <a href="#how-it-works">How it works</a> &middot;
-  <a href="#whats-inside">What's inside</a>
+  <strong>AI writes code fast. Klynt makes it code you can keep.</strong><br>
+  One architecture, automated checks, and proof that the work is done.
 </p>
 
----
+<p align="center">
+  <a href="#get-started"><strong>Get started</strong></a> &nbsp;&middot;&nbsp;
+  <a href="#the-difference">The difference</a> &nbsp;&middot;&nbsp;
+  <a href="#whats-covered">What's covered</a> &nbsp;&middot;&nbsp;
+  <a href="klynt%20Agent/integration/INTEGRATION.md">Documentation</a>
+</p>
 
-An AI agent can write code that works today and is hard to change tomorrow: rules buried in endpoints, a new structure in every feature, "done" without a test.
+## Why Klynt
 
-Klynt gives the agent one set of house rules: **where code goes, how much checking a change needs, and what counts as done.** It is Markdown rules, C# templates and architecture tests. C# and .NET come first; PostgreSQL, Angular and React are covered too.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Consistent architecture</h3>
+      <p>Every feature follows the same structure, so your codebase stays easy to read and safe to change.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Enforced, not suggested</h3>
+      <p>Architecture tests fail when code lands in the wrong place. Quality doesn't depend on the AI remembering.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Proof before done</h3>
+      <p>Riskier changes get deeper checks, and every result is reported honestly: passed, failed or not run.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Light on tokens</h3>
+      <p>One short skill guides every task. Detailed guides load only when the work calls for them.</p>
+    </td>
+  </tr>
+</table>
 
-## Before / after
+## The difference
 
-You ask for a "cancel order" endpoint. A typical first answer:
+> *"Add an endpoint to cancel an order."*
 
-```csharp
-app.MapPost("/api/orders/{id}/cancel", async (Guid id, AppDbContext db) =>
-{
-    var order = await db.Orders.FindAsync(id);
-    if (order is null) return Results.NotFound();
-    if (order.Status == OrderStatus.Cancelled) return Results.BadRequest("Already cancelled");
+| | Typical AI code | With Klynt |
+| :--- | :--- | :--- |
+| **Structure** | Everything in one route | Endpoint, use case and domain, each with one job |
+| **Security** | Anyone can cancel any order | Only the owner can cancel it |
+| **Business rules** | Buried in the route | In the domain, easy to test |
+| **Errors** | Different in every endpoint | One standard format |
+| **Tests** | Often skipped | Required before it's done |
 
-    order.Status = OrderStatus.Cancelled;
-    await db.SaveChangesAsync();
-    return Results.Ok(order);
-});
-```
+[See the code &rarr;](Klynt%20Architecture/code-structure.md#one-use-case)
 
-It runs. But any caller can cancel anyone's order, the business rule is stuck in a route, and the response exposes the database entity.
+## Get started
 
-With Klynt, the same feature is one folder with one job per file:
-
-```text
-Features/Orders/Cancel/
-├── Command.cs     the input, plain values
-├── Endpoint.cs    HTTP only
-└── Handler.cs     the use case, limited to the signed-in user's orders
-```
-
-```csharp
-// Endpoint.cs
-app.MapPost("/api/orders/{id:guid}/cancel",
-    async (Guid id, Handler handler, CancellationToken ct) =>
-        (await handler.Handle(new Command(id), ct)).ToHttpResult())
-   .Produces(204).ProducesProblem(404).ProducesProblem(409);
-
-// Domain/Order.cs: the rule lives in the entity
-public Result Cancel(DateTimeOffset now)
-{
-    if (Status == OrderStatus.Cancelled) return OrderErrors.AlreadyCancelled;
-
-    Status = OrderStatus.Cancelled;
-    CancelledAt = now;
-    return Result.Success();
-}
-```
-
-The full example is in [Code structure](Klynt%20Architecture/code-structure.md#one-use-case).
-
-## Install
-
-Once per computer, in PowerShell:
+**1. Install Klynt** (Windows, with Node.js and Git)
 
 ```powershell
 npm install -g --allow-git=root github:Clinttttt/klynt-domain
 ```
 
-This adds the `klynt` command. `--allow-git=root` lets npm 12 and later install from GitHub.
-
-If Windows answers that running scripts is disabled, allow local scripts once, then try again:
-
-```powershell
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-```
-
-**Needs:** Windows, [Node.js](https://nodejs.org), Git, and Claude Code or Codex. The .NET starter also needs the .NET 10 SDK, and Docker for its tests.
-
-## Use
-
-Open a new terminal in a project:
+**2. Add it to your project**
 
 ```powershell
 klynt install both auto
 ```
 
-Start a new agent session. From then on the agent loads the rules by itself when it works on code.
+**3. Start a new Claude Code or Codex session.** Klynt loads automatically when you work on code.
 
-| Command | Does |
-| --- | --- |
-| `klynt install both auto` | adds Klynt for Claude Code and Codex (or only `claude`, or only `codex`) |
-| `klynt manual` | loads the rules only when you type `/klynt` (Codex: `$klynt`) |
-| `klynt auto` | back to automatic |
-| `klynt status` | shows what is installed here |
-| `klynt remove` | removes it |
+Updates, commands and the .NET starter are in the [documentation](klynt%20Agent/integration/INTEGRATION.md).
 
-The installer refuses to overwrite or delete skill files you have edited.
+## What's covered
 
-**Start a new .NET API** in an empty folder, with one example feature, PostgreSQL, JWT authentication and tests:
-
-```powershell
-& "$(npm root -g)\klynt\Klynt Architecture\starter\New-KlyntApi.ps1" -Name Todo.Api
-```
-
-**Update:** run the install command again, then `klynt install both auto` in your projects.
-
-**Remove from this computer:** `klynt remove` in your projects, then `npm uninstall -g klynt`.
-
-## How it works
-
-1. **One short skill, always the same.** [The rules](klynt%20Agent/integration/templates/engineering-judgment/SKILL.md) are under 1,000 words: look first, pick the depth, put code where it belongs, prove it works.
-2. **Details only when needed.** The skill points to one file per topic. A database task reads the PostgreSQL file; a React task never does.
-3. **Checks before prose.** [Architecture tests](Klynt%20Architecture/verification/VERIFICATION.md) fail when an endpoint touches the database or one feature reaches into another. A test cannot be forgotten; a paragraph can.
-4. **Your project wins.** Instructions in the project's own `AGENTS.md` or `CLAUDE.md` override Klynt.
-
-## What's inside
-
-| Topic | Covers |
-| --- | --- |
-| **Architecture** | |
-| [Code structure](Klynt%20Architecture/code-structure.md) | where code goes, the .NET API layout, Minimal APIs or controllers, templates |
-| [Architecture](Klynt%20Architecture/ARCHITECTURE.md) | monolith or services, layers, domain modeling |
-| [Integration patterns](Klynt%20Architecture/integration-patterns.md) | remote calls, retries, events, outbox, saga |
-| [Enforcement](Klynt%20Architecture/verification/VERIFICATION.md) | architecture tests, analyzers, dependency checks |
-| [ADR template](Klynt%20Architecture/decisions/adr-template.md) | recording a decision that is costly to reverse |
-| **Stacks** | |
-| [.NET](klynt%20Agent/stacks/dotnet/dotnet.md) | EF Core, DI, async, errors, validation, security, testing, logging |
-| [WPF](klynt%20Agent/stacks/dotnet/wpf.md) | desktop apps |
-| [PostgreSQL](klynt%20Agent/stacks/database/postgresql.md) | schema, indexes, locking, safe migrations, PostGIS, Drizzle |
-| [Web](klynt%20Agent/stacks/web/web.md) | API contract, browser sign-in, security, frontend structure |
-| [Angular](klynt%20Agent/stacks/web/angular.md) | Angular 22 |
-| [React and Next.js](klynt%20Agent/stacks/web/react.md) | React 19, Next.js 16, Vite |
-| **Ways of working** | |
-| [Workflows](Klynt%20Mode/MODE.md) | explore, design, diagnose, refactor, review, verify, optimize, ship |
-| [Trust model](klynt%20Agent/core/trust-model.md) | what counts as evidence; what to do when an agent repeats a mistake |
-| [Project context](klynt%20Agent/core/project-context.md) | project notes and handoffs |
-| [Writing conventions](klynt%20Agent/core/writing-conventions.md) | docs, ADRs, editing Klynt |
-| [Philosophy](klynt%20Agent/core/philosophy.md) | the principles behind it |
-| [Installer details](klynt%20Agent/integration/INTEGRATION.md) | what the installer writes, agents without skills, its tests |
-
-## Changing Klynt
-
-Clone it and run setup, so `klynt` uses your copy:
-
-```powershell
-git clone https://github.com/Clinttttt/klynt-domain.git "C:\Klynt Domain"
-& "C:\Klynt Domain\setup.ps1"
-```
-
-Any folder works; run setup again if you move it. Klynt grows only when a real mistake repeats and no check can catch it.
-
-## Credits
-
-Made by [Clint](https://github.com/Clinttttt). The trust model draws on Lauren Tan's public talks about agent-written code; Klynt is an independent adaptation.
+| Area | Guides |
+| :--- | :--- |
+| **Architecture** | [Code structure](Klynt%20Architecture/code-structure.md) &middot; [System design](Klynt%20Architecture/ARCHITECTURE.md) &middot; [Integration patterns](Klynt%20Architecture/integration-patterns.md) &middot; [Architecture tests](Klynt%20Architecture/verification/VERIFICATION.md) |
+| **Backend** | [.NET](klynt%20Agent/stacks/dotnet/dotnet.md) &middot; [PostgreSQL](klynt%20Agent/stacks/database/postgresql.md) |
+| **Web and desktop** | [Web](klynt%20Agent/stacks/web/web.md) &middot; [Angular](klynt%20Agent/stacks/web/angular.md) &middot; [React and Next.js](klynt%20Agent/stacks/web/react.md) &middot; [WPF](klynt%20Agent/stacks/dotnet/wpf.md) |
+| **Workflow** | [Ways of working](Klynt%20Mode/MODE.md) &middot; [Trust model](klynt%20Agent/core/trust-model.md) &middot; [Principles](klynt%20Agent/core/philosophy.md) |
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) &copy; [Clinttttt](https://github.com/Clinttttt). The trust model is inspired by Lauren Tan's talks on agent-written code.

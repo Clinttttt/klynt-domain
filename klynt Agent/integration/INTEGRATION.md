@@ -1,40 +1,75 @@
-# Installing Klynt
+# Klynt documentation
 
-Klynt reaches an agent through two project skills copied from `templates/`:
+[Install](#install) · [Commands](#commands) · [New .NET API](#new-net-api) · [How it works](#how-it-works) · [Change Klynt](#change-klynt)
 
-| Skill | Role |
+## Install
+
+Once per computer, in PowerShell:
+
+```powershell
+npm install -g --allow-git=root github:Clinttttt/klynt-domain
+```
+
+`--allow-git=root` lets npm 12 and later install from GitHub. Then, in each project root:
+
+```powershell
+klynt install both auto
+```
+
+Start a new agent session after any change.
+
+| Task | Do |
 | --- | --- |
-| `klynt` | manual entry point: `/klynt` in Claude Code, `$klynt` in Codex |
-| `engineering-judgment` | the rules; in Automatic mode the agent loads it on its own for coding tasks |
+| Update | run both install commands again |
+| Remove | `klynt remove` in each project, then `npm uninstall -g klynt` |
+| "Running scripts is disabled" | run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, then try again |
 
-The skills read further files from the Klynt folder: `KLYNT_ROOT`, or else the folder they were installed from. Automatic mode is recommended, so the rules load without typing `/klynt`.
+**Needs:** Windows, [Node.js](https://nodejs.org), Git, and Claude Code or Codex.
 
 ## Commands
 
-Once per computer, get the `klynt` command: install Klynt with npm (see the [README](../../README.md#install)), or run `setup.ps1` in a clone, which also sets `KLYNT_ROOT`. Then, in each project root:
+Run in the project root. Add `claude` or `codex` to target one agent; the default is both.
+
+| Command | Does |
+| --- | --- |
+| `klynt install both auto` | installs Klynt; the agent loads the rules on its own for coding tasks (recommended) |
+| `klynt install` | installs Klynt in Manual mode: the rules load when you type `/klynt` (Codex: `$klynt`) |
+| `klynt auto`, `klynt manual` | switches the mode |
+| `klynt status` | shows what is installed |
+| `klynt remove` | removes Klynt from the project |
+
+## New .NET API
+
+In an empty folder:
 
 ```powershell
-klynt install                 # both agents, Manual
-klynt install claude auto     # one agent, Automatic
-klynt auto                    # switch installed agents to Automatic (or: klynt manual)
-klynt status
-klynt remove
+& "$(npm root -g)\klynt\Klynt Architecture\starter\New-KlyntApi.ps1" -Name Todo.Api
 ```
 
-Without the `klynt` launcher:
+Creates a .NET 10 API with one example feature, PostgreSQL, JWT authentication, OpenAPI and tests. Needs the .NET 10 SDK, and Docker for the tests. In a clone, run the same script from the clone's folder.
+
+## How it works
+
+The installer copies two skills from `templates/` into `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex):
+
+| Skill | Role |
+| --- | --- |
+| `engineering-judgment` | the rules, with pointers to one file per topic |
+| `klynt` | the manual entry point |
+
+- The skills read further files from the Klynt folder: `KLYNT_ROOT`, or else the folder they were installed from. Those files are read live; the two copied skills change only when you run `klynt install` again.
+- The installer tracks its files by hash and refuses to overwrite or delete a skill folder that holds edits or unknown files.
+- Instructions in the project's own `AGENTS.md` or `CLAUDE.md` override Klynt.
+
+**Agents without skills:** merge `templates/AGENTS.example.md` into the project's `AGENTS.md`. For Claude Code, `templates/CLAUDE.example.md` (`@AGENTS.md`) imports it.
+
+## Change Klynt
+
+Clone it and run setup, so the `klynt` command uses your copy:
 
 ```powershell
-& 'C:\Klynt Domain\klynt Agent\integration\scripts\Install-Klynt.ps1' -Project 'C:\dev\YourProject' -Agent Both -Activation Automatic
+git clone https://github.com/Clinttttt/klynt-domain.git "C:\Klynt Domain"
+& "C:\Klynt Domain\setup.ps1"
 ```
 
-Skills land in `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex). The installer tracks them by hash and refuses to touch a folder holding edits or unknown files. Start a new agent session after any change.
-
-**After editing or pulling a change to a template, re-run `klynt install <agent> <mode>` in each project.** Installed copies do not update themselves; every other Klynt file is read live.
-
-## Agents without skills
-
-Merge `templates/AGENTS.example.md` into the project's `AGENTS.md`. For Claude Code, `templates/CLAUDE.example.md` (`@AGENTS.md`) imports it.
-
-## Tests
-
-`scripts/Test-KlyntProjectSkill.ps1` exercises install, mode switching, status, removal and the overwrite guards in temporary folders.
+Any folder works; run setup again after moving it. Setup also sets `KLYNT_ROOT`. Read the [writing conventions](../core/writing-conventions.md) first, and after changing the installer run `scripts/Test-KlyntProjectSkill.ps1`.
