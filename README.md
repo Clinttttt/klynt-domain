@@ -81,19 +81,18 @@ The full example is in [Code structure](Klynt%20Architecture/code-structure.md#o
 Once per computer, in PowerShell:
 
 ```powershell
-git clone https://github.com/Clinttttt/klynt-domain.git "C:\Klynt Domain"
-& "C:\Klynt Domain\setup.ps1"
+npm install -g --allow-git=root github:Clinttttt/klynt-domain
 ```
 
-Any folder works. Setup adds the `klynt` command to your account; run it again if you move the folder.
+This adds the `klynt` command. `--allow-git=root` lets npm 12 and later install from GitHub.
 
-If Windows answers that running scripts is disabled, allow local scripts once, then run setup again:
+If Windows answers that running scripts is disabled, allow local scripts once, then try again:
 
 ```powershell
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
-**Needs:** Windows, Git, and Claude Code or Codex. The .NET starter also needs the .NET 10 SDK, and Docker for its tests.
+**Needs:** Windows, [Node.js](https://nodejs.org), Git, and Claude Code or Codex. The .NET starter also needs the .NET 10 SDK, and Docker for its tests.
 
 ## Use
 
@@ -118,14 +117,12 @@ The installer refuses to overwrite or delete skill files you have edited.
 **Start a new .NET API** in an empty folder, with one example feature, PostgreSQL, JWT authentication and tests:
 
 ```powershell
-& "$env:KLYNT_ROOT\Klynt Architecture\starter\New-KlyntApi.ps1" -Name Todo.Api
+& "$(npm root -g)\klynt\Klynt Architecture\starter\New-KlyntApi.ps1" -Name Todo.Api
 ```
 
-**Update:** pull, then run `klynt install both auto` again in your projects.
+**Update:** run the install command again, then `klynt install both auto` in your projects.
 
-```powershell
-git -C $env:KLYNT_ROOT pull
-```
+**Remove from this computer:** `klynt remove` in your projects, then `npm uninstall -g klynt`.
 
 ## How it works
 
@@ -159,9 +156,16 @@ git -C $env:KLYNT_ROOT pull
 | [Philosophy](klynt%20Agent/core/philosophy.md) | the principles behind it |
 | [Installer details](klynt%20Agent/integration/INTEGRATION.md) | what the installer writes, agents without skills, its tests |
 
-## Keeping it small
+## Changing Klynt
 
-Klynt grows only when a real mistake repeats and no check can catch it.
+Clone it and run setup, so `klynt` uses your copy:
+
+```powershell
+git clone https://github.com/Clinttttt/klynt-domain.git "C:\Klynt Domain"
+& "C:\Klynt Domain\setup.ps1"
+```
+
+Any folder works; run setup again if you move it. Klynt grows only when a real mistake repeats and no check can catch it.
 
 ## Credits
 

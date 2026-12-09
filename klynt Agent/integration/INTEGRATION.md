@@ -11,7 +11,7 @@ The skills read further files from the Klynt folder: `KLYNT_ROOT`, or else the f
 
 ## Commands
 
-Once per computer, run `setup.ps1` in the Klynt folder: it adds the `klynt` command and sets `KLYNT_ROOT`. Then, in each project root:
+Once per computer, get the `klynt` command: install Klynt with npm (see the [README](../../README.md#install)), or run `setup.ps1` in a clone, which also sets `KLYNT_ROOT`. Then, in each project root:
 
 ```powershell
 klynt install                 # both agents, Manual
