@@ -12,6 +12,7 @@
   <img src="https://img.shields.io/badge/works%20with-Claude%20Code%20%7C%20Codex-0891b2?style=flat-square" alt="Works with Claude Code and Codex">
   <img src="https://img.shields.io/badge/.NET-10-0891b2?style=flat-square" alt=".NET 10">
   <img src="https://img.shields.io/badge/platform-Windows-0891b2?style=flat-square" alt="Windows">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0891b2?style=flat-square" alt="MIT license"></a>
 </p>
 
 <p align="center">
@@ -170,3 +171,7 @@ Any folder works; run setup again if you move it. Klynt grows only when a real m
 ## Credits
 
 Made by [Clint](https://github.com/Clinttttt). The trust model draws on Lauren Tan's public talks about agent-written code; Klynt is an independent adaptation.
+
+## License
+
+[MIT](LICENSE)

@@ -3,6 +3,7 @@
   "version": "0.10.0",
   "private": true,
   "description": "House rules for AI coding agents",
+  "license": "MIT",
   "repository": "github:Clinttttt/klynt-domain",
   "os": ["win32"],
   "bin": { "klynt": "klynt Agent/integration/scripts/klynt.js" }
