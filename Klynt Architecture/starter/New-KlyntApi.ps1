@@ -21,7 +21,11 @@ if ($existingProject) { throw "A .NET project already exists ($($existingProject
 $plan = New-Object 'System.Collections.Generic.List[object]'
 Get-ChildItem -LiteralPath $starter -Recurse -File -Force |
     Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
-    ForEach-Object { $plan.Add([pscustomobject]@{ Source = $_.FullName; Target = $_.FullName.Substring($starter.Length + 1); StripHeader = $false }) }
+    ForEach-Object {
+        $target = $_.FullName.Substring($starter.Length + 1)
+        if ($target -eq 'gitignore') { $target = '.gitignore' }   # npm leaves .gitignore files out of packages
+        $plan.Add([pscustomobject]@{ Source = $_.FullName; Target = $target; StripHeader = $false })
+    }
 $shared = [ordered]@{
     'templates\Result.example.cs'                        = 'src\Project.Api\Domain\Common\Result.cs'
     'templates\ResultHttp.example.cs'                    = 'src\Project.Api\Infrastructure\Http\ResultHttp.cs'

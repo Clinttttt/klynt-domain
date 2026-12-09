@@ -2,3 +2,6 @@
 .obsidian/
 _archive/
 Welcome.md
+# Build output if the starter is opened in place
+Klynt Architecture/starter/**/bin/
+Klynt Architecture/starter/**/obj/

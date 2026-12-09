@@ -1,0 +1,9 @@
+{
+  "name": "klynt",
+  "version": "0.10.0",
+  "private": true,
+  "description": "House rules for AI coding agents",
+  "repository": "github:Clinttttt/klynt-domain",
+  "os": ["win32"],
+  "bin": { "klynt": "klynt Agent/integration/scripts/klynt.js" }
+}
