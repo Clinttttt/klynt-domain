@@ -59,7 +59,8 @@ Features/Orders/Cancel/
 ```csharp
 // Endpoint.cs
 app.MapPost("/api/orders/{id:guid}/cancel",
-    async (Guid id, Handler handler, CancellationToken ct) => (await handler.Handle(new Command(id), ct)).ToHttpResult())
+    async (Guid id, Handler handler, CancellationToken ct) =>
+        (await handler.Handle(new Command(id), ct)).ToHttpResult())
    .Produces(204).ProducesProblem(404).ProducesProblem(409);
 
 // Domain/Order.cs: the rule lives in the entity
