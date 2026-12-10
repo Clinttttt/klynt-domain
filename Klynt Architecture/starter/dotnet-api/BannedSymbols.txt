@@ -1,0 +1,3 @@
+P:System.DateTime.Now;Depends on the server's time zone. Inject TimeProvider and call GetUtcNow().
+P:System.DateTime.Today;Depends on the server's time zone. Inject TimeProvider and call GetUtcNow().
+P:System.DateTimeOffset.Now;Depends on the server's time zone. Inject TimeProvider and call GetUtcNow().

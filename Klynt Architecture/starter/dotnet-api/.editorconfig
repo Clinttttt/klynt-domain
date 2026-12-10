@@ -22,3 +22,12 @@ csharp_style_expression_bodied_methods = when_on_single_line:suggestion
 csharp_prefer_braces = when_multiline:suggestion
 dotnet_style_qualification_for_field = false:suggestion
 dotnet_style_qualification_for_method = false:suggestion
+
+# Every warning fails the build (TreatWarningsAsErrors).
+# CA2016: pass the CancellationToken on. VSTHRD200: an "Async" suffix on every async method is not our style.
+dotnet_diagnostic.CA2016.severity = warning
+dotnet_diagnostic.VSTHRD200.severity = none
+
+# EF Core writes these files.
+[**/Migrations/*.cs]
+generated_code = true
