@@ -1,4 +1,4 @@
-using Project.Api.Domain;
+using Project.Api.Modules.Orders.Domain;
 
 namespace Project.Api.Tests;
 

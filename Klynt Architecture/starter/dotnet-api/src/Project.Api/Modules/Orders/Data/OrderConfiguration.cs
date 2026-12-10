@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Project.Api.Domain;
+using Project.Api.Modules.Orders.Domain;
 
-namespace Project.Api.Infrastructure.Persistence.Configurations;
+namespace Project.Api.Modules.Orders.Data;
 
 internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 {

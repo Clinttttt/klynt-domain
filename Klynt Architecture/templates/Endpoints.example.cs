@@ -1,9 +1,10 @@
-// One IEndpoint per use case, found by an assembly scan, so a new slice edits no shared file.
+// One IEndpoint per use case, found by an assembly scan, so a new one edits no shared file.
 // Copy into Abstractions/. Program.cs: builder.Services.AddEndpoints(typeof(Program).Assembly); ... app.MapEndpoints();
-// Short type names (Command, Query) repeat across slices; prefix OpenAPI schema ids with the slice (OrdersCreateCommand):
+// Short type names (Command, Query) repeat across use cases; prefix OpenAPI schema ids with module and use case (OrdersCreateCommand):
 //   builder.Services.AddOpenApi(options => options.CreateSchemaReferenceId = type =>
-//       OpenApiOptions.CreateDefaultSchemaReferenceId(type) is { } id && type.Type.Namespace?.Split(".Features.") is [_, var slice]
-//           ? slice.Replace(".", "") + id
+//       OpenApiOptions.CreateDefaultSchemaReferenceId(type) is { } id
+//       && type.Type.Namespace?.Split([".Modules.", ".Features."], StringSplitOptions.None) is [_, var module, var useCase]
+//           ? module + useCase + id
 //           : OpenApiOptions.CreateDefaultSchemaReferenceId(type));
 //   Swashbuckle: options.CustomSchemaIds(type => type.FullName);
 using System.Reflection;

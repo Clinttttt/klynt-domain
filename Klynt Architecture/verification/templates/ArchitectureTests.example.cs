@@ -14,7 +14,7 @@ public sealed class StructureTests
 {
     private static readonly Assembly App = typeof(Program).Assembly;
     private const string Root = "Project.Api";
-    private const string Features = $"{Root}.Features";
+    private const string Modules = $"{Root}.Modules"; // {Root}.Modules.{Module}.Domain, .Data and .Features.{UseCase}
 
     [Fact] // Endpoints and controllers translate HTTP only; data access and rules belong in the handler.
     public void Http_edge_does_not_use_persistence() =>
@@ -25,41 +25,42 @@ public sealed class StructureTests
     [Fact] // Business rules stay free of the web, the database and the other layers.
     public void Domain_depends_on_nothing_outside_it() =>
         Check(Types.InAssembly(App)
-            .That().ResideInNamespace($"{Root}.Domain")
-            .ShouldNot().HaveDependencyOnAny("Microsoft.EntityFrameworkCore", "Microsoft.AspNetCore",
-                "System.ComponentModel.DataAnnotations.Schema", Features, $"{Root}.Infrastructure"));
+            .That().ResideInNamespaceMatching($@"^{Regex.Escape(Root)}\.(Modules\.[^.]+\.)?Domain(\.|$)")
+            .ShouldNot().HaveDependencyOnAny(["Microsoft.EntityFrameworkCore", "Microsoft.AspNetCore",
+                "System.ComponentModel.DataAnnotations.Schema", $"{Root}.Infrastructure", .. InModules("Data"), .. InModules("Features")]));
 
-    [Fact] // Shared infrastructure never reaches into one feature.
+    [Fact] // Shared infrastructure may map a module's entities, but never runs its use cases.
     public void Infrastructure_does_not_depend_on_features() =>
         Check(Types.InAssembly(App)
             .That().ResideInNamespace($"{Root}.Infrastructure")
-            .ShouldNot().HaveDependencyOn(Features));
+            .ShouldNot().HaveDependencyOnAny(InModules("Features")));
 
     [Fact] // Handlers take plain values and return results: the user comes from CurrentUser, the HTTP response from the endpoint.
     public void Handlers_do_not_use_http_types() =>
         Check(Types.InAssembly(App)
             // Handlers that implement a shared interface: select by it instead, so a handler with another name is still checked:
             // .That().ImplementInterface(typeof(ICommandHandler<>))
-            .That().ResideInNamespace(Features).And().HaveNameEndingWith("Handler")
+            .That().ResideInNamespaceMatching($@"^{Regex.Escape(Modules)}\.[^.]+\.Features\.").And().HaveNameEndingWith("Handler")
             .ShouldNot().HaveDependencyOnAny("Microsoft.AspNetCore.Http", "Microsoft.AspNetCore.Mvc", "System.Security.Claims"));
 
-    [Fact] // A use case shares through Domain, Infrastructure or a Shared folder (Features/Shared, Features/{Entity}/Shared), never a sibling slice.
-    public void Slices_do_not_depend_on_each_other()
+    [Fact] // A use case never reaches into another one, in its own module or elsewhere. Shared code sits at the module's root.
+    public void Use_cases_do_not_depend_on_each_other()
     {
-        var depth = Features.Split('.').Length + 2; // {Root}.Features.{Entity}.{UseCase}
-        var slices = App.GetTypes()
-            .Select(type => type.Namespace)
-            .Where(ns => ns is not null && ns.StartsWith(Features + ".") && !ns.Split('.').Contains("Shared")
-                         && ns.Split('.').Length >= depth)
-            .Select(ns => string.Join('.', ns!.Split('.').Take(depth)))
-            .Distinct()
-            .ToArray();
+        var useCases = Namespaces($@"^{Regex.Escape(Modules)}\.[^.]+\.Features\.[^.]+");
+        Assert.NotEmpty(useCases);
 
-        Compare(slices.SelectMany(slice => Types.InAssembly(App)
-            .That().ResideInNamespaceMatching($@"^{Regex.Escape(slice)}(\.|$)")
-            .ShouldNot().HaveDependencyOnAny(slices.Where(other => other != slice).ToArray())
+        Compare(useCases.SelectMany(useCase => Types.InAssembly(App)
+            .That().ResideInNamespaceMatching($@"^{Regex.Escape(useCase)}(\.|$)")
+            .ShouldNot().HaveDependencyOnAny(useCases.Where(other => other != useCase).ToArray())
             .GetResult().FailingTypeNames ?? []));
     }
+
+    private static string[] InModules(string part) =>
+        Namespaces($@"^{Regex.Escape(Modules)}\.[^.]+").Select(module => $"{module}.{part}").ToArray();
+
+    private static string[] Namespaces(string pattern) => App.GetTypes()
+        .Select(type => Regex.Match(type.Namespace ?? "", pattern))
+        .Where(match => match.Success).Select(match => match.Value).Distinct().ToArray();
 
     private static void Check(ConditionList rule, params string[] baseline) =>
         Compare(rule.GetResult().FailingTypeNames ?? [], baseline);

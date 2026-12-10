@@ -1,5 +1,5 @@
 // One result type for expected failures; unexpected faults stay exceptions. Copy into Domain/Common/ of a project
-// that has none; a project with its own result type keeps it. Errors come from per-entity catalogs (Domain/Errors/).
+// that has none; a project with its own result type keeps it. Errors come from one catalog per entity, next to it.
 //   internal static class OrderErrors
 //   {
 //       public static Error NotFound(Guid id) => new("Orders.NotFound", $"Order {id} was not found.", ErrorType.NotFound);

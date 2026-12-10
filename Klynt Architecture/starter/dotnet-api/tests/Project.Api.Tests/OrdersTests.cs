@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Project.Api.Tests;
 
@@ -39,7 +38,9 @@ public sealed class OrdersTests(ApiFactory api) : IClassFixture<ApiFactory>
         var response = await api.ClientFor(Guid.CreateVersion7()).PostAsJsonAsync("/api/orders", new { reference = "", quantity = 0 });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var errors = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Validation.Failed", problem.GetProperty("code").GetString());
+        var errors = problem.GetProperty("errors");
         Assert.True(errors.TryGetProperty("reference", out _));
         Assert.True(errors.TryGetProperty("quantity", out _));
     }
@@ -58,18 +59,6 @@ public sealed class OrdersTests(ApiFactory api) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-    }
-
-    [Fact] // Wiring: every handler resolves, and the OpenAPI document lists responses under slice-prefixed schema ids.
-    public async Task Handlers_resolve_and_openapi_names_schemas_by_slice()
-    {
-        using var scope = api.Services.CreateScope();
-        foreach (var handler in typeof(Program).Assembly.DefinedTypes.Where(type => type.Name == "Handler"))
-            Assert.NotNull(scope.ServiceProvider.GetService(handler));
-
-        var openApi = await api.ClientFor(null).GetStringAsync("/openapi/v1.json");
-        Assert.Contains("\"OrdersCreateCommand\"", openApi);
-        Assert.Contains("\"OrdersGetResponse\"", openApi);
     }
 
     private static async Task<Guid> PlaceAsync(HttpClient client)

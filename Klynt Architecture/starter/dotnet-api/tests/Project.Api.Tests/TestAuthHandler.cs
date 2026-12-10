@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace Project.Api.Tests;
 
-// Signs the request in as the user id in the X-Test-User header; no header means anonymous.
+// Signs the request in as the user id in the X-Test-User header. Without that header the real sign-in cookie decides.
 public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {

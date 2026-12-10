@@ -1,6 +1,6 @@
 using Project.Api.Domain.Common;
 
-namespace Project.Api.Domain.Errors;
+namespace Project.Api.Modules.Orders.Domain;
 
 internal static class OrderErrors
 {

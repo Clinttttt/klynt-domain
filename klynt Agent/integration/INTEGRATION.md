@@ -46,7 +46,7 @@ In an empty folder:
 & "$(npm root -g)\klynt\Klynt Architecture\starter\New-KlyntApi.ps1" -Name Todo.Api
 ```
 
-Creates a .NET 10 API with one example feature, PostgreSQL, JWT authentication, OpenAPI and tests. Needs the .NET 10 SDK, and Docker for the tests. In a clone, run the same script from the clone's folder.
+Creates a .NET 10 API with sign-in, one example feature, PostgreSQL, OpenAPI and tests. Needs the .NET 10 SDK, and Docker for the tests. In a clone, run the same script from the clone's folder.
 
 ## How it works
 

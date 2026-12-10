@@ -1,48 +1,32 @@
-// Permission-based authorization: each role maps to "module.action" permissions in one place, the permissions travel
-// as claims in the access token, and each endpoint requires one permission. Copy into Infrastructure/Authentication/.
-// Register: builder.Services.AddAuthorization(); builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
-// Endpoint:   .RequireAuthorization(new PermissionAuthorizeAttribute(Modules.Orders, Permissions.Update))
-// Controller: [PermissionAuthorize(Modules.Orders, Permissions.Update)]
+// Permission-based authorization: one place says which role holds which "module.action" permission, and each endpoint
+// requires one. It reads the role claim, so it works with the starter's sign-in and with an outside identity provider.
+// Copy into Infrastructure/Authentication/.
+// Register: services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
+// Endpoint:   .RequireAuthorization(new PermissionAuthorizeAttribute(Permissions.OrdersUpdate))
+// Controller: [PermissionAuthorize(Permissions.OrdersUpdate)]
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 
 namespace Project.Api.Infrastructure.Authentication;
 
-public static class Modules
-{
-    public const string Orders = "orders";
-}
-
 public static class Permissions
 {
-    public const string View = "view";
-    public const string Create = "create";
-    public const string Update = "update";
-    public const string Delete = "delete";
-}
+    public const string OrdersView = "orders.view";
+    public const string OrdersUpdate = "orders.update";
 
-public static class CustomClaimTypes
-{
-    public const string Permission = "permission";
-}
-
-public static class RolePermissions
-{
     private static readonly Dictionary<string, string[]> ByRole = new()
     {
-        ["Owner"] = [Of(Modules.Orders, Permissions.View), Of(Modules.Orders, Permissions.Create),
-                     Of(Modules.Orders, Permissions.Update), Of(Modules.Orders, Permissions.Delete)],
-        ["Viewer"] = [Of(Modules.Orders, Permissions.View)],
+        ["Admin"] = [OrdersView, OrdersUpdate],
+        ["User"] = [OrdersView],
     };
 
-    public static IReadOnlyList<string> For(string role) => ByRole.GetValueOrDefault(role) ?? [];
-
-    public static string Of(string module, string permission) => $"{module}.{permission}";
+    public static bool Holds(string role, string permission) => ByRole.TryGetValue(role, out var held) && held.Contains(permission);
 }
 
-public sealed class PermissionAuthorizeAttribute(string module, string permission)
+public sealed class PermissionAuthorizeAttribute(string permission)
     : AuthorizeAttribute, IAuthorizationRequirement, IAuthorizationRequirementData
 {
-    public string RequiredPermission { get; } = RolePermissions.Of(module, permission);
+    public string RequiredPermission { get; } = permission;
 
     public IEnumerable<IAuthorizationRequirement> GetRequirements() { yield return this; }
 }
@@ -51,7 +35,7 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
 {
     protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionAuthorizeAttribute requirement)
     {
-        if (context.User.HasClaim(CustomClaimTypes.Permission, requirement.RequiredPermission))
+        if (context.User.FindAll(ClaimTypes.Role).Any(role => Permissions.Holds(role.Value, requirement.RequiredPermission)))
             context.Succeed(requirement);
 
         return Task.CompletedTask;

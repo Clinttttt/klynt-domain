@@ -18,7 +18,7 @@ House choices and pitfalls that differ from what a model writes by default. Read
 ## ASP.NET Core
 
 - Endpoints stay thin (Code structure).
-- Validation: input shape in the slice's FluentValidation `Validator` (Code structure, Placement rules), business rules in the domain, uniqueness and relations in the database; each catches what the others cannot. `ValidationBehavior` and `ValidationFilter` replace the unsupported `FluentValidation.AspNetCore` auto-validation package.
+- Validation: input shape in the use case's FluentValidation `Validator` (Code structure, Placement rules), business rules in the domain, uniqueness and relations in the database; each catches what the others cannot. `ValidationBehavior` and `ValidationFilter` replace the unsupported `FluentValidation.AspNetCore` auto-validation package.
 - Errors leave as ProblemDetails. Responses carry the error code and a safe message, never exception text or stack traces.
 - Authorization: `RequireAuthorization(policy)` on the endpoint plus an owner or tenant filter in the handler. Authentication proves identity, not access to this record.
 - Pass the endpoint's `CancellationToken` into every async call.
@@ -69,8 +69,8 @@ app.UseStatusCodePages();   // errors without a body (401, 403, unknown route) g
 - Secrets live in user-secrets locally and a secret store when deployed; never in `appsettings.json`, code, logs or docs.
 - Every query returning user data filters by owner or tenant in the handler. Test the cross-user case: user A asks for user B's id and gets 404.
 - Passwords through ASP.NET Core Identity or `PasswordHasher<T>`, encryption through the Data Protection API; hand-written crypto is never acceptable.
-- Authorization by permission: each role maps to `module.action` permissions in one place and each endpoint requires one. Self-issued tokens carry the permissions as claims (`Klynt Architecture/templates/Permissions.example.cs`); with another issuer, each permission is a policy over its roles in `AuthenticationServices`: `.AddPolicy("orders.update", p => p.RequireRole("Admin"))`.
-- Self-issued JWTs (`Klynt Architecture/templates/TokenService.example.cs`): access tokens live 15 minutes, so a role change lands at the next refresh. Refresh tokens are 32 random bytes stored as a SHA-256 hash, rotated on every refresh and revoked on logout. The signing key comes from user-secrets or a secret store.
+- Sign-in: the starter's cookie sign-in, or tokens from an identity provider; the API never issues its own JWTs ([.NET API](../../../Klynt%20Architecture/dotnet-api.md#sign-in)).
+- Permissions (trigger: Code structure): one class maps each role to `module.action` permissions and each endpoint requires one (`Klynt Architecture/templates/Permissions.example.cs`).
 - Raw SQL through `FromSql($"... {id}")` (parameterized). String concatenation into SQL is an injection bug.
 
 ## Testing

@@ -1,10 +1,14 @@
 using Microsoft.EntityFrameworkCore;
+using Project.Api.Abstractions;
 using Project.Api.Domain.Common;
-using Project.Api.Domain.Errors;
 using Project.Api.Infrastructure.Authentication;
+using Project.Api.Infrastructure.Http;
 using Project.Api.Infrastructure.Persistence;
+using Project.Api.Modules.Orders.Domain;
 
-namespace Project.Api.Features.Orders.Cancel;
+namespace Project.Api.Modules.Orders.Features.Cancel;
+
+internal sealed record Command(Guid OrderId);
 
 internal sealed class Handler(AppDbContext db, CurrentUser user, TimeProvider clock)
 {
@@ -20,4 +24,11 @@ internal sealed class Handler(AppDbContext db, CurrentUser user, TimeProvider cl
         await db.SaveChangesAsync(ct);
         return Result.Success();
     }
+}
+
+internal sealed class Endpoint : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app) =>
+        app.MapPost("/api/orders/{id:guid}/cancel",
+            async (Guid id, Handler handler, CancellationToken ct) => (await handler.Handle(new Command(id), ct)).ToHttpResult());
 }

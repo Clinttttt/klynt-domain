@@ -31,7 +31,7 @@ Risk beats size: a one-line authorization change is Rigorous.
 | Endpoint / controller | bind the request, declare the auth policy, call one handler, map its result to HTTP | uses `DbContext`, branches on business data, or grows past ~15 lines → move the logic into the handler |
 | Handler (one per use case) | run the use case: load, call domain methods, save, return a result | takes `HttpContext`, returns `IResult`/`IActionResult`, or calls another handler → take plain values, return a result |
 | Domain entity | invariants and state changes, exposed as methods | state set from outside (`order.Status = ...`), EF attributes, I/O → add a method such as `order.Cancel(now)` |
-| Infrastructure | `DbContext`, EF configuration, external clients shared by 2+ features | business rules → move them to the entity or handler |
+| Infrastructure | `DbContext`, EF configuration, external clients shared by 2+ modules | business rules → move them to the entity or handler |
 | `Program.cs` / DI | wiring and middleware order | logic → move it to its owner |
 
 Names vary by project (handler, use case, application service); the split does not.
@@ -56,7 +56,7 @@ Changing business meaning, deleting or migrating data, exposing data, breaking a
 | Trigger | File |
 | --- | --- |
 | Placing endpoint, handler, validator, domain or persistence code; before adding an interface, layer, library or pattern | `Klynt Architecture/code-structure.md` |
-| New .NET API; no existing use case to copy; Minimal APIs or controllers; result, validation, mediator, permission or token setup | `Klynt Architecture/dotnet-api.md` |
+| New .NET API; no existing use case to copy; Minimal APIs or controllers; result, validation, mediator, sign-in or permission setup | `Klynt Architecture/dotnet-api.md` |
 | Choosing structure: new project or module, monolith vs services, layers, DDD, CQRS | `Klynt Architecture/ARCHITECTURE.md` |
 | .NET specifics: solution setup, EF Core, DI, async, errors and exceptions, validation, security, testing, logging, performance | the matching section of `klynt Agent/stacks/dotnet/dotnet.md` |
 | WPF desktop code | `klynt Agent/stacks/dotnet/wpf.md` |

@@ -10,54 +10,47 @@ Start in the empty project folder with the starter:
 & "<KLYNT_ROOT>\Klynt Architecture\starter\New-KlyntApi.ps1" -Name Todo.Api
 ```
 
-It creates the solution, `Directory.Build.props`, `Directory.Packages.props`, `.editorconfig` and the layout below, with one example feature (Orders: create, get, cancel) on PostgreSQL, JWT bearer authentication, OpenAPI, and passing tests (xUnit, `WebApplicationFactory`, Testcontainers, architecture tests). Build the first real feature in the example's shape, then delete the example; the script prints the steps.
+It creates the solution, `Directory.Build.props`, `Directory.Packages.props`, `.editorconfig` and the layout below on PostgreSQL, with sign-in (`Modules/Accounts`), an example module (`Modules/Orders`: create, get, cancel), OpenAPI and passing tests (xUnit, `WebApplicationFactory`, Testcontainers, architecture tests). Build the first real feature in the example's shape, then delete the example; the script prints the steps.
 
-One project, Minimal APIs, one folder per use case:
+One project, Minimal APIs, one folder per module (a business area), one file per use case:
 
 ```text
 src/Project.Api/
-├── Features/{Entity}/{UseCase}/   Command.cs or Query.cs, Handler.cs, Endpoint.cs, Validator.cs (only with input rules), Response.cs
-├── Features/{Entity}/Shared/      types several use cases of that entity share (response record, cache keys)
-├── Features/{Entity}/             services only this feature uses (TokenService), {Entity}Module.cs registering them
-├── Domain/                        entities, Common/ (BaseEntity, Result), Errors/{Entity}Errors.cs
-├── Infrastructure/                Persistence/, Authentication/ (CurrentUser, permissions), Http/ (ResultHttp), providers shared by 2+ features
-├── Abstractions/                  IEndpoint; Messaging/ only with a mediator
-├── Behaviors/                     ValidationBehavior, only with a mediator
-├── DependencyInjection/           one AddX() extension per concern: ApplicationServices, PersistenceServices, AuthenticationServices
-└── Program.cs                     the AddX() calls, the middleware order, app.MapEndpoints()
+├── Modules/{Module}/            what only this module uses: shared response records, services (SessionCookie)
+│   ├── Domain/                  entities, {Entity}Errors.cs
+│   ├── Data/                    EF Core configurations
+│   └── Features/{UseCase}.cs    Command or Query, Response, Validator (only with input rules), Handler, Endpoint
+├── Domain/Common/               BaseEntity, Result
+├── Infrastructure/              Persistence/ (AppDbContext, Migrations/), Authentication/ (CurrentUser, Permissions), Http/ (ResultHttp, Csrf), providers 2+ modules use
+├── Abstractions/                IEndpoint; Messaging/ only with a mediator
+├── Behaviors/                   ValidationBehavior, only with a mediator
+├── DependencyInjection/         one AddX() extension per concern: ApplicationServices, PersistenceServices, AuthenticationServices
+└── Program.cs                   the AddX() calls, the middleware order, app.MapEndpoints()
 ```
 
-- The folder names the use case, so files and types name only their role: `Features/Orders/Cancel/Handler.cs` holds `Handler` in namespace `Project.Api.Features.Orders.Cancel`. Code outside the slice writes `Cancel.Command`.
-- Short names repeat across slices, so OpenAPI schema ids take the slice as a prefix (`OrdersCreateCommand`); the starter sets this, `Endpoints.example.cs` shows it for other projects.
-- `ToHttpResult()` hides the response types from OpenAPI, so each endpoint declares them: `.Produces<Response>(201)`, `.ProducesProblem(404)`, `.ProducesValidationProblem()`.
-- Omit files a slice does not need. Past ~50 slices, add a domain-area level: `Features/Ordering/PlaceOrder/`.
+- The namespace ends in the use case: `Modules/Orders/Features/Cancel.cs` holds `Command` and `Handler` in `Project.Api.Modules.Orders.Features.Cancel`. The short names never clash, and code outside writes `Cancel.Command`.
+- A file past ~200 lines becomes a folder with one file per type, in the same namespace.
+- `ToHttpResult()` and `ToCreated(...)` return typed results, so OpenAPI lists every response. An endpoint that does more states its return type: `async Task<Results<Ok<AccountResponse>, ApiProblem>> (...) =>`.
+- OpenAPI schema ids start with module and use case (`OrdersCreateCommand`); the starter sets this, `Endpoints.example.cs` shows it for other projects.
 
 ## Minimal APIs or controllers
 
 | Use | When |
 | --- | --- |
-| Minimal APIs (default) | new APIs, as Microsoft recommends for new projects; one `Endpoint.cs` per slice |
+| Minimal APIs (default) | new APIs, as Microsoft recommends for new projects; one `Endpoint` per use case |
 | Controllers | the project already uses them, or it needs custom model binders or validators (`IModelBinder`, `IModelValidator`), application parts or OData |
 
-Controllers inherit `ApiBaseController`, live in the feature folder (`Features/Orders/OrdersController.cs`) and keep each action to one handler call ending in `ToHttpResult()`, like an endpoint.
+Controllers inherit `ApiBaseController`, live at the module's root (`Modules/Orders/OrdersController.cs`) and keep each action to one handler call ending in `ToHttpResult()`, like an endpoint.
 
 ## One use case
 
 ```csharp
-// Features/Orders/Cancel/Command.cs: the input, plain values only
-internal sealed record Command(Guid OrderId);
+// Modules/Orders/Features/Cancel.cs
+namespace Project.Api.Modules.Orders.Features.Cancel;
 
-// Features/Orders/Cancel/Endpoint.cs: HTTP only
-internal sealed class Endpoint : IEndpoint
-{
-    public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/api/orders/{id:guid}/cancel",
-            async (Guid id, Handler handler, CancellationToken ct) => (await handler.Handle(new Command(id), ct)).ToHttpResult())
-           .Produces(204).ProducesProblem(404).ProducesProblem(409);
-}
+internal sealed record Command(Guid OrderId);   // the input, plain values only
 
-// Features/Orders/Cancel/Handler.cs: the use case
-internal sealed class Handler(AppDbContext db, CurrentUser user, TimeProvider clock)
+internal sealed class Handler(AppDbContext db, CurrentUser user, TimeProvider clock)   // the use case
 {
     public async Task<Result> Handle(Command command, CancellationToken ct)
     {
@@ -73,7 +66,14 @@ internal sealed class Handler(AppDbContext db, CurrentUser user, TimeProvider cl
     }
 }
 
-// Domain/Order.cs: the business rule, a method on Order
+internal sealed class Endpoint : IEndpoint   // HTTP only
+{
+    public void MapEndpoint(IEndpointRouteBuilder app) =>
+        app.MapPost("/api/orders/{id:guid}/cancel",
+            async (Guid id, Handler handler, CancellationToken ct) => (await handler.Handle(new Command(id), ct)).ToHttpResult());
+}
+
+// Modules/Orders/Domain/Order.cs: the business rule, a method on Order
 public Result Cancel(DateTimeOffset now)
 {
     if (Status == OrderStatus.Cancelled) return OrderErrors.AlreadyCancelled;
@@ -86,6 +86,17 @@ public Result Cancel(DateTimeOffset now)
 
 With a mediator, `Command` implements `ICommand`, `Handler` implements `ICommandHandler<Command>`, the endpoint takes `ISender` and calls `sender.Send(command, ct)`, and validation runs in `ValidationBehavior`, which skips any request that does not return `Result`.
 
+## Sign-in
+
+`Modules/Accounts` signs people in to a web app with a username and password: `POST /api/auth/register`, `/login`, `/logout`, and `GET /api/auth/session`, which the frontend calls when it starts.
+
+- ASP.NET Core keeps the sign-in in an encrypted HttpOnly cookie and renews it. Each sign-in is also a database row checked on every request, so logout and a role change take effect at once.
+- A signed-in request that changes data repeats the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header.
+- First admin: register, then `dotnet run --project src/Project.Api -- make-admin <username>`.
+- Deployed: keep the Data Protection keys in shared storage, or each deployment signs everyone out. Behind a proxy, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, or all users share one sign-in limit.
+- Mobile apps, other services and company accounts get their tokens from an identity provider (OpenID Connect; `AddJwtBearer` in the API). The API never issues its own JWTs, as Microsoft advises.
+- A project without sign-in copies the starter's `Modules/Accounts`, `Csrf.cs`, `AuthenticationServices.cs` and their lines in `Program.cs`.
+
 ## Templates
 
 The starter already contains `Result`, `ResultHttp`, `Endpoints`, `ValidationFilter` and the architecture tests. Copy the others from `Klynt Architecture/templates/` when their trigger fires. In a project not made from the starter, copy any template when the project has nothing that does the job; a project with its own version keeps it.
@@ -97,5 +108,4 @@ The starter already contains `Result`, `ResultHttp`, `Endpoints`, `ValidationFil
 | `ValidationFilter.example.cs` | requests have input rules and there is no mediator | `Infrastructure/Http/` |
 | `Messaging.example.cs` | its trigger in Code structure fires | `Abstractions/Messaging/`, `Behaviors/` |
 | `ApiBaseController.example.cs` | the API uses controllers | `Infrastructure/Http/` |
-| `Permissions.example.cs` | roles grant different actions and the API issues its own tokens | `Infrastructure/Authentication/` |
-| `TokenService.example.cs` | the API issues its own JWTs | `Features/Authentication/` |
+| `Permissions.example.cs` | its trigger in Code structure fires | `Infrastructure/Authentication/` |

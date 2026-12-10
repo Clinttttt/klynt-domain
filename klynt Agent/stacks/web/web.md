@@ -28,7 +28,7 @@ Errors are ProblemDetails with a stable `code` extension (`Orders.AlreadyCancell
 ## Sign-in from a browser
 
 - Session in an HttpOnly, Secure, `SameSite=Lax` cookie. When the identity provider issues tokens, the backend keeps them (backend-for-frontend) and the browser holds only the cookie. Tokens in `localStorage` or `sessionStorage` are readable by any injected script.
-- Cookie sign-in needs CSRF protection on every state-changing request: ASP.NET Core antiforgery with the token sent in a header.
+- Cookie sign-in needs CSRF protection on every state-changing request: ASP.NET Core antiforgery with the token sent in a header. The .NET starter does both ([.NET API](../../../Klynt%20Architecture/dotnet-api.md#sign-in)).
 - Mobile apps are not browsers: tokens there go in the platform's secure storage.
 - Same origin first: serve the SPA from the API's origin, and in development proxy `/api` through the dev server. Then CORS is not needed.
 - When CORS is needed, list the exact origins from configuration. `SetIsOriginAllowed(_ => true)` with credentials lets any site call the API as the user.
@@ -48,7 +48,7 @@ Mapped to OWASP Top 10:2025.
 
 ## Frontend structure
 
-- Folders by feature, mirroring the API slices: `core/` (interceptors, guards, auth, layout shell), `shared/` (presentational components, pipes, pure utilities, no HTTP), `features/{feature}/`. A feature never imports another feature; code two features need moves to `shared/` or `core/`.
+- Folders by feature, mirroring the API's modules: `core/` (interceptors, guards, auth, layout shell), `shared/` (presentational components, pipes, pure utilities, no HTTP), `features/{feature}/`. A feature never imports another feature; code two features need moves to `shared/` or `core/`.
 - One API client per feature returns typed data; components never build URLs. The API base URL lives in one place.
 - Server state (data from the API, which can go stale) lives in the data layer: `httpResource`, TanStack Query, Server Components. Client state (open dialog, draft, selected tab) lives in the component, or in a feature store when siblings share it. A global store waits until many features write the same state.
 - Every async view has loading, empty, error and success states.

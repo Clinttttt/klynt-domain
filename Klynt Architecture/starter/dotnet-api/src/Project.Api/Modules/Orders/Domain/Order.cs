@@ -1,11 +1,10 @@
 using Project.Api.Domain.Common;
-using Project.Api.Domain.Errors;
 
-namespace Project.Api.Domain;
+namespace Project.Api.Modules.Orders.Domain;
 
-public enum OrderStatus { Placed, Cancelled }
+internal enum OrderStatus { Placed, Cancelled }
 
-public sealed class Order : BaseEntity
+internal sealed class Order : BaseEntity
 {
     private Order() { }
 

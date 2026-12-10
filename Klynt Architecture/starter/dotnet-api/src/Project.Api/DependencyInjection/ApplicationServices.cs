@@ -14,7 +14,7 @@ internal static class ApplicationServices
 
         services.AddEndpoints(assembly);
         foreach (var handler in assembly.DefinedTypes.Where(type => type is { Name: "Handler", IsClass: true, IsAbstract: false }))
-            services.TryAddScoped(handler);   // one Handler per use-case folder, so a new slice edits no shared file
+            services.TryAddScoped(handler);   // one Handler per use case, so a new one edits no shared file
 
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
         ValidatorOptions.Global.PropertyNameResolver = (_, member, _) =>   // error keys match the JSON field names
@@ -22,9 +22,10 @@ internal static class ApplicationServices
 
         services.AddProblemDetails();
         services.AddSingleton(TimeProvider.System);
-        services.AddOpenApi(options => options.CreateSchemaReferenceId = type =>   // short names repeat across slices: prefix the slice
-            OpenApiOptions.CreateDefaultSchemaReferenceId(type) is { } id && type.Type.Namespace?.Split(".Features.") is [_, var slice]
-                ? slice.Replace(".", "") + id
+        services.AddOpenApi(options => options.CreateSchemaReferenceId = type =>   // short names repeat: OrdersCreateCommand
+            OpenApiOptions.CreateDefaultSchemaReferenceId(type) is { } id
+            && type.Type.Namespace?.Split([".Modules.", ".Features."], StringSplitOptions.None) is [_, var module, var useCase]
+                ? module + useCase + id
                 : OpenApiOptions.CreateDefaultSchemaReferenceId(type));
         return services;
     }
