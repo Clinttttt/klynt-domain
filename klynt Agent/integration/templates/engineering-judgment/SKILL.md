@@ -12,7 +12,7 @@ Klynt lives at `KLYNT_ROOT` (default `C:\Klynt Domain`); the paths below are rel
 - Read the project instructions and the code your change touches, including its callers and tests.
 - Find one existing example of what you are adding (endpoint, handler, test) and copy its shape. The codebase is the biggest prompt: new code looks like the code around it.
 - When that example breaks a house rule below, write the new code by the house rule, leave the old code alone, and name the mismatch in your report.
-- A new .NET API starts from the Klynt starter (`Klynt Architecture/code-structure.md`, "New .NET API"), so the first feature already has an example to copy.
+- A new .NET API starts from the Klynt starter (`Klynt Architecture/dotnet-api.md`), so the first feature already has an example to copy.
 
 ## 2. Pick the depth
 
@@ -55,7 +55,8 @@ Changing business meaning, deleting or migrating data, exposing data, breaking a
 
 | Trigger | File |
 | --- | --- |
-| Placing endpoint, handler, validator, domain or persistence code; starting a new .NET API; Minimal APIs or controllers; result, permission or token setup | `Klynt Architecture/code-structure.md` |
+| Placing endpoint, handler, validator, domain or persistence code; before adding an interface, layer, library or pattern | `Klynt Architecture/code-structure.md` |
+| New .NET API; no existing use case to copy; Minimal APIs or controllers; result, validation, mediator, permission or token setup | `Klynt Architecture/dotnet-api.md` |
 | Choosing structure: new project or module, monolith vs services, layers, DDD, CQRS | `Klynt Architecture/ARCHITECTURE.md` |
 | .NET specifics: solution setup, EF Core, DI, async, errors and exceptions, validation, security, testing, logging, performance | the matching section of `klynt Agent/stacks/dotnet/dotnet.md` |
 | WPF desktop code | `klynt Agent/stacks/dotnet/wpf.md` |
