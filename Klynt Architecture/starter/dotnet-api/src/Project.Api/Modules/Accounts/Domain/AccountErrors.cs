@@ -10,7 +10,4 @@ internal static class AccountErrors
     // One error for an unknown username and a wrong password, so sign-in does not reveal which usernames exist.
     public static readonly Error InvalidCredentials =
         new("Accounts.InvalidCredentials", "Invalid username or password.", ErrorType.Unauthorized);
-
-    public static Error NotFound(string username) =>
-        new("Accounts.NotFound", $"No account is named '{username}'.", ErrorType.NotFound);
 }

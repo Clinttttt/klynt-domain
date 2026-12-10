@@ -10,6 +10,7 @@ Keep the project's layout. Put new code in the part that owns it within that lay
 
 - Commands and queries carry plain values. The endpoint turns `HttpContext`, `ClaimsPrincipal` and `IFormFile` into those values.
 - A module is a business area (Orders, Accounts). Its use cases are private to it; other modules may use its `Domain` entities, changing them only through their methods.
+- Same steps with a different value is one use case: `ChangeRole`, not `MakeAdmin` and `MakeMember`. A new file needs different rules: `Cancel`, `Approve`.
 - A use case never calls another one. Behavior two use cases share goes to the entity, a provider, or a domain event.
 - A type or provider that one module uses lives at that module's root; it moves to `Infrastructure/` when a second module uses it.
 - Entities inherit `BaseEntity` (`public Guid Id { get; private init; } = Guid.CreateVersion7();`), are created through a factory method that enforces invariants, and change state through methods. Time arrives as a parameter, stored as UTC. EF mapping lives in the module's `Data/`.
@@ -28,6 +29,7 @@ Keep the project's layout. Put new code in the part that owns it within that lay
 | Validator | the request has input rules | none |
 | Mediator (CQRS messages, pipeline behaviors) | the owner asks for one, or handlers also run outside HTTP (jobs, consumers) and need the same validation or logging. MediatR 13+ needs a license key; the Community license is free under USD 5M revenue | the handler injected into the endpoint, `ValidationFilter` |
 | Permissions (`module.action`) | roles grant different actions on several endpoints | `RequireAuthorization()`, or a policy naming the role |
+| Changing roles in the app (one `ChangeRole` use case) | admins manage other people's roles. Only an admin may call it, nobody changes their own role, every change is logged | one line of SQL for the first admin ([.NET API](dotnet-api.md#sign-in)) |
 | Domain service | a rule spans several entities and belongs to none | a method on the entity |
 | Domain events | a side effect must reach another feature without a direct reference | a direct call in the handler |
 | Specification pattern | the same complex filter repeats across many use cases | inline LINQ |

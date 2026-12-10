@@ -27,6 +27,4 @@ internal sealed class Account : BaseEntity
     public static string Normalize(string username) => username.ToLowerInvariant();
 
     public void ChangePasswordHash(string passwordHash) => PasswordHash = passwordHash;
-
-    public void MakeAdmin() => Role = Roles.Admin;
 }

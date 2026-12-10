@@ -92,7 +92,7 @@ With a mediator, `Command` implements `ICommand`, `Handler` implements `ICommand
 
 - ASP.NET Core keeps the sign-in in an encrypted HttpOnly cookie and renews it. Each sign-in is also a database row checked on every request, so logout and a role change take effect at once.
 - A signed-in request that changes data repeats the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header.
-- First admin: register, then `dotnet run --project src/Project.Api -- make-admin <username>`.
+- First admin: register, run `UPDATE accounts SET role = 'Admin' WHERE username = 'ana';` on the database (usernames are stored in lower case), sign in again.
 - Deployed: keep the Data Protection keys in shared storage, or each deployment signs everyone out. Behind a proxy, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, or all users share one sign-in limit.
 - Mobile apps, other services and company accounts get their tokens from an identity provider (OpenID Connect; `AddJwtBearer` in the API). The API never issues its own JWTs, as Microsoft advises.
 - A project without sign-in copies the starter's `Modules/Accounts`, `Csrf.cs`, `AuthenticationServices.cs` and their lines in `Program.cs`.

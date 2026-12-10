@@ -9,7 +9,7 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
     public void Configure(EntityTypeBuilder<Account> account)
     {
         account.Property(a => a.Id).ValueGeneratedNever();   // UUID v7 from BaseEntity
-        account.ToTable(table => table.HasCheckConstraint("ck_accounts_role", "role IN ('User', 'Admin')"));
+        account.ToTable(table => table.HasCheckConstraint("ck_accounts_role", $"role IN ('{Roles.User}', '{Roles.Admin}')"));
         account.HasIndex(a => a.Username).IsUnique();
     }
 }

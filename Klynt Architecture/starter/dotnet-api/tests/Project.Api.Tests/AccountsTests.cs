@@ -2,9 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Project.Api.Infrastructure.Http;
-using MakeAdmin = Project.Api.Modules.Accounts.Features.MakeAdmin;
+using Project.Api.Infrastructure.Persistence;
 
 namespace Project.Api.Tests;
 
@@ -72,14 +73,14 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.Equal("User", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("role").GetString());
     }
 
-    [Fact] // A role change ends the sessions that still carry the old role.
-    public async Task Make_admin_takes_effect_at_once()
+    [Fact] // The SQL that makes the first admin. A role change ends the sessions that still carry the old role.
+    public async Task A_role_change_takes_effect_at_once()
     {
         var username = await RegisterAsync();
         var (before, _) = await SignInAsync(username);
 
         using (var scope = api.Services.CreateScope())
-            Assert.True((await scope.ServiceProvider.GetRequiredService<MakeAdmin.Handler>().Handle(new(username), default)).IsSuccess);
+            Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.ExecuteSqlAsync($"UPDATE accounts SET role = 'Admin' WHERE username = {username}"));
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await before.GetAsync("/api/auth/session")).StatusCode);
         var (after, _) = await SignInAsync(username);
