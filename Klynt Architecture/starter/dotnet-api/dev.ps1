@@ -1,0 +1,93 @@
+# Runs this API against a throwaway database, so you can try it and see what it did. Needs Docker and dotnet-ef.
+#   .\dev.ps1 start                              database, migrations, API, and two accounts: user and admin
+#   .\dev.ps1 send user POST api/orders '{"reference":"A-1","quantity":2}'
+#                                                one request as user, admin or nobody: the answer, then what the API logged
+#   .\dev.ps1 sql "SELECT * FROM orders"         what is in the database
+#   .\dev.ps1 stop                               removes everything
+# After a code change, start again: it rebuilds and begins with an empty database. Tests can run meanwhile.
+# From Git Bash: powershell -NoProfile -ExecutionPolicy Bypass -File dev.ps1 start
+param([Parameter(Mandatory)][ValidateSet('start', 'send', 'sql', 'stop')][string]$Action, [string]$Account, [string]$Method = 'GET', [string]$Path, [string]$Body)
+$ErrorActionPreference = 'Stop'
+trap { "FAILED: $_"; if ($Action -eq 'start') { Stop-All }; exit 1 }
+[Console]::OutputEncoding = $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$project = Join-Path $PSScriptRoot 'src/Project.Api'
+$state = Join-Path $PSScriptRoot '.dev'
+$log = Join-Path $state 'api.log'
+$password = 'throwaway-database-only'
+
+function Run([scriptblock]$command) {   # a program that fails stops the script
+    $ErrorActionPreference = 'Continue'
+    $output = & $command 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE -ne 0) { throw "$command`n$($output -join "`n")" }
+    $output
+}
+function Read-State([string]$name) { $file = Join-Path $state $name; if (Test-Path -LiteralPath $file) { [IO.File]::ReadAllText($file) } }
+function Read-Log { $stream = [IO.File]::Open($log, 'Open', 'Read', 'ReadWrite'); try { (New-Object IO.StreamReader($stream)).ReadToEnd() } finally { $stream.Dispose() } }
+function Stop-All {
+    $id, $started = (Read-State 'process') -split '\|'
+    if ($id -and "$((Get-Process -Id $id -ErrorAction SilentlyContinue).StartTime.Ticks)" -eq $started) {   # cmd and the API it started
+        $ids = @($id) + (Get-CimInstance Win32_Process -Filter "ParentProcessId=$id").ProcessId
+        Get-Process -Id $ids -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process
+    }
+    $container = Read-State 'container'
+    if ($container -and (docker ps -aq --no-trunc --filter "id=$container")) { Run { docker rm -f $container } | Out-Null }
+    if (Test-Path -LiteralPath $state) { Remove-Item -LiteralPath $state -Recurse -Force }
+}
+function Send([string]$account, [string]$method, [string]$path, [string]$json) {   # curl keeps the sign-in cookie
+    $cookies = Join-Path $state "$account.cookies"
+    $options = @('-sS', '-i', '-X', $method, "$(Read-State 'url')/$($path.TrimStart('/'))")
+    if ($account -ne 'nobody') { $options += '-b', $cookies, '-c', $cookies }   # nobody is never signed in, even after a login
+    $token = [regex]::Match("$(Read-State "$account.cookies")", 'XSRF-TOKEN\s+(\S+)').Groups[1].Value
+    if ($token) { $options += '-H', "X-XSRF-TOKEN: $token" }
+    if ($json) { $json | & curl.exe @options -H 'Content-Type: application/json' --data-binary '@-' } else { & curl.exe @options }
+}
+if ($Action -in 'send', 'sql' -and -not (Read-State 'url')) { throw 'Not running. Start it with: .\dev.ps1 start' }
+
+switch ($Action) {
+    'start' {
+        Stop-All
+        New-Item -ItemType Directory -Path $state | Out-Null
+        $container = Run { docker run -d --rm -e "POSTGRES_PASSWORD=$password" -p '127.0.0.1::5432' postgres:18-alpine } | Select-Object -Last 1
+        [IO.File]::WriteAllText("$state/container", $container)
+        $port = (Run { docker port $container 5432/tcp }) -replace '^.*:', ''
+        for ($i = 0; $i -lt 60; $i++) { docker exec $container pg_isready -q -h 127.0.0.1; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep -Milliseconds 500 }
+
+        $connection = "Host=127.0.0.1;Port=$port;Database=postgres;Username=postgres;Password=$password"
+        Run { dotnet build $project --nologo } | Out-Null
+        Run { dotnet ef database update --no-build --project $project --connection $connection } | Out-Null
+        Run { dotnet publish $project --no-build -c Debug -o "$state/app" } | Out-Null   # its own copy, so the tests can rebuild while it runs
+        New-Item -ItemType File -Path $log | Out-Null
+        # cmd writes the log: with Start-Process -Redirect, the API would keep this script's output open and whoever reads it would wait forever
+        $command = "/c dotnet Project.Api.dll --environment Development --urls http://127.0.0.1:0 --SignInAttemptsPerMinute 1000 --ConnectionStrings:Default $connection > ..\api.log 2>&1"
+        $process = Start-Process cmd $command -WorkingDirectory "$state/app" -WindowStyle Hidden -PassThru
+        [IO.File]::WriteAllText("$state/process", "$($process.Id)|$($process.StartTime.Ticks)")
+        for ($i = 0; $i -lt 120 -and -not $url; $i++) {
+            if ($process.HasExited) { throw "The API stopped:`n$(Read-Log)" }
+            Start-Sleep -Milliseconds 250
+            $url = [regex]::Match((Read-Log), 'Now listening on: (\S+)').Groups[1].Value
+        }
+        [IO.File]::WriteAllText("$state/url", $url.Replace('127.0.0.1', 'localhost'))   # on localhost the sign-in cookie works without HTTPS
+
+        foreach ($name in 'user', 'admin') {
+            $json = "{""username"":""$name"",""password"":""$password""}"
+            Send $name POST api/auth/register $json | Out-Null
+            if ($name -eq 'admin') { Run { docker exec $container psql -qU postgres -c "UPDATE accounts SET role = 'Admin' WHERE username = 'admin'" } | Out-Null }
+            $answer = Send $name POST api/auth/login $json
+            if ("$answer" -notmatch '^HTTP/\S+ 200') { throw "Could not sign in as ${name}:`n$($answer -join "`n")" }
+        }
+        "Running at $(Read-State 'url') with the accounts user and admin (password: $password). Log: $log"
+    }
+    'send' {
+        if ($Path -match '^[A-Za-z]:') { throw 'Git Bash changed the path. Write it without the first slash: api/orders' }
+        if ($Account -notin 'user', 'admin', 'nobody') { throw 'Say who sends it: user, admin or nobody.' }
+        $before = (Read-Log).Length
+        Send $Account $Method $Path $Body
+        $exit = $LASTEXITCODE
+        Start-Sleep -Milliseconds 200   # the log is written a moment later
+        "`n--- logged"
+        (Read-Log).Substring($before)
+        exit $exit
+    }
+    'sql' { docker exec (Read-State 'container') psql -U postgres -c $Account; exit $LASTEXITCODE }
+    'stop' { Stop-All }
+}

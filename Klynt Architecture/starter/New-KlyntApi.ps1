@@ -52,7 +52,7 @@ foreach ($item in $plan) {
 
 Write-Output "Created $Name in $Path ($($plan.Count - $kept.Count) files)."
 if ($kept.Count) { Write-Output ("Kept existing files (merge the starter's version by hand if needed): " + ($kept -join ', ')) }
-Write-Output 'Next: dotnet test (needs Docker). Modules/Accounts is the sign-in: register, log in, log out. First admin, after registering, in the database:'
+Write-Output 'Next: dotnet test (needs Docker). To try the running API: .\dev.ps1 start. Modules/Accounts is the sign-in: register, log in, log out. First admin, after registering, in the database:'
 Write-Output "  UPDATE accounts SET role = 'Admin' WHERE username = '<username in lower case>';"
 Write-Output 'Then replace the Orders example with the real feature, keeping its shape: delete Modules/Orders, its lines in AppDbContext,'
 Write-Output '  Infrastructure/Persistence/Migrations, and OrderTests.cs and OrdersTests.cs in the tests, then run'

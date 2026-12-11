@@ -10,7 +10,7 @@ Start in the empty project folder with the starter:
 & "<KLYNT_ROOT>\Klynt Architecture\starter\New-KlyntApi.ps1" -Name Todo.Api
 ```
 
-It creates the solution, `Directory.Build.props`, `Directory.Packages.props`, `.editorconfig`, [build checks](verification/VERIFICATION.md#compiler-and-analyzers), a GitHub workflow that runs the tests on every push, and the layout below on PostgreSQL, with sign-in (`Modules/Accounts`), an example module (`Modules/Orders`: create, get, cancel), OpenAPI and passing tests (xUnit, `WebApplicationFactory`, Testcontainers, architecture tests). Build the first real feature in the example's shape, then delete the example; the script prints the steps.
+It creates the solution, `Directory.Build.props`, `Directory.Packages.props`, `.editorconfig`, [build checks](verification/VERIFICATION.md#compiler-and-analyzers), a GitHub workflow that runs the tests on every push, `dev.ps1` (runs the API on a throwaway database to try it), and the layout below on PostgreSQL, with sign-in (`Modules/Accounts`), an example module (`Modules/Orders`: create, get, cancel), OpenAPI and passing tests (xUnit, `WebApplicationFactory`, Testcontainers, architecture tests). Build the first real feature in the example's shape, then delete the example; the script prints the steps.
 
 One project, Minimal APIs, one folder per module (a business area), one file per use case:
 

@@ -1,5 +1,5 @@
 # Proves that the starter's build checks work: a new project builds clean, and the build refuses every mistake planted below.
-# Needs the .NET 10 SDK, not Docker. Exit code 0 means every check passed.
+# Then it runs dev.ps1. Needs the .NET 10 SDK; dev.ps1 also needs Docker and dotnet-ef. Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-starter-' + [guid]::NewGuid().ToString('N'))
 
@@ -22,6 +22,8 @@ namespace Todo.Api   // IDE0161 old namespace style
 '@ -replace "`r", ''
 
 function Build { $ErrorActionPreference = 'Continue'; & dotnet build (Join-Path $root 'Todo.Api.slnx') --nologo }
+function Test-Docker { $ErrorActionPreference = 'Continue'; docker info *> $null; $LASTEXITCODE -eq 0 }
+$dev = Join-Path $root 'dev.ps1'
 $failed = 0
 function Check([string]$name, [bool]$ok, $output) {
     if ($ok) { Write-Output "PASS: $name" } else { Write-Output "FAIL: $name"; $output | Write-Output; $script:failed++ }
@@ -38,7 +40,18 @@ try {
         $number++
         if ($line -match '// (\w+\d+) (.+)$') { Check "refused: $($Matches[2])" ($errors -contains "$number $($Matches[1])") }
     }
+
+    Remove-Item -LiteralPath (Join-Path $root 'src\Todo.Api\Mistakes.cs')
+    if (Test-Docker) {
+        $output = & $dev start
+        Check 'dev.ps1 starts the API' ($LASTEXITCODE -eq 0) $output
+        $output = & $dev send user POST api/orders '{"reference":"A-1","quantity":2}'
+        Check 'dev.ps1 sends a signed-in request and shows its SQL' ("$output" -match '^HTTP/\S+ 201' -and "$output" -match 'INSERT INTO orders') $output
+        $output = & $dev sql 'SELECT reference FROM orders'
+        Check 'dev.ps1 reads the database' ("$output" -match 'A-1') $output
+    } else { Write-Output 'NOT RUN: dev.ps1 (Docker is off)' }
 } finally {
+    if (Test-Path -LiteralPath $dev) { & $dev stop }
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 }
 Write-Output $(if ($failed) { "SUMMARY: $failed failed" } else { 'SUMMARY: all passed' })

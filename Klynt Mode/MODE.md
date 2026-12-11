@@ -45,6 +45,7 @@ Done: findings ordered by impact; "no findings" is a valid result. A review-only
 
 1. One row per claim: claim, check, status (PASS, FAIL, NOT RUN, BLOCKED), limits.
 2. Check at the boundary that can fail: domain rule by unit test, query or constraint against the real database, route or authorization by HTTP test, UI in the running app.
+3. With a `dev.ps1`, also try it for real: `start`, then `send` the request as the right person, the wrong person and with bad input. Read the answer, the logged SQL and errors, and the rows with `sql`; then `stop`. `.klynt/verification.md`, when it exists, lists what correct looks like.
 
 Done: every claim has a status, and each mock or substitute is named with what it does not prove.
 
