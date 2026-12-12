@@ -19,7 +19,7 @@ House choices and pitfalls for PostgreSQL. Examples use Npgsql and EF Core; the 
 - Index every foreign-key column. PostgreSQL does not create these automatically, and deletes on the parent scan the child table without one.
 - Soft delete: make uniqueness ignore deleted rows with a partial unique index, `... WHERE deleted_at IS NULL`.
 - Index for queries that actually run. Composite index order: equality columns first, then the range or sort column. Partial indexes for hot subsets (`WHERE status = 'pending'`).
-- `ILIKE '%term%'` cannot use a B-tree index: use `pg_trgm` with a GIN index, or full-text search.
+- `ILIKE '%term%'` cannot use a B-tree index: use `pg_trgm` with a GIN index, or full-text search. User input in a pattern: escape `\`, `%` and `_`, then pass the escape character (`EF.Functions.ILike(column, pattern, "\\")`); otherwise a search for `%` matches every row.
 - Translate a unique violation (SQLSTATE `23505`) into a 409 Conflict, not a 500.
 
 ## Queries

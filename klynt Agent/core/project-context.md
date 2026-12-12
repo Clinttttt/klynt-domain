@@ -11,7 +11,8 @@ Use what the project already has. A project with nothing gets a root `AGENTS.md`
 | `project.md` | purpose, users, vocabulary, scope, constraints |
 | `architecture.md` | actual modules, boundaries, data ownership, integrations |
 | `invariants.md` | rules that must always hold, where each is enforced, its test |
-| `verification.md` | build and test commands, prerequisites, how to try each feature and what correct looks like, known gaps |
+| `verification.md` | trust level, the check command and its prerequisites, what waits for the owner, how to try each feature and what correct looks like, known gaps |
+| `mistakes.md` | one row per agent mistake: date, mistake, times seen, guard |
 | `decisions/` | ADRs |
 | `work/` | multi-session work: goal, plan, status, next step |
 

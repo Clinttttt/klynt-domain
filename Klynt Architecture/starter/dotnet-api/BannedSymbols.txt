@@ -1,3 +1,5 @@
 P:System.DateTime.Now;Depends on the server's time zone. Inject TimeProvider and call GetUtcNow().
 P:System.DateTime.Today;Depends on the server's time zone. Inject TimeProvider and call GetUtcNow().
 P:System.DateTimeOffset.Now;Depends on the server's time zone. Inject TimeProvider and call GetUtcNow().
+M:Microsoft.EntityFrameworkCore.NpgsqlDbFunctionsExtensions.ILike(Microsoft.EntityFrameworkCore.DbFunctions,System.String,System.String);User input turns % and _ into wildcards. Escape \, % and _ in the input and call the overload with an escape character: EF.Functions.ILike(column, pattern, "\\").
+M:Microsoft.EntityFrameworkCore.DbFunctionsExtensions.Like(Microsoft.EntityFrameworkCore.DbFunctions,System.String,System.String);User input turns % and _ into wildcards. Escape \, % and _ in the input and call the overload with an escape character: EF.Functions.Like(column, pattern, "\\").

@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "ask": [
+      "Edit(/src/Project.Api/Modules/Accounts/**)",
+      "Edit(/src/Project.Api/Modules/**/*Policies.cs)",
+      "Edit(/src/Project.Api/Infrastructure/Authentication/**)",
+      "Edit(/src/Project.Api/Infrastructure/Http/Csrf.cs)",
+      "Edit(/src/Project.Api/DependencyInjection/AuthenticationServices.cs)",
+      "Edit(/src/Project.Api/Infrastructure/Persistence/Migrations/**)",
+      "Edit(/Directory.Build.props)",
+      "Edit(/Directory.Packages.props)",
+      "Edit(/BannedSymbols.txt)",
+      "Edit(/.editorconfig)",
+      "Edit(/tests/Project.Api.Tests/ArchitectureTests.cs)",
+      "Edit(/.github/**)",
+      "Edit(/.claude/settings.json)",
+      "Bash(dotnet ef database *)",
+      "Bash(dotnet ef migrations remove *)",
+      "Bash(dotnet add *)",
+      "Bash(git push *)",
+      "PowerShell(dotnet ef database *)",
+      "PowerShell(dotnet ef migrations remove *)",
+      "PowerShell(dotnet add *)",
+      "PowerShell(git push *)"
+    ]
+  }
+}

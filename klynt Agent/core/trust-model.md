@@ -14,6 +14,21 @@ Adapted from Lauren Tan's (poteto) trust pyramid for agent-written code. Invest 
 | 4. Prose | rules and skills, kept thin, for what no check can express | the Klynt skill |
 | 5. Human judgment | product intent, accepted risk, release decisions | the project owner (Klynt's addition) |
 
+## The ladder
+
+How much an agent may do alone in a project. Each project records its level in `.klynt/verification.md`.
+
+| Level | Agent does alone | Owner does | Earned when |
+| --- | --- | --- | --- |
+| 1. Watched | writes code | checks everything | the starting point |
+| 2. Tested | builds and tests its work | runs the app | one command checks everything and fails on a planted mistake |
+| 3. Sees | runs the app, reads logs and data | judges the evidence | a fresh agent fixes a planted bug with before/after proof |
+| 4. Guarded | works inside checks that block repeat mistakes | reads the risky parts | every planted mistake is blocked |
+| 5. Delegated | delivers a change a second agent has checked | samples and merges | about 10 changes in a row need no correction |
+
+- A bug that gets past the checks drops the project one level and goes into `.klynt/mistakes.md`.
+- Sign-in, money, data deletion, migrations, packages, the checks themselves and releases wait for the owner at every level. A check enforces this, not prose: ask rules in the project's `.claude/settings.json` make Claude Code stop and ask before matching edits and commands, in every permission mode. Like any permission rule, they stop accidents, not a determined workaround. The .NET starter ships them.
+
 ## Evidence status
 
 | Status | Meaning |
@@ -30,7 +45,7 @@ Adapted from Lauren Tan's (poteto) trust pyramid for agent-written code. Invest 
 
 ## Correction loop
 
-When an agent makes the same mistake twice:
+Every agent mistake gets one row in the project's `.klynt/mistakes.md`: date, mistake, times seen, guard. Review it at each release. When a mistake is seen twice:
 
 1. Find the cause: a bad example in the codebase, a missing check, or an unclear rule.
 2. Add the cheapest guard, lowest layer first: fix the example, then add a check, then a test, and only then one line of prose.

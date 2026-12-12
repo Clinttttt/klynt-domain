@@ -8,6 +8,7 @@ $mistakes = @'
 namespace Todo.Api   // IDE0161 old namespace style
 {
     using System.Text;   // IDE0065 using inside a namespace
+    using Microsoft.EntityFrameworkCore;   // IDE0065 using inside a namespace
 
     public class Mistakes
     {
@@ -17,6 +18,7 @@ namespace Todo.Api   // IDE0161 old namespace style
         public int Read() => Task.FromResult(1).Result;   // VSTHRD002 .Result blocks the thread
         public Task Ignore(CancellationToken ct) => Task.Delay(1);   // CA2016 CancellationToken not passed on
         public DateTime Today() => DateTime.Now;   // RS0030 local time
+        public bool Search(string name, string term) => EF.Functions.ILike(name, $"%{term}%");   // RS0030 LIKE pattern without an escape character
     }
 }
 '@ -replace "`r", ''
@@ -32,6 +34,8 @@ try {
     & (Join-Path $PSScriptRoot '..\..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $root | Out-Null
     $output = Build
     Check 'a new project builds clean' ($LASTEXITCODE -eq 0) ($output | Select-String ': error ')
+    $gate = Get-Content -Raw (Join-Path $root '.claude\settings.json') | ConvertFrom-Json
+    Check 'the owner gate names this project''s paths' ($gate.permissions.ask -contains 'Edit(/src/Todo.Api/Infrastructure/Persistence/Migrations/**)') $gate
 
     [IO.File]::WriteAllText((Join-Path $root 'src\Todo.Api\Mistakes.cs'), $mistakes)
     $errors = Build | Select-String 'Mistakes\.cs\((\d+),\d+\): error (\w+)' | ForEach-Object { $_.Matches[0].Groups[1].Value + ' ' + $_.Matches[0].Groups[2].Value }

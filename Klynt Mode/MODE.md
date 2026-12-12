@@ -35,9 +35,10 @@ Done: the same tests pass before and after, contracts are unchanged, and the dif
 
 ## Review: judge a change
 
-1. Read callers, contracts and tests, not just the diff.
-2. Check in this order: wrong behavior, security (authorization, data exposure), data loss, concurrency, the house rules in Code structure, missing tests.
-3. Write each finding as location, triggering scenario, consequence, suggested fix, and label it confirmed or suspected.
+1. Rerun the project's check (`.klynt/verification.md`) and record its status before reading the author's report; a claim you did not rerun stays NOT RUN.
+2. Read callers, contracts and tests, not just the diff.
+3. Check in this order: wrong behavior, security (authorization, data exposure), data loss, concurrency, the house rules in Code structure, missing tests.
+4. Write each finding as location, triggering scenario, consequence, suggested fix, and label it confirmed or suspected.
 
 Done: findings ordered by impact; "no findings" is a valid result. A review-only request changes no code.
 
