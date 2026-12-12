@@ -11,7 +11,7 @@
 
 <p align="center">
   <strong>AI writes code fast. Klynt makes it code you can keep.</strong><br>
-  One architecture, automated checks, and proof that the work is done.
+  One architecture, automated checks, and verified results.
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Proof before done</h3>
+      <h3>Verified before done</h3>
       <p>Riskier changes get deeper checks, and every result is reported honestly: passed, failed or not run.</p>
     </td>
     <td width="50%" valign="top">
