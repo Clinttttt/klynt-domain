@@ -11,9 +11,10 @@ Done: the question is answered, or the missing evidence is named.
 
 ## Think and design: decide before building
 
-1. State the decision and what depends on it.
-2. Compare the existing approach, the simplest option, and at most one real alternative on correctness, failure behavior, reversibility and complexity.
-3. For a design, write acceptance criteria, contracts, data ownership, failure cases, and increments that each end in a check.
+1. A new project first gets its one-page start, `Klynt Architecture/templates/project.md` copied to `.klynt/project.md`, then its shape from Problem shapes in `Klynt Architecture/ARCHITECTURE.md`, recorded in its first ADR.
+2. State the decision and what depends on it.
+3. Compare the existing approach, the simplest option, and at most one real alternative on correctness, failure behavior, reversibility and complexity.
+4. For a design, write acceptance criteria, contracts, data ownership, failure cases, and increments that each end in a check.
 
 Done: one recommendation with its reason and the condition that would change it. A plan-only request stops here.
 

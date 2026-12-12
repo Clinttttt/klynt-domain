@@ -82,7 +82,7 @@ Updates, commands and the .NET starter are in the [documentation](klynt%20Agent/
 
 | Area | Guides |
 | :--- | :--- |
-| **Architecture** | [Code structure](Klynt%20Architecture/code-structure.md) &middot; [.NET API](Klynt%20Architecture/dotnet-api.md) &middot; [System design](Klynt%20Architecture/ARCHITECTURE.md) &middot; [Integration patterns](Klynt%20Architecture/integration-patterns.md) &middot; [Architecture tests](Klynt%20Architecture/verification/VERIFICATION.md) |
+| **Architecture** | [Code structure](Klynt%20Architecture/code-structure.md) &middot; [.NET API](Klynt%20Architecture/dotnet-api.md) &middot; [Large file import](Klynt%20Architecture/file-import.md) &middot; [System design](Klynt%20Architecture/ARCHITECTURE.md) &middot; [Integration patterns](Klynt%20Architecture/integration-patterns.md) &middot; [Architecture tests](Klynt%20Architecture/verification/VERIFICATION.md) |
 | **Backend** | [.NET](klynt%20Agent/stacks/dotnet/dotnet.md) &middot; [PostgreSQL](klynt%20Agent/stacks/database/postgresql.md) |
 | **Web and desktop** | [Web](klynt%20Agent/stacks/web/web.md) &middot; [Angular](klynt%20Agent/stacks/web/angular.md) &middot; [React and Next.js](klynt%20Agent/stacks/web/react.md) &middot; [WPF](klynt%20Agent/stacks/dotnet/wpf.md) |
 | **Workflow** | [Ways of working](Klynt%20Mode/MODE.md) &middot; [Trust model](klynt%20Agent/core/trust-model.md) &middot; [Principles](klynt%20Agent/core/philosophy.md) |

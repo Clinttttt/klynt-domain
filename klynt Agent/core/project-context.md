@@ -8,9 +8,9 @@ Use what the project already has. A project with nothing gets a root `AGENTS.md`
 
 | `.klynt/` note | Holds |
 | --- | --- |
-| `project.md` | purpose, users, vocabulary, scope, constraints |
+| `project.md` | the one-page start: problem, users, rules that never break, examples of correct, out of scope, shape ([template](../../Klynt%20Architecture/templates/project.md)); vocabulary as it grows |
 | `architecture.md` | actual modules, boundaries, data ownership, integrations |
-| `invariants.md` | rules that must always hold, where each is enforced, its test |
+| `invariants.md` | the Never breaks list once it outgrows `project.md`: each rule, where it is enforced, its test |
 | `verification.md` | trust level, the check command and its prerequisites, what waits for the owner, how to try each feature and what correct looks like, known gaps |
 | `mistakes.md` | one row per agent mistake: date, mistake, times seen, guard |
 | `decisions/` | ADRs |

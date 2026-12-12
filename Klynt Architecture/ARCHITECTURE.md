@@ -2,6 +2,17 @@
 
 Choosing structure. For a scoped change in an existing system, keep its architecture. For a new system, start with the defaults below and move to the next option only when its trigger is true today, not forecast. Code placement inside a project: [Code structure](code-structure.md).
 
+## Problem shapes
+
+A new project picks its shape first, from what the problem is. Each shape's file says when to choose another and how to verify it.
+
+| Problem | Default shape | Verify with |
+| --- | --- | --- |
+| People create, read and change records, with rules and roles | the API from the starter: [.NET API](dotnet-api.md) | HTTP tests against real PostgreSQL, architecture tests |
+| A person uploads a file of thousands to millions of rows | a background import inside that API: [Large file import](file-import.md) | a generated large file, a bad row, the same file twice, a cancelled run |
+
+A problem no row fits: plan it with Think and design ([Workflows](../Klynt%20Mode/MODE.md)), record the shape in an ADR, and add a row here when a second project needs it.
+
 ## Topology
 
 | Option | Use when | Costs |

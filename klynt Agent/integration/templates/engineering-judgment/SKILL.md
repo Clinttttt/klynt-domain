@@ -57,7 +57,7 @@ Changing business meaning, deleting or migrating data, exposing data, breaking a
 | --- | --- |
 | Placing endpoint, handler, validator, domain or persistence code; before adding an interface, layer, library or pattern | `Klynt Architecture/code-structure.md` |
 | New .NET API; no existing use case to copy; Minimal APIs or controllers; result, validation, mediator, sign-in or permission setup | `Klynt Architecture/dotnet-api.md` |
-| Choosing structure: new project or module, monolith vs services, layers, DDD, CQRS | `Klynt Architecture/ARCHITECTURE.md` |
+| Choosing structure or shape: new project or module, file import, monolith vs services, layers, DDD, CQRS | `Klynt Architecture/ARCHITECTURE.md` |
 | .NET specifics: solution setup, EF Core, DI, async, errors and exceptions, validation, security, testing, logging, performance | the matching section of `klynt Agent/stacks/dotnet/dotnet.md` |
 | WPF desktop code | `klynt Agent/stacks/dotnet/wpf.md` |
 | PostgreSQL schema, keys, indexes, query plans, locking, migrations on live data, Testcontainers, PostGIS, Drizzle | the matching section of `klynt Agent/stacks/database/postgresql.md` |
