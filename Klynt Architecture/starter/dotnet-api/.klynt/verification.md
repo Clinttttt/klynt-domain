@@ -6,6 +6,12 @@
 
 `dotnet test` is the one check: the build refuses the analyzer and banned-API mistakes, then every test runs. The database tests need Docker. CI runs the same on every push. To try the running API: `.\dev.ps1 start`, `send`, `sql`, `stop`.
 
+## Deploy and load
+
+`.\deploy.ps1 deploy` rehearses a release on this PC: one image per commit, migrations as a one-off step, a smoke test, and a switch back when it fails. `rollback`, `status` and `stop` do what they say. `.\deploy.ps1 load` runs `tests/load/load.js`; record its result below with the date and commit, and change the design only when a measured number misses its target.
+
+- Load: not measured yet.
+
 ## Waits for the owner
 
 Sign-in and roles, authorization policies, migrations (editing, applying, removing), packages, the build checks themselves, CI, and pushing. `.claude/settings.json` makes Claude Code stop and ask before each of these. When one blocks you, finish what you can, then say what you need and why.

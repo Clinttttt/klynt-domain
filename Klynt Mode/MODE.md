@@ -22,7 +22,7 @@ Done: one recommendation with its reason and the condition that would change it.
 
 1. Reproduce it. Record expected versus actual, inputs and version.
 2. List hypotheses and test one variable at a time; note what each test ruled out.
-3. Write the regression test, see it fail, then fix the cause. Swallowed exceptions, longer timeouts, extra retries and skipped tests hide a symptom and leave the cause.
+3. Write the regression test, see it fail, then fix the cause. Swallowed exceptions, longer timeouts, extra retries and skipped tests hide a symptom and leave the cause. When an agent caused the bug, add a row to `.klynt/mistakes.md`.
 
 Done: the cause is shown with evidence (or remaining hypotheses are labelled as such), and the fix passes on the original reproduction.
 
@@ -61,8 +61,9 @@ Done: before and after numbers; changes without a measured gain are reverted and
 ## Ship: release
 
 1. Identify version, target and scope; map each acceptance criterion to evidence.
-2. Check migrations, configuration changes, the rollback path, and what to watch after release.
-3. State readiness as ready, conditional, not ready or unknown, with blockers.
+2. Check that the release can go back: migrations only add, and drop later (Safe migrations, `klynt Agent/stacks/database/postgresql.md`); secrets come from the environment or a secret store; `/health/ready` reports the database.
+3. With a `deploy.ps1`: `deploy` builds one image per commit, applies migrations as a one-off step, switches, and runs a smoke test; a failed smoke test switches back. `load` measures the main request; compare with the number in `.klynt/verification.md` before changing the design.
+4. State readiness as ready, conditional, not ready or unknown, with blockers.
 
 Done: readiness is stated. Deploying, publishing or pushing tags happens only on an explicit instruction in the task.
 

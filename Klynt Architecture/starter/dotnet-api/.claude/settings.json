@@ -13,6 +13,8 @@
       "Edit(/.editorconfig)",
       "Edit(/tests/Project.Api.Tests/ArchitectureTests.cs)",
       "Edit(/.github/**)",
+      "Edit(/deploy.ps1)",
+      "Edit(/compose.yaml)",
       "Edit(/.claude/settings.json)",
       "Bash(dotnet ef database *)",
       "Bash(dotnet ef migrations remove *)",

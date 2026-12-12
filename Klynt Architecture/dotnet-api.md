@@ -97,6 +97,12 @@ With a mediator, `Command` implements `ICommand`, `Handler` implements `ICommand
 - Mobile apps, other services and company accounts get their tokens from an identity provider (OpenID Connect; `AddJwtBearer` in the API). The API never issues its own JWTs, as Microsoft advises.
 - A project without sign-in copies the starter's `Modules/Accounts`, `Csrf.cs`, `AuthenticationServices.cs` and their lines in `Program.cs`.
 
+## Deploy and maintain
+
+- `deploy.ps1` rehearses a release on this PC with the steps a server runs (Ship in [Workflows](../Klynt%20Mode/MODE.md)). The image comes from `dotnet publish /t:PublishContainer`, without a Dockerfile, and runs as a non-root user. The sign-in keys live in the `home` volume, so a deploy keeps everyone signed in.
+- `/health/live` answers while the process runs; `/health/ready` also needs the database.
+- Dependabot opens one pull request a month with package updates. A package with a known vulnerability fails the build: NuGet's audit warnings are errors here.
+
 ## Templates
 
 The starter already contains `Result`, `ResultHttp`, `Endpoints`, `ValidationFilter` and the architecture tests. Copy the others from `Klynt Architecture/templates/` when their trigger fires. In a project not made from the starter, copy any template when the project has nothing that does the job; a project with its own version keeps it.

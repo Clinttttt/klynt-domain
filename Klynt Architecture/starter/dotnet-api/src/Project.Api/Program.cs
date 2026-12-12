@@ -1,6 +1,7 @@
 using Project.Api.Abstractions;
 using Project.Api.DependencyInjection;
 using Project.Api.Infrastructure.Http;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -24,6 +25,8 @@ app.UseAuthorization();
 if (app.Environment.IsDevelopment())
     app.MapOpenApi().AllowAnonymous();
 
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();   // the process answers
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();   // and can reach the database
 app.MapEndpoints();
 app.Run();
 

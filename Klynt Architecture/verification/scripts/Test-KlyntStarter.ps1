@@ -1,5 +1,5 @@
 # Proves that the starter's build checks work: a new project builds clean, and the build refuses every mistake planted below.
-# Then it runs dev.ps1. Needs the .NET 10 SDK; dev.ps1 also needs Docker and dotnet-ef. Exit code 0 means every check that ran passed.
+# Then it runs dev.ps1 and deploy.ps1. Needs the .NET 10 SDK; both scripts also need Docker and dotnet-ef. Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-starter-' + [guid]::NewGuid().ToString('N'))
 
@@ -53,9 +53,16 @@ try {
         Check 'dev.ps1 sends a signed-in request and shows its SQL' ("$output" -match '^HTTP/\S+ 201' -and "$output" -match 'INSERT INTO orders') $output
         $output = & $dev sql 'SELECT reference FROM orders'
         Check 'dev.ps1 reads the database' ("$output" -match 'A-1') $output
+        $output = & (Join-Path $root 'deploy.ps1') deploy
+        Check 'deploy.ps1 deploys and passes its smoke test' ($LASTEXITCODE -eq 0) $output
     } else { Write-Output 'NOT RUN: dev.ps1 (Docker is off)' }
 } finally {
     if (Test-Path -LiteralPath $dev) { & $dev stop }
+    if (Test-Path -LiteralPath (Join-Path $root '.deploy')) {   # its containers, volumes and image
+        $ErrorActionPreference = 'Continue'   # docker reports progress on stderr
+        $env:DB_PASSWORD = 'unused'; docker compose -f (Join-Path $root 'compose.yaml') down -v *> $null
+        docker images todo.api -q | ForEach-Object { docker rmi -f $_ *> $null }
+    }
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 }
 Write-Output $(if ($failed) { "SUMMARY: $failed failed" } else { 'SUMMARY: all passed' })
