@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.webp" width="100%" alt="Klynt. Your AI writes the code. Klynt sets the standard. Engineering standards for Claude Code and Codex.">
+  <img src="assets/banner.webp" width="100%" alt="Klynt. Your AI writes the code. Klynt sets the standard. Engineering standards for AI coding agents.">
 </p>
 
 <p align="center">
