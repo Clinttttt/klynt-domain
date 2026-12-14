@@ -1,7 +1,6 @@
 # Local Obsidian state and retired notes
 .obsidian/
 _archive/
-Welcome.md
 # Build output if the starter is opened in place
-Klynt Architecture/starter/**/bin/
-Klynt Architecture/starter/**/obj/
+starter/**/bin/
+starter/**/obj/

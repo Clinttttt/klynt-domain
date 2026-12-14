@@ -6,5 +6,5 @@
   "license": "MIT",
   "repository": "github:Clinttttt/klynt-domain",
   "os": ["win32"],
-  "bin": { "klynt": "klynt Agent/integration/scripts/klynt.js" }
+  "bin": { "klynt": "scripts/klynt.js" }
 }

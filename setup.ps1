@@ -2,7 +2,7 @@
 # Safe to re-run. Run it again after moving the folder.
 $ErrorActionPreference = 'Stop'
 $bin = Join-Path $env:USERPROFILE '.local\bin'
-$cli = Join-Path $PSScriptRoot 'klynt Agent\integration\scripts\klynt.ps1'
+$cli = Join-Path $PSScriptRoot 'scripts\klynt.ps1'
 
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
 Set-Content -LiteralPath (Join-Path $bin 'klynt.cmd') -Encoding Oem -Value @(

@@ -18,7 +18,7 @@
   <a href="#get-started"><strong>Get started</strong></a> &nbsp;&middot;&nbsp;
   <a href="#the-difference">The difference</a> &nbsp;&middot;&nbsp;
   <a href="#whats-covered">What's covered</a> &nbsp;&middot;&nbsp;
-  <a href="klynt%20Agent/integration/INTEGRATION.md">Documentation</a>
+  <a href="docs/install.md">Documentation</a>
 </p>
 
 ## Why Klynt
@@ -58,7 +58,7 @@
 | **Errors** | Different in every endpoint | One standard format |
 | **Tests** | Often skipped | Required before it's done |
 
-[See the code &rarr;](Klynt%20Architecture/dotnet-api.md#one-use-case)
+[See the code &rarr;](docs/architecture/dotnet-api.md#one-use-case)
 
 ## Get started
 
@@ -76,16 +76,16 @@ klynt install both auto
 
 **3. Start a new Claude Code or Codex session.** Klynt loads automatically when you work on code.
 
-Updates, commands and the .NET starter are in the [documentation](klynt%20Agent/integration/INTEGRATION.md).
+Updates, commands and the .NET starter are in the [documentation](docs/install.md).
 
 ## What's covered
 
 | Area | Guides |
 | :--- | :--- |
-| **Architecture** | [Code structure](Klynt%20Architecture/code-structure.md) &middot; [.NET API](Klynt%20Architecture/dotnet-api.md) &middot; [Large file import](Klynt%20Architecture/file-import.md) &middot; [System design](Klynt%20Architecture/ARCHITECTURE.md) &middot; [Integration patterns](Klynt%20Architecture/integration-patterns.md) &middot; [Architecture tests](Klynt%20Architecture/verification/VERIFICATION.md) |
-| **Backend** | [.NET](klynt%20Agent/stacks/dotnet/dotnet.md) &middot; [PostgreSQL](klynt%20Agent/stacks/database/postgresql.md) |
-| **Web and desktop** | [Web](klynt%20Agent/stacks/web/web.md) &middot; [Angular](klynt%20Agent/stacks/web/angular.md) &middot; [React and Next.js](klynt%20Agent/stacks/web/react.md) &middot; [WPF](klynt%20Agent/stacks/dotnet/wpf.md) |
-| **Workflow** | [Ways of working](Klynt%20Mode/MODE.md) &middot; [Trust model](klynt%20Agent/core/trust-model.md) &middot; [Principles](klynt%20Agent/core/philosophy.md) |
+| **Architecture** | [Code structure](docs/architecture/code-structure.md) &middot; [.NET API](docs/architecture/dotnet-api.md) &middot; [Large file import](docs/architecture/file-import.md) &middot; [System design](docs/architecture/architecture.md) &middot; [Integration patterns](docs/architecture/integration-patterns.md) &middot; [Architecture tests](docs/verification.md) |
+| **Backend** | [.NET](docs/stacks/dotnet.md) &middot; [PostgreSQL](docs/stacks/postgresql.md) |
+| **Web and desktop** | [Web](docs/stacks/web.md) &middot; [Angular](docs/stacks/angular.md) &middot; [React and Next.js](docs/stacks/react.md) &middot; [WPF](docs/stacks/wpf.md) |
+| **Workflow** | [Ways of working](docs/workflows.md) &middot; [Trust model](docs/core/trust-model.md) &middot; [Principles](docs/core/philosophy.md) |
 
 ## License
 
