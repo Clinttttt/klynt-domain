@@ -14,15 +14,9 @@ Klynt lives at `KLYNT_ROOT` (default `C:\Klynt Domain`); the paths below are rel
 - When that example breaks a house rule below, write the new code by the house rule, leave the old code alone, and name the mismatch in your report.
 - A new .NET API starts from the Klynt starter (`docs/architecture/dotnet-api.md`), so the first feature already has an example to copy.
 
-## 2. Pick the depth
+## 2. High-risk changes
 
-| Depth | When | Do |
-| --- | --- | --- |
-| Light | local and reversible: typo, rename, small fix | change it, run the closest check |
-| Standard | new behavior | write the acceptance criteria as observable outcomes, build, test each one |
-| Rigorous | touches auth, money, data deletion or migration, concurrency, a public contract, or a release | also list invariants and failure cases first, test them against the real database, ask before anything irreversible |
-
-Risk beats size: a one-line authorization change is Rigorous.
+A change that touches sign-in, permissions, money, data deletion or migration, concurrency, a public contract or a release is high-risk, even at one line: list its invariants and failure cases first, and test each one against the real database.
 
 ## 3. House rules: where code goes
 
@@ -42,10 +36,9 @@ Names vary by project (handler, use case, application service); the split does n
 
 ## 4. Done means
 
-- Each acceptance criterion has a status: PASS, FAIL, NOT RUN or BLOCKED. A check you did not run is NOT RUN.
 - New behavior has a test that fails without the change. Database behavior is tested against the real provider, never the EF in-memory provider.
 - The diff holds only the requested change: no drive-by formatting, speculative options or dead code.
-- The report lists files changed, evidence, what was not verified, and any house-rule mismatch found.
+- End the final message with the files changed, any house-rule mismatch found, and one line per requirement: `PASS`, `FAIL`, `NOT RUN` or `BLOCKED`, with the test or command that shows it. A check you did not run is `NOT RUN`.
 
 ## 5. Ask first
 
@@ -68,4 +61,4 @@ Changing business meaning, deleting or migrating data, exposing data, breaking a
 | Remote calls, retries, idempotency, events, outbox, saga | `docs/architecture/integration-patterns.md` |
 | Exploring, designing, debugging, refactoring, reviewing, verifying, optimizing, releasing, teaching | the matching section of `docs/workflows.md` |
 | Adding an architecture test or analyzer; the same agent mistake happened twice | `docs/verification.md` |
-| Writing docs, ADRs, handoffs, or editing Klynt itself | `docs/core/writing-conventions.md` |
+| Writing docs, ADRs or handoffs, or editing Klynt itself | `docs/core/writing-conventions.md`; handoff steps and project notes: `docs/core/project-context.md` |
