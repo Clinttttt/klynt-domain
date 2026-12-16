@@ -2,6 +2,7 @@
 # Then it runs dev.ps1 and deploy.ps1. Needs the .NET 10 SDK; both scripts also need Docker and dotnet-ef. Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-starter-' + [guid]::NewGuid().ToString('N'))
+$plain = "$root-plain"   # made without -Delivery
 
 # Each comment names the error the build must report on that line. To add a mistake, add a line.
 $mistakes = @'
@@ -31,7 +32,13 @@ function Check([string]$name, [bool]$ok, $output) {
     if ($ok) { Write-Output "PASS: $name" } else { Write-Output "FAIL: $name"; $output | Write-Output; $script:failed++ }
 }
 try {
-    & (Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $root | Out-Null
+    & (Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $root -Delivery | Out-Null
+    & (Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $plain | Out-Null
+    $extras = '.github', 'deploy.ps1', 'compose.yaml', 'tests\load'
+    Check 'without -Delivery: no CI, Dependabot, deploy or load test' (-not ($extras | Where-Object { Test-Path -LiteralPath (Join-Path $plain $_) })) $extras
+    $note = Get-Content -Raw (Join-Path $plain '.klynt\verification.md')
+    Check 'without -Delivery: the verification note names none of them' ($note -notmatch 'deploy|CI runs' -and $note -match '## Waits for the owner') $note
+    Check 'with -Delivery: all of them, and the note explains them' (-not ($extras | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) }) -and (Get-Content -Raw (Join-Path $root '.klynt\verification.md')) -match '## Deploy and load') $extras
     $output = Build
     Check 'a new project builds clean' ($LASTEXITCODE -eq 0) ($output | Select-String ': error ')
     $gate = Get-Content -Raw (Join-Path $root '.claude\settings.json') | ConvertFrom-Json
@@ -63,7 +70,7 @@ try {
         $env:DB_PASSWORD = 'unused'; docker compose -f (Join-Path $root 'compose.yaml') down -v *> $null
         docker images todo.api -q | ForEach-Object { docker rmi -f $_ *> $null }
     }
-    if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+    foreach ($folder in $root, $plain) { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force } }
 }
 Write-Output $(if ($failed) { "SUMMARY: $failed failed" } else { 'SUMMARY: all passed' })
 exit [int]($failed -gt 0)

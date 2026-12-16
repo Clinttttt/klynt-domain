@@ -10,7 +10,9 @@ Start in the empty project folder with the starter:
 & "<KLYNT_ROOT>\starter\New-KlyntApi.ps1" -Name Todo.Api
 ```
 
-It creates the solution, `Directory.Build.props`, `Directory.Packages.props`, `.editorconfig`, [build checks](../verification.md#compiler-and-analyzers), a GitHub workflow that runs the tests on every push, `dev.ps1` (runs the API on a throwaway database to try it), and the layout below on PostgreSQL, with sign-in (`Modules/Accounts`), an example module (`Modules/Orders`: create, get, cancel), OpenAPI and passing tests (xUnit, `WebApplicationFactory`, Testcontainers, architecture tests). Build the first real feature in the example's shape, then delete the example; the script prints the steps.
+It creates the solution, `Directory.Build.props`, `Directory.Packages.props`, `.editorconfig`, [build checks](../verification.md#compiler-and-analyzers), `dev.ps1` (runs the API on a throwaway database to try it), and the layout below on PostgreSQL, with sign-in (`Modules/Accounts`), an example module (`Modules/Orders`: create, get, cancel), OpenAPI, health checks and passing tests (xUnit, `WebApplicationFactory`, Testcontainers, architecture tests). Build the first real feature in the example's shape, then delete the example; the script prints the steps.
+
+Add `-Delivery` when the task asks for CI, deployment or a load test. It also creates a GitHub workflow that runs the tests on every push, Dependabot, `deploy.ps1` with `compose.yaml`, and a load test ([Deploy and maintain](#deploy-and-maintain)). To add these to a project made without them, run the starter with the same `-Name` and `-Delivery` in an empty folder, then copy `.github/`, `deploy.ps1`, `compose.yaml`, `tests/load/` and the Deploy and load section of `.klynt/verification.md` into the project.
 
 One project, Minimal APIs, one folder per module (a business area), one file per use case:
 
@@ -99,9 +101,10 @@ With a mediator, `Command` implements `ICommand`, `Handler` implements `ICommand
 
 ## Deploy and maintain
 
-- `deploy.ps1` rehearses a release on this PC with the steps a server runs (Ship in [Workflows](../workflows.md)). The image comes from `dotnet publish /t:PublishContainer`, without a Dockerfile, and runs as a non-root user. The sign-in keys live in the `home` volume, so a deploy keeps everyone signed in.
 - `/health/live` answers while the process runs; `/health/ready` also needs the database.
-- Dependabot opens one pull request a month with package updates. A package with a known vulnerability fails the build: NuGet's audit warnings are errors here.
+- A package with a known vulnerability fails the build: NuGet's audit warnings are errors here.
+- With `-Delivery`, `deploy.ps1` rehearses a release on this PC with the steps a server runs (Ship in [Workflows](../workflows.md)). The image comes from `dotnet publish /t:PublishContainer`, without a Dockerfile, and runs as a non-root user. The sign-in keys live in the `home` volume, so a deploy keeps everyone signed in.
+- With `-Delivery`, Dependabot opens one pull request a month with package updates.
 
 ## Templates
 
