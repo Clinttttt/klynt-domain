@@ -6,13 +6,13 @@ Turning rules into checks. When an agent repeats a mistake, prefer, in this orde
 
 `templates/dotnet/ArchitectureTests.example.cs` is an xUnit class using the `NetArchTest.Rules` package (test project only). Copy it into the test project, set `Root` to the API's root namespace, and delete rules the layout does not use.
 
-| Test | Goes red when |
-| --- | --- |
-| `Http_edge_does_not_use_persistence` | an endpoint or controller (including its lambdas) uses EF Core or `Infrastructure.Persistence` |
-| `Domain_depends_on_nothing_outside_it` | Domain uses EF Core, ASP.NET Core, EF mapping attributes, Infrastructure, or a module's `Data` or `Features` |
-| `Infrastructure_does_not_depend_on_features` | `Infrastructure` uses a type from a module's `Features` |
-| `Handlers_do_not_use_http_types` | a handler in a module's `Features` uses `HttpContext`, `IHttpContextAccessor`, `IResult`, MVC types or `ClaimsPrincipal` (claims come through `CurrentUser`). When handlers share an interface, select by it (comment in the template) so a handler with another name is still checked |
-| `Use_cases_do_not_depend_on_each_other` | one use case uses another, in its own module or a different one (`Refund` injecting `Cancel`'s handler) |
+| Test                                         | Goes red when                                                                                                                                                                                                                                                                          |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Http_edge_does_not_use_persistence`         | an endpoint or controller (including its lambdas) uses EF Core or `Infrastructure.Persistence`                                                                                                                                                                                         |
+| `Domain_depends_on_nothing_outside_it`       | Domain uses EF Core, ASP.NET Core, EF mapping attributes, Infrastructure, or a module's `Data` or `Features`                                                                                                                                                                           |
+| `Infrastructure_does_not_depend_on_features` | `Infrastructure` uses a type from a module's `Features`                                                                                                                                                                                                                                |
+| `Handlers_do_not_use_http_types`             | a handler in a module's `Features` uses `HttpContext`, `IHttpContextAccessor`, `IResult`, MVC types or `ClaimsPrincipal` (claims come through `CurrentUser`). When handlers share an interface, select by it (comment in the template) so a handler with another name is still checked |
+| `Use_cases_do_not_depend_on_each_other`      | one use case uses another, in its own module or a different one (`Refund` injecting `Cancel`'s handler)                                                                                                                                                                                |
 
 Before trusting a new rule, break it once on purpose and watch it fail.
 

@@ -57,7 +57,8 @@ Changing business meaning, deleting or migrating data, exposing data, breaking a
 | --- | --- |
 | Placing endpoint, handler, validator, domain or persistence code; before adding an interface, layer, library or pattern | `docs/architecture/code-structure.md` |
 | New .NET API; no existing use case to copy; Minimal APIs or controllers; result, validation, mediator, sign-in or permission setup | `docs/architecture/dotnet-api.md` |
-| Choosing structure or shape: new project or module, file import, monolith vs services, layers, DDD, CQRS | `docs/architecture/architecture.md` |
+| Importing rows from a file: CSV, Excel, bulk upload | `docs/architecture/file-import.md` |
+| Choosing structure or shape: new project or module, monolith vs services, layers, DDD, CQRS | `docs/architecture/architecture.md` |
 | .NET specifics: solution setup, EF Core, DI, async, errors and exceptions, validation, security, testing, logging, performance | the matching section of `docs/stacks/dotnet.md` |
 | WPF desktop code | `docs/stacks/wpf.md` |
 | PostgreSQL schema, keys, indexes, query plans, locking, migrations on live data, Testcontainers, PostGIS, Drizzle | the matching section of `docs/stacks/postgresql.md` |
