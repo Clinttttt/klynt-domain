@@ -36,7 +36,7 @@ Names vary by project (handler, use case, application service); the split does n
 
 ## 4. Done means
 
-- New behavior has a test that fails without the change. Database behavior is tested against the real provider, never the EF in-memory provider.
+- New behavior has a test that fails without the change (`test-before.ps1`, when the project has it). Database behavior is tested against the real provider, never the EF in-memory provider.
 - The diff holds only the requested change: no drive-by formatting, speculative options or dead code.
 - End the final message with the files changed, any house-rule mismatch found, and one line per requirement: `PASS`, `FAIL`, `NOT RUN` or `BLOCKED`, with the test or command that shows it. A check you did not run is `NOT RUN`.
 

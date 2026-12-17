@@ -1,5 +1,6 @@
-# Proves that the starter's build checks work: a new project builds clean, and the build refuses every mistake planted below.
-# Then it runs dev.ps1 and deploy.ps1. Needs the .NET 10 SDK; both scripts also need Docker and dotnet-ef. Exit code 0 means every check that ran passed.
+# Proves that the starter's build checks work: a new project builds clean, the build refuses every mistake planted below,
+# and test-before.ps1 sorts three planted tests correctly.
+# Then it runs dev.ps1 and deploy.ps1. Needs the .NET 10 SDK and Git; dev.ps1 and deploy.ps1 also need Docker and dotnet-ef. Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-starter-' + [guid]::NewGuid().ToString('N'))
 $plain = "$root-plain"   # made without -Delivery
@@ -53,6 +54,34 @@ try {
     }
 
     Remove-Item -LiteralPath (Join-Path $root 'src\Todo.Api\Mistakes.cs')
+
+    # test-before.ps1: one code change and three new tests in one file, each with a known answer.
+    $testBefore = Join-Path $plain 'test-before.ps1'
+    foreach ($arguments in @('init', '-q'), @('add', '-A'), @('-c', 'user.name=klynt-test', '-c', 'user.email=klynt-test@example.invalid', 'commit', '-qm', 'Start')) {
+        $ErrorActionPreference = 'Continue'; & git -C $plain @arguments 2>&1 | Out-Null; $ErrorActionPreference = 'Stop'
+    }
+    $order = Join-Path $plain 'src\Todo.Api\Modules\Orders\Domain\Order.cs'
+    [IO.File]::WriteAllText($order, [IO.File]::ReadAllText($order).Replace('Reference = reference,', 'Reference = reference.Trim(),').Replace(
+        '    public Result Cancel(', "    public bool IsOpen => Status == OrderStatus.Placed;`n`n    public Result Cancel("))
+    $orderTests = Join-Path $plain 'tests\Todo.Api.Tests\OrderTests.cs'
+    $original = [IO.File]::ReadAllText($orderTests)
+    $placed = "`n    [Fact]`n    public void A_new_order_is_placed() => Assert.Equal(OrderStatus.Placed, Order.Place(Guid.CreateVersion7(), `"A-1`", 1).Status);`n"
+    $others = "`n    [Fact]`n    public void Place_trims_the_reference() => Assert.Equal(`"A-1`", Order.Place(Guid.CreateVersion7(), `" A-1 `", 1).Reference);`n" +
+        "`n    [Fact]`n    public void A_new_order_is_open() => Assert.True(Order.Place(Guid.CreateVersion7(), `"A-1`", 1).IsOpen);`n"
+    $withTests = { param($added) [IO.File]::WriteAllText($orderTests, $original.TrimEnd().TrimEnd('}').TrimEnd() + "`n" + $added + "}`n") }
+    & $withTests ($placed + $others)
+    $output = & $testBefore; $exit = $LASTEXITCODE
+    Check 'test-before: a test that fails on the old code is RED BEFORE' ("$output" -match 'RED BEFORE\s+OrderTests\.Place_trims_the_reference') $output
+    Check 'test-before: a test that passed already is PASSES BEFORE, a warning next to a red test' ("$output" -match 'PASSES BEFORE\s+OrderTests\.A_new_order_is_placed' -and $exit -eq 0) $output
+    Check 'test-before: a test that needs new code is NO BUILD BEFORE, next to the others in its file' ("$output" -match 'NO BUILD BEFORE\s+OrderTests\.A_new_order_is_open') $output
+    & $withTests $placed
+    $output = & $testBefore
+    Check 'test-before: a code change whose only new test passed already fails' ($LASTEXITCODE -eq 1 -and "$output" -match 'NO RED TEST') $output
+    [IO.File]::WriteAllText($orderTests, $original)
+    $output = & $testBefore
+    Check 'test-before: a code change without a new test fails' ($LASTEXITCODE -eq 1 -and "$output" -match 'NO TEST') $output
+    Check 'test-before: the working folder is left as it was' (-not ((& git -C $plain worktree list) -match 'test-before-')) (& git -C $plain worktree list)
+
     if (Test-Docker) {
         $output = & $dev start
         Check 'dev.ps1 starts the API' ($LASTEXITCODE -eq 0) $output

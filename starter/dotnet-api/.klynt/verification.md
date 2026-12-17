@@ -4,7 +4,7 @@
 
 ## Check
 
-`dotnet test` is the one check: the build refuses the analyzer and banned-API mistakes, then every test runs. The database tests need Docker. CI runs the same on every push. To try the running API: `.\dev.ps1 start`, `send`, `sql`, `stop`.
+`dotnet test` is the one check: the build refuses the analyzer and banned-API mistakes, then every test runs. The database tests need Docker. CI runs the same on every push. Then `.\test-before.ps1` runs each new or changed test on the code before your change; put its lines in your report, and say why each `PASSES BEFORE` test stays. To try the running API: `.\dev.ps1 start`, `send`, `sql`, `stop`.
 
 ## Deploy and load
 

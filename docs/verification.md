@@ -26,6 +26,10 @@ In an existing project, run the tests once and pass today's offenders to `Check`
 - After changing the starter's checks, run `scripts/Test-KlyntStarter.ps1`: it plants each mistake and fails if the build accepts one. A new check gets a planted mistake there.
 - `internal` hides types from other assemblies only. Inside one project, the architecture tests enforce the boundaries.
 
+## Tests that fail before the change
+
+The starter's `test-before.ps1` builds the code before the change with today's tests in a temporary git worktree, runs only the new or changed tests there, then on the current code. `FAILS NOW` fails, and so does a change to `src/` without a new or changed test that is `RED BEFORE` (fails on the old code, passes now). `PASSES BEFORE` (for example a 401 on a new route, which every route already returned) and `NO BUILD BEFORE` (the test needs code that did not exist yet) are warnings to explain in the report. `-Base origin/main` checks a branch. Exit code 0 pass, 1 fail, 2 blocked. `RED BEFORE` shows that the test detects a difference, not that it covers the requirement.
+
 ## Project reference check
 
 For multi-project solutions. `scripts/Test-KlyntProjectDependencies.ps1` compares evaluated `ProjectReference` edges with an allow-list and detects cycles. Copy `templates/dotnet/dependency-policy.example.json` into the project (for example `.klynt/dependency-policy.json`) and list every project with its allowed references.

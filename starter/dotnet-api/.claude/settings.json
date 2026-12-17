@@ -15,6 +15,7 @@
       "Edit(/.github/**)",
       "Edit(/deploy.ps1)",
       "Edit(/compose.yaml)",
+      "Edit(/test-before.ps1)",
       "Edit(/.claude/settings.json)",
       "Bash(dotnet ef database *)",
       "Bash(dotnet ef migrations remove *)",
