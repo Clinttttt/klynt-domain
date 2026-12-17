@@ -50,7 +50,7 @@ foreach ($item in $plan) {
     if ($item.StripHeader) { $text = $text -replace '\A(//[^\n]*\n)+', '' }   # the "copy into ..." notes are for Klynt readers
     $text = $text.Replace('Project.Api', $Name).Replace('KLYNT_USER_SECRETS_ID', $secretsId)
     if (-not $Delivery -and $item.Target -eq '.klynt\verification.md') {   # the note describes only the files this project has
-        $text = $text -replace ' CI runs the same on every push\.', '' -replace '(?ms)^## Deploy and load\r?\n.*?(?=^## )', ''
+        $text = $text -replace ' CI runs the same on every push, and `test-before\.ps1` on every pull request \(a `refactor` label allows a change without a test\)\.', '' -replace '(?ms)^## Deploy and load\r?\n.*?(?=^## )', ''
     }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
     [IO.File]::WriteAllText($target, $text, $utf8)

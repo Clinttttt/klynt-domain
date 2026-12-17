@@ -1,9 +1,13 @@
 name: test
-on: push
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 permissions:
   contents: read
 jobs:
   test:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -12,3 +16,25 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet test
+  # Each new or changed test must fail on the code the pull request started from. A `refactor` label allows a change without one.
+  test-before:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - shell: pwsh
+        env:
+          BASE: ${{ github.base_ref }}
+          REFACTOR: ${{ contains(github.event.pull_request.labels.*.name, 'refactor') }}
+        run: |
+          $output = & ./test-before.ps1 -Base "origin/$env:BASE" -Refactor:($env:REFACTOR -eq 'true')
+          $code = $LASTEXITCODE
+          $output
+          @('```text') + $output + @('```') | Out-File -Append -LiteralPath $env:GITHUB_STEP_SUMMARY
+          exit $code

@@ -1,6 +1,7 @@
 # Shows that each new or changed test fails on the code before the change, so it really tests the change.
 #   .\test-before.ps1                     uncommitted work against the last commit
 #   .\test-before.ps1 -Base origin/main   a branch or pull request against the commit it started from
+#   .\test-before.ps1 -Refactor           a change that keeps behavior: NO TEST and NO RED TEST become warnings
 # The old src/ is built with today's tests/ in a temporary git worktree and only the changed tests run there,
 # then on the current code. The working folder is never touched. One line per test:
 #   RED BEFORE        fails on the old code, passes now: it tests the change
@@ -12,7 +13,7 @@
 # Exit code 0 pass, 1 fail, 2 blocked (no commit to compare with, the old code does not build, Docker off).
 # A test changed only through a shared helper is not detected; such files are listed. Needs Git and the .NET SDK.
 # From Git Bash: powershell -NoProfile -ExecutionPolicy Bypass -File test-before.ps1
-param([string]$Base = 'HEAD')
+param([string]$Base = 'HEAD', [switch]$Refactor)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 $root = $PSScriptRoot
@@ -114,7 +115,7 @@ try {
         if ($inBase -and $outside) { $helpers += $path }
     }
     if (-not $tests.Count) {
-        if ($srcChanged) { Write-Output "NO TEST          code under src/ changed since $short, but no test was added or changed"; $code = 1 }
+        if ($srcChanged) { Write-Output "NO TEST          code under src/ changed since $short, but no test was added or changed$(if ($Refactor) { ' (refactor: a warning)' })"; $code = [int]!$Refactor }
         else { Write-Output "Nothing to check: no code or test changed since $short."; $code = 0 }
     } else {
         Write-Output "Running $($tests.Count) new or changed tests on the code at $short, then on the current code."
@@ -188,7 +189,7 @@ try {
                 if ($status -notin 'RED BEFORE', 'NO BUILD BEFORE', 'PASSES BEFORE') { $failed = $true }
             }
             if ($count['FAILS NOW'] -and -not (Test-Docker)) { throw 'BLOCKED: Docker is not running, so the database tests cannot run' }
-            if ($srcChanged -and -not $count['RED BEFORE']) { Write-Output "NO RED TEST      code under src/ changed, but none of the new or changed tests fails on the code at $short"; $failed = $true }
+            if ($srcChanged -and -not $count['RED BEFORE']) { Write-Output "NO RED TEST      code under src/ changed, but none of the new or changed tests fails on the code at $short$(if ($Refactor) { ' (refactor: a warning)' })"; if (-not $Refactor) { $failed = $true } }
             if ($helpers) { Write-Output "Also changed outside test methods, so run the whole suite: $($helpers -join ', ')" }
             $summary = ($count.GetEnumerator() | ForEach-Object { "$($_.Value) $($_.Key.ToLower())" }) -join ', '
             Write-Output $(if ($failed) { "RESULT: FAIL ($summary)" } else { "RESULT: PASS ($summary)" })

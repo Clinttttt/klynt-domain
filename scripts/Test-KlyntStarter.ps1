@@ -87,6 +87,8 @@ try {
     [IO.File]::WriteAllText($orderTests, $original)
     $output = & $testBefore
     Check 'test-before: a code change without a new test fails' ($LASTEXITCODE -eq 1 -and "$output" -match 'NO TEST') $output
+    $output = & $testBefore -Refactor
+    Check 'test-before: with -Refactor, the same change passes with a warning' ($LASTEXITCODE -eq 0 -and "$output" -match 'NO TEST.*refactor: a warning') $output
     Check 'test-before: the working folder is left as it was' (-not ((& git -C $plain worktree list) -match 'test-before-')) (& git -C $plain worktree list)
 
     if (Test-Docker) {
