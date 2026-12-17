@@ -6,7 +6,7 @@
 #   .\deploy.ps1 status      current and previous version, and whether the API is ready
 #   .\deploy.ps1 load        load test from tests/load/load.js; record the result in .klynt/verification.md
 #   .\deploy.ps1 stop        stops the containers; data and sign-in keys stay in their volumes
-# Migrations must only add (columns, tables, indexes), so the previous version still runs after a rollback.
+# Migrations must only add (columns, tables, indexes), so the previous version still runs after a rollback; the architecture tests fail on one that does not.
 param([Parameter(Mandatory)][ValidateSet('deploy', 'rollback', 'status', 'load', 'stop')][string]$Action)
 $ErrorActionPreference = 'Stop'
 trap { "FAILED: $_"; exit 1 }

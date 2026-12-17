@@ -91,6 +91,27 @@ try {
     Check 'test-before: with -Refactor, the same change passes with a warning' ($LASTEXITCODE -eq 0 -and "$output" -match 'NO TEST.*refactor: a warning') $output
     Check 'test-before: the working folder is left as it was' (-not ((& git -C $plain worktree list) -match 'test-before-')) (& git -C $plain worktree list)
 
+    # A migration that renames a column breaks the previous version after a rollback; the architecture tests must name it, and only it.
+    $rename = Join-Path $plain 'src\Todo.Api\Infrastructure\Persistence\Migrations\20990101000000_Rename.cs'
+    [IO.File]::WriteAllText($rename, @'
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+namespace Todo.Api.Infrastructure.Persistence.Migrations;
+
+[DbContext(typeof(AppDbContext))]
+[Migration("20990101000000_Rename")]
+public partial class Rename : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.RenameColumn(name: "reference", table: "orders", newName: "code");
+
+    protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.RenameColumn(name: "code", table: "orders", newName: "reference");
+}
+'@)
+    $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $plain 'Todo.Api.slnx') --nologo --filter 'FullyQualifiedName~StructureTests.Migrations_only_add' 2>&1 | ForEach-Object { "$_" } }
+    Check 'refused: a migration that renames a column, named alone' ("$output" -match '20990101000000_Rename: drops, renames' -and "$output" -notmatch '_Initial') ($output | Select-String 'error|Rename|Failed|Passed')
+    Remove-Item -LiteralPath $rename
+
     if (Test-Docker) {
         $output = & $dev start
         Check 'dev.ps1 starts the API' ($LASTEXITCODE -eq 0) $output

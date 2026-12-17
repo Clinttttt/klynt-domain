@@ -43,7 +43,16 @@ Assume the table has data and the app is running.
 - Set `lock_timeout` (for example `SET lock_timeout = '5s'`) so a migration waiting on a lock fails fast instead of queueing every query behind it.
 - Adding a column: nullable, or with a constant default, is instant. A volatile default (`gen_random_uuid()`) rewrites the table.
 - Adding `NOT NULL` or a foreign key to a large table: add the constraint `NOT VALID`, then `VALIDATE CONSTRAINT` in a separate step.
-- Renaming or dropping a column or table: expand and contract. Add the new shape, backfill in batches, switch reads and writes, deploy, then drop the old shape in a later migration.
+- Renaming or dropping a column or table: expand and contract, one release per row. A deploy migrates before it switches, and a rollback runs the previous release on the new schema, so each release must run on the schema of the next. Renaming `description` to `summary`:
+
+  | Release | Migration | Code |
+  | --- | --- | --- |
+  | 1 | add `summary`, nullable | writes both, reads `description` |
+  | 2 | copy `description` into `summary` (in batches on a large table) | writes both, reads `summary` |
+  | 3 | none: stop mapping `description`; `migrations add` writes a `DropColumn` here, so empty its `Up()`. The column allows null | writes and reads `summary` |
+  | 4 | drop `description` | as 3 |
+
+  Rehearsed with `deploy.ps1`, a rollback and a roll-forward after each release; the same rename in one release fails after a rollback. The .NET starter's architecture tests stop releases 2 and 4 until the owner adds them to the approved list.
 - Backfill large tables in batches of a few thousand rows, each its own transaction.
 - A migration that has run anywhere shared is never edited; fix it with a new migration.
 

@@ -39,4 +39,4 @@ Keep the project's layout. Put new code in the part that owns it within that lay
 
 ## Enforce it
 
-Copy `templates/dotnet/ArchitectureTests.example.cs` into the test project. It goes red when an endpoint or controller touches persistence, Domain references EF or ASP.NET, Infrastructure runs a use case, a handler uses HTTP types or claims, or one use case uses another. See [Enforcement](../verification.md).
+Copy `templates/dotnet/ArchitectureTests.example.cs` into the test project. It goes red when an endpoint or controller touches persistence, Domain references EF or ASP.NET, Infrastructure runs a use case, a handler uses HTTP types or claims, one use case uses another, or a migration drops, renames or narrows what the previous version still uses. See [Enforcement](../verification.md).

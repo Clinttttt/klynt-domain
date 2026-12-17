@@ -1,11 +1,13 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using NetArchTest.Rules;
 using Xunit;
 
 namespace Project.Api.Tests.Architecture;
 
-// Architecture tests: the build goes red when code lands in the wrong place.
+// Architecture tests: the build goes red when code lands in the wrong place, or a migration could break the previous version.
 // Needs the NetArchTest.Rules package. Copy into the test project, set Root, delete rules your layout does not use.
 // Each rule's message says what is wrong and where the code belongs; the agent reads it when the test fails.
 // Existing project: run once, then pass today's offenders to Check after the message as a baseline, e.g.
@@ -60,6 +62,26 @@ public sealed class StructureTests
             .GetResult().FailingTypeNames ?? []),
             "uses another use case. Move the shared code to the module's root, next to Domain and Data.");
     }
+
+    [Fact]
+    public void Migrations_only_add() =>
+        Compare(App.GetTypes()
+            .Where(type => type.IsSubclassOf(typeof(Migration)) && !type.IsAbstract)
+            .Where(type => ((Migration)Activator.CreateInstance(type)!).UpOperations.Any(Breaks))
+            .Select(type => type.GetCustomAttribute<MigrationAttribute>()?.Id ?? type.Name),
+            "drops, renames or narrows a column or table in Up(), adds a required column without a default, or runs SQL this test cannot read. "
+            + "The previous version still uses the old shape during the deploy and after a rollback. Expand and contract instead: add the new shape, move to it, "
+            + "and drop the old one only after a release that no longer uses it (Klynt's docs/stacks/postgresql.md). "
+            + "Once no deployed version uses the old shape, the owner adds the migration's id to this list.");
+
+    private static bool Breaks(MigrationOperation operation) => operation switch
+    {
+        DropColumnOperation or DropTableOperation or RenameColumnOperation or RenameTableOperation or SqlOperation => true,
+        AddColumnOperation add => !add.IsNullable && add.DefaultValue is null && add.DefaultValueSql is null && add.ComputedColumnSql is null,
+        AlterColumnOperation alter => alter.ClrType != alter.OldColumn.ClrType || alter.ColumnType != alter.OldColumn.ColumnType
+            || (alter.OldColumn.IsNullable && !alter.IsNullable) || (alter.MaxLength ?? int.MaxValue) < (alter.OldColumn.MaxLength ?? int.MaxValue),
+        _ => false,
+    };
 
     private static string[] InModules(string part) =>
         Namespaces($@"^{Regex.Escape(Modules)}\.[^.]+").Select(module => $"{module}.{part}").ToArray();

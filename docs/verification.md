@@ -13,6 +13,7 @@ Turning rules into checks. When an agent repeats a mistake, prefer, in this orde
 | `Infrastructure_does_not_depend_on_features` | `Infrastructure` uses a type from a module's `Features`                                                                                                                                                                                                                                |
 | `Handlers_do_not_use_http_types`             | a handler in a module's `Features` uses `HttpContext`, `IHttpContextAccessor`, `IResult`, MVC types or `ClaimsPrincipal` (claims come through `CurrentUser`). When handlers share an interface, select by it (comment in the template) so a handler with another name is still checked |
 | `Use_cases_do_not_depend_on_each_other`      | one use case uses another, in its own module or a different one (`Refund` injecting `Cancel`'s handler)                                                                                                                                                                                |
+| `Migrations_only_add`                        | a migration's `Up()` drops, renames or narrows a column or table, adds a required column without a default, or runs SQL. The previous version breaks during the deploy and after a rollback; approve one by adding its id to the list once no deployed version uses the old shape |
 
 Before trusting a new rule, break it once on purpose and watch it fail.
 
