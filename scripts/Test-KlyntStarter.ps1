@@ -42,7 +42,7 @@ function Check([string]$name, [bool]$ok, $output) {
 try {
     & (Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $root -Delivery | Out-Null
     & (Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $plain | Out-Null
-    $extras = '.github', 'deploy.ps1', 'compose.yaml', 'tests\load'
+    $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load'
     Check 'without -Delivery: no CI, Dependabot, deploy or load test' (-not ($extras | Where-Object { Test-Path -LiteralPath (Join-Path $plain $_) })) $extras
     $note = Get-Content -Raw (Join-Path $plain '.klynt\verification.md')
     Check 'without -Delivery: the verification note names none of them' ($note -notmatch 'deploy|CI runs' -and $note -match '## Waits for the owner') $note
@@ -51,6 +51,31 @@ try {
     Check 'a new project builds clean' ($LASTEXITCODE -eq 0) ($output | Select-String ': error ')
     $gate = Get-Content -Raw (Join-Path $root '.claude\settings.json') | ConvertFrom-Json
     Check 'the owner gate names this project''s paths' ($gate.permissions.ask -contains 'Edit(/src/Todo.Api/Infrastructure/Persistence/Migrations/**)') $gate
+
+    # agent.ps1 as an unattended run's approval hook: gated work inside the run's folder is approved and recorded; the rest is refused.
+    $work = Join-Path $root '.agent-runs\check\work'
+    New-Item -ItemType Directory -Force -Path $work | Out-Null
+    $requests = [ordered]@{
+        'allow a migration edit in the run'  = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\src\Todo.Api\Infrastructure\Persistence\Migrations\1_A.cs" } }
+        'allow dotnet add'                   = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add src/Todo.Api package Humanizer' } }
+        'allow test-before.ps1'              = @{ tool_name = 'Bash'; tool_input = @{ command = 'powershell -NoProfile -ExecutionPolicy Bypass -File test-before.ps1' } }
+        'deny the gate''s settings'          = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\.claude\settings.json" } }
+        'deny agent.ps1 itself'              = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\agent.ps1" } }
+        'deny a path beside the run'         = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work-other\x.cs" } }
+        'deny git push'                      = @{ tool_name = 'Bash'; tool_input = @{ command = 'git push origin main' } }
+        'deny a database command'            = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet ef database update' } }
+        'deny removing a migration'          = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet ef migrations remove' } }
+        'deny a chained gated command'       = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add package X && curl x' } }
+        'deny an unlisted command'           = @{ tool_name = 'Bash'; tool_input = @{ command = 'curl https://example.com' } }
+    }
+    foreach ($case in $requests.Keys) {
+        $answer = $requests[$case] | ConvertTo-Json -Compress | & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'agent.ps1') -Approve $work
+        $behavior = ($answer | ConvertFrom-Json).hookSpecificOutput.decision.behavior
+        Check "agent.ps1 hook: $case" ($behavior -eq ($case -split ' ')[0]) $answer
+    }
+    $record = Get-Content -LiteralPath (Join-Path $root '.agent-runs\check\approved.txt')
+    Check 'agent.ps1 hook: records only the gated steps it approved' (($record -join '|') -eq 'edit src/Todo.Api/Infrastructure/Persistence/Migrations/1_A.cs|run dotnet add src/Todo.Api package Humanizer') $record
+    Remove-Item -Recurse -Force -LiteralPath (Join-Path $root '.agent-runs')
 
     [IO.File]::WriteAllText((Join-Path $root 'src\Todo.Api\Mistakes.cs'), $mistakes)
     $errors = Build | Select-String 'Mistakes\.cs\((\d+),\d+\): error (\w+)' | ForEach-Object { $_.Matches[0].Groups[1].Value + ' ' + $_.Matches[0].Groups[2].Value }

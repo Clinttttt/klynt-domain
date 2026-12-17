@@ -14,6 +14,7 @@
       "Edit(/tests/Project.Api.Tests/ArchitectureTests.cs)",
       "Edit(/.github/**)",
       "Edit(/deploy.ps1)",
+      "Edit(/agent.ps1)",
       "Edit(/compose.yaml)",
       "Edit(/test-before.ps1)",
       "Edit(/.claude/settings.json)",

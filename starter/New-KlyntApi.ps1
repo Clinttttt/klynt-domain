@@ -1,6 +1,6 @@
 # Creates a new .NET API from the Klynt starter in an empty project folder:
 #   & "<KLYNT_ROOT>\starter\New-KlyntApi.ps1" -Name Todo.Api [-Delivery]
-# -Delivery adds the CI workflow, Dependabot, deploy.ps1 with compose.yaml, and the load test.
+# -Delivery adds the CI workflow, Dependabot, deploy.ps1 with compose.yaml, the load test, and agent.ps1 for unattended runs.
 # Files that already exist (README.md, .gitignore) are kept and listed. Shared code comes from Klynt's templates,
 # so the starter and the templates never drift.
 [CmdletBinding()]
@@ -25,7 +25,7 @@ Get-ChildItem -LiteralPath $starter -Recurse -File -Force |
     Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
     ForEach-Object {
         $target = $_.FullName.Substring($starter.Length + 1)
-        if (-not $Delivery -and $target -match '^(\.github\\|deploy\.ps1$|compose\.yaml$|tests\\load\\)') { return }
+        if (-not $Delivery -and $target -match '^(\.github\\|deploy\.ps1$|agent\.ps1$|compose\.yaml$|tests\\load\\)') { return }
         if ($target -eq 'gitignore') { $target = '.gitignore' }   # npm leaves .gitignore files out of packages
         $plan.Add([pscustomobject]@{ Source = $_.FullName; Target = $target; StripHeader = $false })
     }

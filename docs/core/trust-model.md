@@ -29,6 +29,17 @@ How much an agent may do alone in a project. Each project records its level in `
 - A bug that gets past the checks drops the project one level and goes into `.klynt/mistakes.md`.
 - Sign-in, money, data deletion, migrations, packages, the checks themselves and releases wait for the owner at every level. A check enforces this, not prose: ask rules in the project's `.claude/settings.json` make Claude Code stop and ask before matching edits and commands, in every permission mode. Like any permission rule, they stop accidents, not a determined workaround. The .NET starter ships them.
 
+## Nobody watching
+
+In a run nobody watches (`claude -p`), an ask rule has no one to ask and denies. Keep the rules; move the approval to the merge:
+
+- The agent works on its own branch, in its own folder. A `PermissionRequest` hook supplied by the run approves its gated steps and records them. A `PreToolUse` allow cannot: ask and deny rules still apply after it.
+- Always refused: the gate's own files, database commands, removing migrations, paths outside the run's folder, pushing and merging.
+- The run ends in a pull request listing every changed file that matches an ask rule, taken from the diff, and every step the hook approved. The owner's merge is the approval.
+- With one GitHub account the agent and the owner look the same to GitHub; the run's deny rules keep the agent from pushing or merging. A separate account for the agent, with branch protection, makes GitHub enforce it.
+
+The .NET starter's `agent.ps1` (with `-Delivery`) does this.
+
 ## Evidence status
 
 | Status | Meaning |
