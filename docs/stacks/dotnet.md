@@ -71,7 +71,7 @@ app.UseStatusCodePages();   // errors without a body (401, 403, unknown route) g
 - Passwords through ASP.NET Core Identity or `PasswordHasher<T>`, encryption through the Data Protection API; hand-written crypto is never acceptable.
 - Sign-in: the starter's cookie sign-in, or tokens from an identity provider; the API never issues its own JWTs ([.NET API](../architecture/dotnet-api.md#sign-in)).
 - Permissions (trigger: Code structure): one class maps each role to `module.action` permissions and each endpoint requires one (`templates/dotnet/Permissions.example.cs`).
-- Raw SQL through `FromSql($"... {id}")` (parameterized). String concatenation into SQL is an injection bug.
+- Raw SQL through `FromSql($"... {id}")` (parameterized). String concatenation into SQL is an injection bug; the starter's build refuses the `...Raw` methods that allow it.
 
 ## Testing
 

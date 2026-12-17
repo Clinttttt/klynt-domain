@@ -21,6 +21,13 @@ namespace Todo.Api   // IDE0161 old namespace style
         public Task Ignore(CancellationToken ct) => Task.Delay(1);   // CA2016 CancellationToken not passed on
         public DateTime Today() => DateTime.Now;   // RS0030 local time
         public bool Search(string name, string term) => EF.Functions.ILike(name, $"%{term}%");   // RS0030 LIKE pattern without an escape character
+        public IQueryable<T> RawQuery<T>(DbSet<T> set) where T : class => set.FromSqlRaw("SELECT 1");   // RS0030 raw SQL: FromSqlRaw
+        public int RawCommand(DbContext db) => db.Database.ExecuteSqlRaw("SELECT 1");   // RS0030 raw SQL: ExecuteSqlRaw
+        public int RawCommandList(DbContext db) => db.Database.ExecuteSqlRaw("SELECT 1", new List<object>());   // RS0030 raw SQL: ExecuteSqlRaw with a list
+        public Task<int> RawCommandAsync(DbContext db, CancellationToken ct) => db.Database.ExecuteSqlRawAsync("SELECT 1", ct);   // RS0030 raw SQL: ExecuteSqlRawAsync
+        public Task<int> RawCommandListAsync(DbContext db, CancellationToken ct) => db.Database.ExecuteSqlRawAsync("SELECT 1", new List<object>(), ct);   // RS0030 raw SQL: ExecuteSqlRawAsync with a list
+        public Task<int> RawCommandArgsAsync(DbContext db) => db.Database.ExecuteSqlRawAsync("SELECT 1", 1);   // RS0030 raw SQL: ExecuteSqlRawAsync with values
+        public IQueryable<int> RawScalar(DbContext db) => db.Database.SqlQueryRaw<int>("SELECT 1");   // RS0030 raw SQL: SqlQueryRaw
     }
 }
 '@ -replace "`r", ''

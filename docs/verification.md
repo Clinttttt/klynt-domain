@@ -20,7 +20,7 @@ In an existing project, run the tests once and pass today's offenders to `Check`
 
 ## Compiler and analyzers
 
-- The starter's build refuses: a call not awaited, `async void`, `.Wait()` and `.Result`, a `CancellationToken` not passed on, local time (`DateTime.Now`), and namespaces or usings in the old style.
+- The starter's build refuses: a call not awaited, `async void`, `.Wait()` and `.Result`, a `CancellationToken` not passed on, local time (`DateTime.Now`), a `LIKE` pattern without an escape character, raw SQL (`FromSqlRaw`, `ExecuteSqlRaw`, `SqlQueryRaw`), and namespaces or usings in the old style.
 - For an existing API, merge the starter's `BannedSymbols.txt`, `.editorconfig`, `Directory.Build.props` and the build checks in `Directory.Packages.props`. Ask first: it adds two packages and may fail a build that passes today.
 - To ban an API, add a line to `BannedSymbols.txt`. For a code pattern, raise a specific analyzer rule to error in `.editorconfig` (`dotnet_diagnostic.<id>.severity = error`) when it catches a mistake that keeps recurring. Example: `templates/dotnet/editorconfig.example`.
 - After changing the starter's checks, run `scripts/Test-KlyntStarter.ps1`: it plants each mistake and fails if the build accepts one. A new check gets a planted mistake there.
