@@ -21,10 +21,14 @@ $existingProject = Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction 
 if ($existingProject) { throw "A .NET project already exists ($($existingProject.FullName)). The starter is for new projects; follow the project's own layout instead." }
 
 $plan = New-Object 'System.Collections.Generic.List[object]'
+# What the starter's gitignore lists is never copied: build output, and the dev, deploy and run records a starter used in place can
+# hold, such as the database password in .deploy/settings.
+$ignored = @(Get-Content -LiteralPath (Join-Path $starter 'gitignore') | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
 Get-ChildItem -LiteralPath $starter -Recurse -File -Force |
-    Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
     ForEach-Object {
         $target = $_.FullName.Substring($starter.Length + 1)
+        $parts = $target -split '\\'; $folders = if ($parts.Count -gt 1) { $parts[0..($parts.Count - 2)] } else { @() }
+        if ($ignored | Where-Object { if ($_.EndsWith('/')) { $folders -contains $_.TrimEnd('/') } else { $parts[-1] -like $_ } }) { return }
         if (-not $Delivery -and $target -match '^(\.github\\|deploy\.ps1$|agent\.ps1$|compose\.yaml$|tests\\load\\)') { return }
         if ($target -eq 'gitignore') { $target = '.gitignore' }   # npm leaves .gitignore files out of packages
         $plan.Add([pscustomobject]@{ Source = $_.FullName; Target = $target; StripHeader = $false })

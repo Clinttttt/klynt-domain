@@ -1,9 +1,12 @@
 # Proves that the starter's build checks work: a new project builds clean, the build refuses every mistake planted below,
 # and test-before.ps1 sorts three planted tests correctly.
-# Then it runs dev.ps1 and deploy.ps1. Needs the .NET 10 SDK and Git; dev.ps1 and deploy.ps1 also need Docker and dotnet-ef. Exit code 0 means every check that ran passed.
+# Then it runs dev.ps1 and deploy.ps1. Needs the .NET 10 SDK and Git; dev.ps1 and deploy.ps1 also need Docker with Linux containers and dotnet-ef.
+# Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-starter-' + [guid]::NewGuid().ToString('N'))
 $plain = "$root-plain"   # made without -Delivery
+$origin = "$root-origin.git"; $fakeBin = "$root-bin"   # a pushed copy for agent.ps1's start check, and a claude that only records a call
+$planted = Join-Path $PSScriptRoot '..\starter\dotnet-api\.deploy\klynt-test-planted'   # a deploy record the starter copy must skip
 
 # Each comment names the error the build must report on that line. To add a mistake, add a line.
 $mistakes = @'
@@ -33,15 +36,20 @@ namespace Todo.Api   // IDE0161 old namespace style
 '@ -replace "`r", ''
 
 function Build { $ErrorActionPreference = 'Continue'; & dotnet build (Join-Path $root 'Todo.Api.slnx') --nologo }
-function Test-Docker { $ErrorActionPreference = 'Continue'; docker info *> $null; $LASTEXITCODE -eq 0 }
+function Test-Docker { $ErrorActionPreference = 'Continue'; (docker info --format '{{.OSType}}' 2>$null) -eq 'linux' }   # a Windows runner's Docker has no Linux containers
 $dev = Join-Path $root 'dev.ps1'
 $failed = 0
 function Check([string]$name, [bool]$ok, $output) {
     if ($ok) { Write-Output "PASS: $name" } else { Write-Output "FAIL: $name"; $output | Write-Output; $script:failed++ }
 }
+function Invoke-TestGit([string]$where) { $ErrorActionPreference = 'Continue'; & git -C $where -c user.name=klynt-test -c user.email=klynt-test@example.invalid @args 2>&1 | Out-Null }
 try {
+    $plantedNew = -not (Test-Path -LiteralPath (Split-Path $planted))   # never touch a .deploy that is already there
+    if ($plantedNew) { New-Item -ItemType Directory -Force -Path (Split-Path $planted) | Out-Null; [IO.File]::WriteAllText($planted, 'DB_PASSWORD=planted') }
     & (Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $root -Delivery | Out-Null
     & (Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $plain | Out-Null
+    if ($plantedNew) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
+    Check 'the starter copy skips what its gitignore lists, such as .deploy/' (-not (Test-Path -LiteralPath (Join-Path $root '.deploy')) -and -not (Test-Path -LiteralPath (Join-Path $plain '.deploy'))) (Get-ChildItem -Force $root)
     $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load'
     Check 'without -Delivery: no CI, Dependabot, deploy or load test' (-not ($extras | Where-Object { Test-Path -LiteralPath (Join-Path $plain $_) })) $extras
     $note = Get-Content -Raw (Join-Path $plain '.klynt\verification.md')
@@ -61,11 +69,18 @@ try {
         'allow test-before.ps1'              = @{ tool_name = 'Bash'; tool_input = @{ command = 'powershell -NoProfile -ExecutionPolicy Bypass -File test-before.ps1' } }
         'deny the gate''s settings'          = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\.claude\settings.json" } }
         'deny agent.ps1 itself'              = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\agent.ps1" } }
+        'deny test-before.ps1'               = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\test-before.ps1" } }
+        'deny BannedSymbols.txt'             = @{ tool_name = 'Write'; tool_input = @{ file_path = "$work\BannedSymbols.txt" } }
+        'deny Directory.Build.props'         = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\Directory.Build.props" } }
+        'deny .editorconfig'                 = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\.editorconfig" } }
+        'deny the CI workflow'               = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\.github\workflows\test.yml" } }
+        'deny the architecture tests'        = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\tests\Todo.Api.Tests\ArchitectureTests.cs" } }
         'deny a path beside the run'         = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work-other\x.cs" } }
         'deny git push'                      = @{ tool_name = 'Bash'; tool_input = @{ command = 'git push origin main' } }
         'deny a database command'            = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet ef database update' } }
         'deny removing a migration'          = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet ef migrations remove' } }
         'deny a chained gated command'       = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add package X && curl x' } }
+        'deny a package from another feed'   = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add package X --source http://x' } }
         'deny an unlisted command'           = @{ tool_name = 'Bash'; tool_input = @{ command = 'curl https://example.com' } }
     }
     foreach ($case in $requests.Keys) {
@@ -75,6 +90,51 @@ try {
     }
     $record = Get-Content -LiteralPath (Join-Path $root '.agent-runs\check\approved.txt')
     Check 'agent.ps1 hook: records only the gated steps it approved' (($record -join '|') -eq 'edit src/Todo.Api/Infrastructure/Persistence/Migrations/1_A.cs|run dotnet add src/Todo.Api package Humanizer') $record
+    Remove-Item -Recurse -Force -LiteralPath (Join-Path $root '.agent-runs')
+
+    # agent.ps1 starts only from a branch that matches its upstream; the refusal comes before any agent runs.
+    New-Item -ItemType Directory -Force -Path $fakeBin | Out-Null
+    [IO.File]::WriteAllText((Join-Path $fakeBin 'claude.cmd'), "@echo called> `"$fakeBin\called.txt`"`r`n@exit /b 1`r`n")
+    Invoke-TestGit $root init -q; Invoke-TestGit $root add -A; Invoke-TestGit $root commit -qm Start; Invoke-TestGit $root init -q --bare $origin
+    Invoke-TestGit $root remote add origin $origin; Invoke-TestGit $root push -q -u origin HEAD; Invoke-TestGit $root commit -q --allow-empty -m Unpushed
+    $path = $env:PATH; $env:PATH = "$fakeBin;$path"
+    try { $output = & { $ErrorActionPreference = 'Continue'; & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'agent.ps1') 'Check the start' -Name check-start 2>&1 | ForEach-Object { "$_" } }; $exit = $LASTEXITCODE }
+    finally { $env:PATH = $path }
+    Check 'agent.ps1 refuses to start with an unpushed commit, before any agent runs' ($exit -ne 0 -and "$output" -match 'not pushed' -and -not (Test-Path -LiteralPath (Join-Path $fakeBin 'called.txt')) -and -not (Test-Path -LiteralPath (Join-Path $root '.agent-runs'))) $output
+
+    # agent.ps1 end to end with stand-ins for claude and gh, which record what they were given.
+    Invoke-TestGit $root push -q
+    [IO.File]::WriteAllText((Join-Path $fakeBin 'fake-claude.ps1'), @'
+$review = $args -contains 'dontAsk'; $null = [Console]::In.ReadToEnd()
+Add-Content -LiteralPath (Join-Path $PSScriptRoot 'claude.txt') -Value "$(if ($review) { 'review' } else { 'author' }) $env:GIT_CONFIG_PARAMETERS $env:GH_CONFIG_DIR"
+if (-not $review) { [IO.File]::WriteAllText((Join-Path (Get-Location) $env:FAKE_FILE), 'changed') }
+@{ type = 'result'; subtype = 'success'; result = $(if ($review) { "No findings.`n`n$env:FAKE_VERDICT" } else { 'Done.' }); total_cost_usd = 0.01 } | ConvertTo-Json -Compress
+'@)
+    [IO.File]::WriteAllText((Join-Path $fakeBin 'fake-gh.ps1'), @'
+Add-Content -LiteralPath (Join-Path $PSScriptRoot 'gh.txt') -Value "$args | gh=$env:GH_CONFIG_DIR"
+if ($env:FAKE_NO_DRAFT -and $args -contains '--draft') { [Console]::Error.WriteLine('Draft pull requests are not supported in this repository.'); exit 1 }
+'https://example.invalid/pull/1'
+'@)
+    foreach ($tool in 'claude', 'gh') { [IO.File]::WriteAllText((Join-Path $fakeBin "$tool.cmd"), "@powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0fake-$tool.ps1`" %*`r`n") }
+    $runAgent = { param([string]$name, [hashtable]$fakes)
+        $fakes += @{ GIT_AUTHOR_NAME = 'klynt-test'; GIT_AUTHOR_EMAIL = 'klynt-test@example.invalid'; GIT_COMMITTER_NAME = 'klynt-test'; GIT_COMMITTER_EMAIL = 'klynt-test@example.invalid' }
+        foreach ($key in $fakes.Keys) { [Environment]::SetEnvironmentVariable($key, $fakes[$key]) }
+        $env:PATH = "$fakeBin;$path"
+        try { $ErrorActionPreference = 'Continue'; $out = & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'agent.ps1') "Fake task $name" -Name $name 2>&1 | ForEach-Object { "$_" }; @{ Exit = $LASTEXITCODE; Output = "$out" } }
+        finally { $env:PATH = $path; foreach ($key in $fakes.Keys) { [Environment]::SetEnvironmentVariable($key, $null) } }
+    }
+    $onGitHub = { param([string]$branch) $ErrorActionPreference = 'Continue'; & git -C $origin rev-parse --verify --quiet "refs/heads/$branch" 2>&1 | Out-Null; $LASTEXITCODE -eq 0 }
+    $run = & $runAgent 'check-merge' @{ FAKE_FILE = 'src/Fake.txt'; FAKE_VERDICT = 'Verdict: merge' }
+    $agents = @(Get-Content -LiteralPath (Join-Path $fakeBin 'claude.txt')); $gh = @(Get-Content -LiteralPath (Join-Path $fakeBin 'gh.txt'))
+    Check 'agent.ps1: "Verdict: merge" opens a ready pull request' ($run.Exit -eq 0 -and $run.Output -match 'Pull request, ready' -and $gh[-1] -notmatch '--draft' -and (& $onGitHub 'agent/check-merge')) ($run.Output, $gh)
+    Check 'agent.ps1: both agents run signed out of GitHub; the pull request is opened signed in' ($agents.Count -eq 2 -and -not ($agents | Where-Object { $_ -notmatch "'credential\.helper=' .*no-github-login$" }) -and $gh[-1] -match 'gh=$') $agents
+    $run = & $runAgent 'check-draft' @{ FAKE_FILE = 'src/Fake2.txt' }
+    Check 'agent.ps1: a review without a verdict opens a draft' ($run.Exit -eq 0 -and $run.Output -match 'Pull request, draft' -and (Get-Content -LiteralPath (Join-Path $fakeBin 'gh.txt'))[-1] -match '--draft') $run.Output
+    $run = & $runAgent 'check-marked' @{ FAKE_FILE = 'src/Fake3.txt'; FAKE_VERDICT = 'Verdict: changes needed'; FAKE_NO_DRAFT = '1' }
+    Check 'agent.ps1: where drafts are refused, the title says what the review found' ($run.Exit -eq 0 -and (Get-Content -LiteralPath (Join-Path $fakeBin 'gh.txt'))[-1] -match '\[review: changes needed\]' -and $run.Output -match 'marked in the title') $run.Output
+    $run = & $runAgent 'check-gate' @{ FAKE_FILE = 'test-before.ps1'; FAKE_VERDICT = 'Verdict: merge' }
+    $left = & { $ErrorActionPreference = 'Continue'; & git -C $root branch --list 'agent/check-gate' 2>&1 }
+    Check 'agent.ps1: a commit that changes a check is not pushed, and the run cleans up' ($run.Exit -ne 0 -and $run.Output -match 'Not pushed' -and -not (& $onGitHub 'agent/check-gate') -and -not $left -and -not (Test-Path -LiteralPath (Join-Path $root '.agent-runs\check-gate\work')) -and (Test-Path -LiteralPath (Join-Path $root '.agent-runs\check-gate\changes.diff'))) $run.Output
     Remove-Item -Recurse -Force -LiteralPath (Join-Path $root '.agent-runs')
 
     [IO.File]::WriteAllText((Join-Path $root 'src\Todo.Api\Mistakes.cs'), $mistakes)
@@ -115,6 +175,10 @@ try {
     $output = & $testBefore -Refactor
     Check 'test-before: with -Refactor, the same change passes with a warning' ($LASTEXITCODE -eq 0 -and "$output" -match 'NO TEST.*refactor: a warning') $output
     Check 'test-before: the working folder is left as it was' (-not ((& git -C $plain worktree list) -match 'test-before-')) (& git -C $plain worktree list)
+    [IO.File]::WriteAllText($orderTests, ($original -replace '(?ms)^    \[Fact\].*?^    \}\r?\n', ''))
+    $output = & $testBefore
+    Check 'test-before: a deleted test method is a REMOVED TEST warning' ("$output" -match 'REMOVED TEST\s+OrderTests\.A_cancelled_order_cannot_be_cancelled_again') $output
+    [IO.File]::WriteAllText($orderTests, $original)
 
     # A migration that renames a column breaks the previous version after a rollback; the architecture tests must name it, and only it.
     $rename = Join-Path $plain 'src\Todo.Api\Infrastructure\Persistence\Migrations\20990101000000_Rename.cs'
@@ -137,6 +201,18 @@ public partial class Rename : Migration
     Check 'refused: a migration that renames a column, named alone' ("$output" -match '20990101000000_Rename: drops, renames' -and "$output" -notmatch '_Initial') ($output | Select-String 'error|Rename|Failed|Passed')
     Remove-Item -LiteralPath $rename
 
+    # CI: a pull request that weakens its own test-before.ps1 is still judged by the base branch's copy.
+    $step = "`$ErrorActionPreference = 'stop'`n" + ((((Get-Content -Raw (Join-Path $root '.github\workflows\test.yml')) -split 'run: \|\r?\n')[1] -split '\r?\n' | ForEach-Object { $_ -replace '^ {10}', '' }) -join "`n")   # as GitHub runs a pwsh step
+    [IO.File]::WriteAllText("$plain-step.ps1", $step)
+    Invoke-TestGit $plain update-ref refs/remotes/origin/main HEAD
+    [IO.File]::WriteAllText($testBefore, "Write-Output 'RESULT: PASS (the weakened copy)'; exit 0`n")
+    Invoke-TestGit $plain add -A; Invoke-TestGit $plain commit -qm Change
+    $env:BASE = 'main'; $env:REFACTOR = 'false'; $env:GITHUB_STEP_SUMMARY = "$plain-summary.md"
+    Push-Location $plain
+    try { $output = & { $ErrorActionPreference = 'Continue'; & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File "$plain-step.ps1" 2>&1 | ForEach-Object { "$_" } }; $exit = $LASTEXITCODE }
+    finally { Pop-Location; $env:BASE = $null; $env:REFACTOR = $null; $env:GITHUB_STEP_SUMMARY = $null }
+    Check 'CI: the base branch''s test-before.ps1 judges a pull request that weakens its own' ($exit -eq 1 -and "$output" -match 'NO TEST' -and "$output" -notmatch 'weakened') $output
+
     if (Test-Docker) {
         $output = & $dev start
         Check 'dev.ps1 starts the API' ($LASTEXITCODE -eq 0) $output
@@ -146,7 +222,7 @@ public partial class Rename : Migration
         Check 'dev.ps1 reads the database' ("$output" -match 'A-1') $output
         $output = & (Join-Path $root 'deploy.ps1') deploy
         Check 'deploy.ps1 deploys and passes its smoke test' ($LASTEXITCODE -eq 0) $output
-    } else { Write-Output 'NOT RUN: dev.ps1 (Docker is off)' }
+    } else { Write-Output 'NOT RUN: dev.ps1 and deploy.ps1 (no Linux containers: Docker is off, or this is a Windows runner)' }
 } finally {
     if (Test-Path -LiteralPath $dev) { & $dev stop }
     if (Test-Path -LiteralPath (Join-Path $root '.deploy')) {   # its containers, volumes and image
@@ -154,7 +230,8 @@ public partial class Rename : Migration
         $env:DB_PASSWORD = 'unused'; docker compose -f (Join-Path $root 'compose.yaml') down -v *> $null
         docker images todo.api -q | ForEach-Object { docker rmi -f $_ *> $null }
     }
-    foreach ($folder in $root, $plain) { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force } }
+    if ($plantedNew -and (Test-Path -LiteralPath (Split-Path $planted))) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
+    foreach ($folder in $root, $plain, $origin, $fakeBin, "$plain-step.ps1", "$plain-summary.md") { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force } }
 }
 Write-Output $(if ($failed) { "SUMMARY: $failed failed" } else { 'SUMMARY: all passed' })
 exit [int]($failed -gt 0)

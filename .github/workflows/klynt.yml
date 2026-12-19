@@ -1,0 +1,21 @@
+# Klynt's own self-tests on every push. A Windows runner has no Linux containers, so the starter's Docker steps
+# (dev.ps1, deploy.ps1) report NOT RUN here; run scripts/Test-KlyntStarter.ps1 on a machine with Docker for those.
+name: klynt
+on: push
+permissions:
+  contents: read
+jobs:
+  self-test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Project skill installer
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-KlyntProjectSkill.ps1
+      - name: Safeguards
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-KlyntSafeguards.ps1
+      - name: Starter
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-KlyntStarter.ps1

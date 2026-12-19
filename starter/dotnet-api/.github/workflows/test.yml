@@ -17,6 +17,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet test
   # Each new or changed test must fail on the code the pull request started from. A `refactor` label allows a change without one.
+  # The base branch's test-before.ps1 judges the pull request, so a change cannot weaken the check that judges it.
   test-before:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -33,6 +34,8 @@ jobs:
           BASE: ${{ github.base_ref }}
           REFACTOR: ${{ contains(github.event.pull_request.labels.*.name, 'refactor') }}
         run: |
+          if (git ls-tree --name-only "origin/$env:BASE" -- test-before.ps1) { git checkout -q "origin/$env:BASE" -- test-before.ps1 }
+          else { Write-Output '::warning::The base branch has no test-before.ps1 yet, so the pull request''s own copy runs.' }
           $output = & ./test-before.ps1 -Base "origin/$env:BASE" -Refactor:($env:REFACTOR -eq 'true')
           $code = $LASTEXITCODE
           $output

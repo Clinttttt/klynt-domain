@@ -34,8 +34,10 @@ How much an agent may do alone in a project. Each project records its level in `
 In a run nobody watches (`claude -p`), an ask rule has no one to ask and denies. Keep the rules; move the approval to the merge:
 
 - The agent works on its own branch, in its own folder. A `PermissionRequest` hook supplied by the run approves its gated steps and records them. A `PreToolUse` allow cannot: ask and deny rules still apply after it.
-- Always refused: the gate's own files, database commands, removing migrations, paths outside the run's folder, pushing and merging.
-- Before the push, a second agent reviews the commit. It has no edit tools and no approval hook, so anything its allow list does not name is refused. It reruns the checks, marks each claim in the report PASS, FAIL or NOT RUN, and its review ends the pull request.
+- The run starts only from a branch with no uncommitted or unpushed work, so nothing but the agent's change reaches its pull request.
+- Always refused: the gate's own files, the project's checks (`test-before.ps1`, banned symbols, build settings, `.editorconfig`, CI, architecture tests), database commands, removing migrations, packages from another feed, paths outside the run's folder, pushing and merging. A commit that changes the gate or a check is not pushed, whatever route the edit took.
+- The agents run signed out of GitHub: no git credential helper and an empty `gh` configuration. The run pushes after them. This stops accidents and prompt injection, not hostile code, which can still read the credentials Windows stores for the owner.
+- Before the push, a second agent reviews the commit. It has no edit tools and no approval hook, so anything its allow list does not name is refused. It reruns the checks, marks each claim in the report PASS, FAIL or NOT RUN, and its review ends the pull request, which opens as a draft unless the review's last line is `Verdict: merge`.
 - The run ends in a pull request listing every changed file that matches an ask rule, taken from the diff, and every step the hook approved. The owner's merge is the approval.
 - With one GitHub account the agent and the owner look the same to GitHub; the run's deny rules keep the agent from pushing or merging. A separate account for the agent, with branch protection, makes GitHub enforce it.
 

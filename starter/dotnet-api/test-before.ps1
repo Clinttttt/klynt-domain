@@ -10,6 +10,7 @@
 #   FAILS NOW         fails on the current code
 #   NO TEST           code under src/ changed, but no test was added or changed
 #   NO RED TEST       code under src/ changed, but none of the new or changed tests is RED BEFORE
+#   REMOVED TEST      a test method the base had exists nowhere now; a warning: say why in the report
 # Exit code 0 pass, 1 fail, 2 blocked (no commit to compare with, the old code does not build, Docker off).
 # A test changed only through a shared helper is not detected; such files are listed. Needs Git and the .NET SDK.
 # From Git Bash: powershell -NoProfile -ExecutionPolicy Bypass -File test-before.ps1
@@ -113,6 +114,16 @@ try {
             $lines[$n - 1].Trim() -notmatch '^(|using .*|namespace .*|//.*|[{}]+;?)$'
         }
         if ($inBase -and $outside) { $helpers += $path }
+    }
+
+    # Test methods the base had that exist nowhere now: a deleted test can no longer fail, so each one needs a reason.
+    $present = @{}
+    Get-ChildItem -LiteralPath (Join-Path $root 'tests') -Recurse -File -Filter '*.cs' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
+        ForEach-Object { foreach ($method in @(Get-TestMethods ([IO.File]::ReadAllLines($_.FullName)))) { $present[$method.FullName] = $true } }
+    foreach ($path in @(Invoke-Git @('diff', '--name-only', '--no-renames', '--diff-filter=DM', $baseCommit, '--', 'tests')) -like 'tests/*.cs') {
+        foreach ($method in @(Get-TestMethods @(Invoke-Git @('show', "${baseCommit}:$path")))) {
+            if (-not $present.Contains($method.FullName)) { Write-Output ('{0,-16} {1}   (a warning: say why in the report)' -f 'REMOVED TEST', $method.Short) }
+        }
     }
     if (-not $tests.Count) {
         if ($srcChanged) { Write-Output "NO TEST          code under src/ changed since $short, but no test was added or changed$(if ($Refactor) { ' (refactor: a warning)' })"; $code = [int]!$Refactor }
