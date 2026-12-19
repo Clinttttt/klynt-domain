@@ -18,4 +18,4 @@ Sign-in and roles, authorization policies, migrations (editing, applying, removi
 
 ## Known gaps
 
-- No second agent reviews changes yet.
+- A second agent reviews only the changes made by `agent.ps1` runs.

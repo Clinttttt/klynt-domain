@@ -35,6 +35,7 @@ In a run nobody watches (`claude -p`), an ask rule has no one to ask and denies.
 
 - The agent works on its own branch, in its own folder. A `PermissionRequest` hook supplied by the run approves its gated steps and records them. A `PreToolUse` allow cannot: ask and deny rules still apply after it.
 - Always refused: the gate's own files, database commands, removing migrations, paths outside the run's folder, pushing and merging.
+- Before the push, a second agent reviews the commit. It has no edit tools and no approval hook, so anything its allow list does not name is refused. It reruns the checks, marks each claim in the report PASS, FAIL or NOT RUN, and its review ends the pull request.
 - The run ends in a pull request listing every changed file that matches an ask rule, taken from the diff, and every step the hook approved. The owner's merge is the approval.
 - With one GitHub account the agent and the owner look the same to GitHub; the run's deny rules keep the agent from pushing or merging. A separate account for the agent, with branch protection, makes GitHub enforce it.
 
