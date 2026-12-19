@@ -54,7 +54,7 @@ switch ($Action) {
 
         $connection = "Host=127.0.0.1;Port=$port;Database=postgres;Username=postgres;Password=$password"
         Run { dotnet build $project --nologo } | Out-Null
-        Run { dotnet ef database update --no-build --project $project --connection $connection } | Out-Null
+        Run { dotnet ef database update --no-build --project $project --startup-project $project --connection $connection } | Out-Null
         Run { dotnet publish $project --no-build -c Debug -o "$state/app" } | Out-Null   # its own copy, so the tests can rebuild while it runs
         New-Item -ItemType File -Path $log | Out-Null
         # cmd writes the log: with Start-Process -Redirect, the API would keep this script's output open and whoever reads it would wait forever

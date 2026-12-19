@@ -91,7 +91,7 @@ switch ($Action) {
         $tag = New-Tag
         Run { dotnet publish $project -c Release --os linux --arch x64 /t:PublishContainer "-p:ContainerRepository=$image" "-p:ContainerImageTag=$tag" --nologo } | Out-Null
         $env:BUNDLE = "efbundle-$tag"   # a new file per deploy: Windows may still hold the last one open
-        Run { dotnet ef migrations bundle --project $project --configuration Release --self-contained --target-runtime linux-x64 --output (Join-Path $state $env:BUNDLE) --force --verbose } | Out-Null
+        Run { dotnet ef migrations bundle --project $project --startup-project $project --configuration Release --self-contained --target-runtime linux-x64 --output (Join-Path $state $env:BUNDLE) --force --verbose } | Out-Null
         Run { docker compose -f $compose up -d --wait db dashboard } | Out-Null
         Run { docker compose -f $compose run --rm migrate } | Out-Null
         Grant-ApiRole
