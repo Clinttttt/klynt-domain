@@ -2,6 +2,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Project.Api.Infrastructure.Authentication;
 using Project.Api.Infrastructure.Http;
 using Project.Api.Modules.Accounts;
@@ -30,13 +31,22 @@ internal static class AuthenticationServices
         services.AddHttpContextAccessor();
         services.AddScoped<CurrentUser>();
 
-        var attemptsPerMinute = configuration.GetValue("SignInAttemptsPerMinute", 10);
+        var attemptsPerMinute = configuration.GetValue("SignInAttemptsPerMinute", 30);
+        var checksAtOnce = configuration.GetValue("PasswordChecksAtOnce", Environment.ProcessorCount);
         services.AddRateLimiter(options =>   // behind a proxy, set ASPNETCORE_FORWARDEDHEADERS_ENABLED=true or all users share one limit
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.AddPolicy(SessionCookie.RateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
                 http.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions { PermitLimit = attemptsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+            // A password check takes about 0.2 s of CPU, so a burst of sign-ins would slow every request: about one runs per core,
+            // as many wait, the rest get 429. An endpoint takes one named policy, so this limit finds the sign-in endpoints by theirs.
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+                http.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == SessionCookie.RateLimit
+                    ? RateLimitPartition.GetConcurrencyLimiter("password-checks", _ => new ConcurrencyLimiterOptions { PermitLimit = checksAtOnce, QueueLimit = checksAtOnce })
+                    : RateLimitPartition.GetNoLimiter(""));
         });
+        services.AddSingleton<SignInFailures>();
+        services.AddHostedService<ExpiredSessionCleanup>();
         return services;
     }
 

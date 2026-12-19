@@ -4,8 +4,11 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Project.Api.Infrastructure.Http;
 using Project.Api.Infrastructure.Persistence;
+using Project.Api.Modules.Accounts;
+using Project.Api.Modules.Accounts.Domain;
 
 namespace Project.Api.Tests;
 
@@ -100,6 +103,52 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/auth/login", body)).StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsJsonAsync("/api/auth/login", body)).StatusCode);
+    }
+
+    [Fact] // Slows guessing at one username without telling whether it exists, and never locks anyone else out.
+    public async Task Five_failed_sign_ins_slow_down_that_username_only()
+    {
+        var bystander = await RegisterAsync();
+        foreach (var username in new[] { await RegisterAsync(), NewUsername() })
+        {
+            for (var i = 0; i < 5; i++)
+                Assert.Equal(HttpStatusCode.Unauthorized, (await api.ClientFor(null).PostAsJsonAsync("/api/auth/login", new { username, password = "wrong" })).StatusCode);
+
+            var response = await api.ClientFor(null).PostAsJsonAsync("/api/auth/login", new { username, password = Password });
+            Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+            Assert.Equal("Accounts.TooManyFailedSignIns", await CodeAsync(response));
+        }
+        await SignInAsync(bystander);
+    }
+
+    [Fact] // Each check takes about 0.2 s of CPU; past the limit a sign-in gets 429 at once instead of slowing every request.
+    public async Task Password_checks_past_the_limit_get_429()
+    {
+        await using var limited = api.WithWebHostBuilder(builder => builder.UseSetting("PasswordChecksAtOnce", "1"));
+        var client = limited.CreateClient();
+
+        var statuses = await Task.WhenAll(Enumerable.Range(0, 20).Select(async _ =>
+            (await client.PostAsJsonAsync("/api/auth/login", new { username = NewUsername(), password = Password })).StatusCode));
+        Assert.Contains(HttpStatusCode.Unauthorized, statuses);
+        Assert.Contains(HttpStatusCode.TooManyRequests, statuses);
+        Assert.All(statuses, status => Assert.True(status is HttpStatusCode.Unauthorized or HttpStatusCode.TooManyRequests, $"{status}"));
+    }
+
+    [Fact] // The rows of a user who never signs in again would otherwise stay forever.
+    public async Task The_cleanup_deletes_expired_sessions_and_keeps_live_ones()
+    {
+        var username = await RegisterAsync();
+        var (client, _) = await SignInAsync(username);
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var accountId = await db.Accounts.Where(a => a.Username == username).Select(a => a.Id).SingleAsync();
+        db.AccountSessions.Add(AccountSession.Start(accountId, TimeProvider.System.GetUtcNow().AddDays(-31)));
+        await db.SaveChangesAsync();
+
+        await api.Services.GetServices<IHostedService>().OfType<ExpiredSessionCleanup>().Single().RunAsync(CancellationToken.None);
+
+        Assert.Equal(1, await db.AccountSessions.CountAsync(s => s.AccountId == accountId));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/session")).StatusCode);
     }
 
     [Fact] // Wiring: every handler resolves, and the OpenAPI document names each schema after its module and use case.

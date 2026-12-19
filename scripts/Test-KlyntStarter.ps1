@@ -50,8 +50,10 @@ try {
     & (Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $plain | Out-Null
     if ($plantedNew) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
     Check 'the starter copy skips what its gitignore lists, such as .deploy/' (-not (Test-Path -LiteralPath (Join-Path $root '.deploy')) -and -not (Test-Path -LiteralPath (Join-Path $plain '.deploy'))) (Get-ChildItem -Force $root)
-    $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load'
-    Check 'without -Delivery: no CI, Dependabot, deploy or load test' (-not ($extras | Where-Object { Test-Path -LiteralPath (Join-Path $plain $_) })) $extras
+    $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load', '.klynt\incidents.md', 'src\Todo.Api\DependencyInjection\TelemetryServices.cs'
+    Check 'without -Delivery: no CI, Dependabot, deploy, load tests, incident log or telemetry' (-not ($extras | Where-Object { Test-Path -LiteralPath (Join-Path $plain $_) })) $extras
+    $telemetry = 'src\Todo.Api\Program.cs', 'src\Todo.Api\Todo.Api.csproj', 'Directory.Packages.props' | Where-Object { (Get-Content -Raw (Join-Path $plain $_)) -match 'OpenTelemetry|AddTelemetry' }
+    Check 'without -Delivery: no OpenTelemetry package or call' (-not $telemetry -and ($telemetry = 'src\Todo.Api\Program.cs', 'Directory.Packages.props' | Where-Object { (Get-Content -Raw (Join-Path $root $_)) -match 'AddTelemetry|OpenTelemetry\.Extensions\.Hosting' }).Count -eq 2) $telemetry
     $note = Get-Content -Raw (Join-Path $plain '.klynt\verification.md')
     Check 'without -Delivery: the verification note names none of them' ($note -notmatch 'deploy|CI runs' -and $note -match '## Waits for the owner') $note
     Check 'with -Delivery: all of them, and the note explains them' (-not ($extras | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) }) -and (Get-Content -Raw (Join-Path $root '.klynt\verification.md')) -match '## Deploy and load') $extras
@@ -180,26 +182,32 @@ if ($env:FAKE_NO_DRAFT -and $args -contains '--draft') { [Console]::Error.WriteL
     Check 'test-before: a deleted test method is a REMOVED TEST warning' ("$output" -match 'REMOVED TEST\s+OrderTests\.A_cancelled_order_cannot_be_cancelled_again') $output
     [IO.File]::WriteAllText($orderTests, $original)
 
-    # A migration that renames a column breaks the previous version after a rollback; the architecture tests must name it, and only it.
-    $rename = Join-Path $plain 'src\Todo.Api\Infrastructure\Persistence\Migrations\20990101000000_Rename.cs'
-    [IO.File]::WriteAllText($rename, @'
+    # A migration that renames a column breaks the previous version after a rollback, and a plain index on an existing table blocks
+    # its writes while it builds. The architecture tests must name both, and not the concurrent index or the first migration.
+    $migrations = Join-Path $plain 'src\Todo.Api\Infrastructure\Persistence\Migrations'
+    $migrationCases = [ordered]@{
+        '20990101000000_Rename'          = 'migrationBuilder.RenameColumn(name: "reference", table: "orders", newName: "code")'
+        '20990101000001_PlainIndex'      = 'migrationBuilder.CreateIndex(name: "ix_orders_quantity", table: "orders", column: "quantity")'
+        '20990101000002_ConcurrentIndex' = 'migrationBuilder.CreateIndex(name: "ix_orders_status", table: "orders", column: "status").Annotation("Npgsql:CreatedConcurrently", true)'
+    }
+    foreach ($id in $migrationCases.Keys) {
+        [IO.File]::WriteAllText((Join-Path $migrations "$id.cs"), @"
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Todo.Api.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(AppDbContext))]
-[Migration("20990101000000_Rename")]
-public partial class Rename : Migration
+[Migration("$id")]
+public partial class M$($id.Substring(0, 14)) : Migration
 {
-    protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.RenameColumn(name: "reference", table: "orders", newName: "code");
-
-    protected override void Down(MigrationBuilder migrationBuilder) => migrationBuilder.RenameColumn(name: "code", table: "orders", newName: "reference");
+    protected override void Up(MigrationBuilder migrationBuilder) => $($migrationCases[$id]);
 }
-'@)
+"@)
+    }
     $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $plain 'Todo.Api.slnx') --nologo --filter 'FullyQualifiedName~StructureTests.Migrations_only_add' 2>&1 | ForEach-Object { "$_" } }
-    Check 'refused: a migration that renames a column, named alone' ("$output" -match '20990101000000_Rename: drops, renames' -and "$output" -notmatch '_Initial') ($output | Select-String 'error|Rename|Failed|Passed')
-    Remove-Item -LiteralPath $rename
+    Check 'refused: a migration that renames a column, and one that builds a plain index on an existing table, named alone' ("$output" -match '20990101000000_Rename, 20990101000001_PlainIndex: drops, renames' -and "$output" -notmatch '_Initial|_ConcurrentIndex') ($output | Select-String 'error|Rename|Index|Failed|Passed')
+    foreach ($id in $migrationCases.Keys) { Remove-Item -LiteralPath (Join-Path $migrations "$id.cs") }
 
     # CI: a pull request that weakens its own test-before.ps1 is still judged by the base branch's copy.
     $step = "`$ErrorActionPreference = 'stop'`n" + ((((Get-Content -Raw (Join-Path $root '.github\workflows\test.yml')) -split 'run: \|\r?\n')[1] -split '\r?\n' | ForEach-Object { $_ -replace '^ {10}', '' }) -join "`n")   # as GitHub runs a pwsh step
@@ -222,6 +230,18 @@ public partial class Rename : Migration
         Check 'dev.ps1 reads the database' ("$output" -match 'A-1') $output
         $output = & (Join-Path $root 'deploy.ps1') deploy
         Check 'deploy.ps1 deploys and passes its smoke test' ($LASTEXITCODE -eq 0) $output
+        foreach ($line in [IO.File]::ReadAllLines((Join-Path $root '.deploy\settings'))) { $name, $value = $line -split '=', 2; Set-Item "env:$name" $value }
+        $sql = { param([string]$user, [string]$command) $ErrorActionPreference = 'Continue'
+            $password = if ($user -eq 'api') { $env:API_DB_PASSWORD } else { $env:DB_PASSWORD }
+            & docker compose -f (Join-Path $root 'compose.yaml') exec -T -e "PGPASSWORD=$password" db psql -h localhost -U $user -d postgres -At -c $command 2>&1 | ForEach-Object { "$_" } }
+        $create = & $sql api 'CREATE TABLE planted (id int)'; $program = & $sql api "COPY orders FROM PROGRAM 'id'"
+        Check 'the API''s database role cannot change the schema or run a program on the server' ("$create" -match 'permission denied for schema public' -and "$program" -match 'pg_execute_server_program') ($create, $program)
+        $output = & (Join-Path $root 'deploy.ps1') backup
+        Check 'deploy.ps1 backup writes a dump' ($LASTEXITCODE -eq 0 -and (Get-ChildItem -LiteralPath (Join-Path $root '.deploy\backups') -Filter '*.dump')) $output
+        $output = & (Join-Path $root 'deploy.ps1') restore-test
+        Check 'deploy.ps1 restore-test restores it, finds the same rows, and passes the smoke test on it' ($LASTEXITCODE -eq 0 -and "$output" -match 'the smoke test passes' -and -not (& $sql postgres "SELECT 1 FROM pg_database WHERE datname = 'restore_test'")) $output
+        $smoke = & $sql postgres "SELECT username FROM accounts WHERE username LIKE 'smoke%'"
+        Check 'the smoke test signs in as one fixed account, so deploys leave no extra accounts' ("$smoke" -eq 'smoke_check') $smoke
     } else { Write-Output 'NOT RUN: dev.ps1 and deploy.ps1 (no Linux containers: Docker is off, or this is a Windows runner)' }
 } finally {
     if (Test-Path -LiteralPath $dev) { & $dev stop }

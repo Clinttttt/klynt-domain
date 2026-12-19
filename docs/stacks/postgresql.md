@@ -39,7 +39,7 @@ House choices and pitfalls for PostgreSQL. Examples use Npgsql and EF Core; the 
 
 Assume the table has data and the app is running.
 
-- Indexes on existing tables: `CREATE INDEX CONCURRENTLY` (Npgsql: `HasIndex(...).IsCreatedConcurrently()`); it cannot run inside a transaction.
+- Indexes on existing tables: `CREATE INDEX CONCURRENTLY` (Npgsql: `HasIndex(...).IsCreatedConcurrently()`); it cannot run inside a transaction. The .NET starter's architecture tests fail on a plain index on a table an earlier migration created.
 - Set `lock_timeout` (for example `SET lock_timeout = '5s'`) so a migration waiting on a lock fails fast instead of queueing every query behind it.
 - Adding a column: nullable, or with a constant default, is instant. A volatile default (`gen_random_uuid()`) rewrites the table.
 - Adding `NOT NULL` or a foreign key to a large table: add the constraint `NOT VALID`, then `VALIDATE CONSTRAINT` in a separate step.

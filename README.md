@@ -82,7 +82,7 @@ Updates, commands and the .NET starter are in the [documentation](docs/install.m
 
 | Area | Guides |
 | :--- | :--- |
-| **Architecture** | [Code structure](docs/architecture/code-structure.md) &middot; [.NET API](docs/architecture/dotnet-api.md) &middot; [Large file import](docs/architecture/file-import.md) &middot; [System design](docs/architecture/architecture.md) &middot; [Integration patterns](docs/architecture/integration-patterns.md) &middot; [Architecture tests](docs/verification.md) |
+| **Architecture** | [Code structure](docs/architecture/code-structure.md) &middot; [.NET API](docs/architecture/dotnet-api.md) &middot; [Large file import](docs/architecture/file-import.md) &middot; [Scaling](docs/architecture/scaling.md) &middot; [System design](docs/architecture/architecture.md) &middot; [Integration patterns](docs/architecture/integration-patterns.md) &middot; [Architecture tests](docs/verification.md) |
 | **Backend** | [.NET](docs/stacks/dotnet.md) &middot; [PostgreSQL](docs/stacks/postgresql.md) |
 | **Web and desktop** | [Web](docs/stacks/web.md) &middot; [Angular](docs/stacks/angular.md) &middot; [React and Next.js](docs/stacks/react.md) &middot; [WPF](docs/stacks/wpf.md) |
 | **Workflow** | [Ways of working](docs/workflows.md) &middot; [Trust model](docs/core/trust-model.md) &middot; [Principles](docs/core/philosophy.md) |

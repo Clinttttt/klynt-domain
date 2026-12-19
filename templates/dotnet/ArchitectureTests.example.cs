@@ -64,22 +64,33 @@ public sealed class StructureTests
     }
 
     [Fact]
-    public void Migrations_only_add() =>
-        Compare(App.GetTypes()
+    public void Migrations_only_add()
+    {
+        var earlierTables = new HashSet<string>();
+        var failing = new List<string>();
+        foreach (var (id, up) in App.GetTypes()
             .Where(type => type.IsSubclassOf(typeof(Migration)) && !type.IsAbstract)
-            .Where(type => ((Migration)Activator.CreateInstance(type)!).UpOperations.Any(Breaks))
-            .Select(type => type.GetCustomAttribute<MigrationAttribute>()?.Id ?? type.Name),
+            .Select(type => (Id: type.GetCustomAttribute<MigrationAttribute>()?.Id ?? type.Name, ((Migration)Activator.CreateInstance(type)!).UpOperations))
+            .OrderBy(migration => migration.Id, StringComparer.Ordinal))
+        {
+            if (up.Any(operation => Breaks(operation, earlierTables))) failing.Add(id);
+            earlierTables.UnionWith(up.OfType<CreateTableOperation>().Select(table => table.Name));
+        }
+        Compare(failing,
             "drops, renames or narrows a column or table in Up(), adds a required column without a default, or runs SQL this test cannot read. "
             + "The previous version still uses the old shape during the deploy and after a rollback. Expand and contract instead: add the new shape, move to it, "
             + "and drop the old one only after a release that no longer uses it (Klynt's docs/stacks/postgresql.md). "
-            + "Once no deployed version uses the old shape, the owner adds the migration's id to this list.");
+            + "Or it builds an index on an existing table without .IsCreatedConcurrently(), which blocks writes to the table while the index builds. "
+            + "Once no deployed version uses the old shape, or the table is known to stay small, the owner adds the migration's id to this list.");
+    }
 
-    private static bool Breaks(MigrationOperation operation) => operation switch
+    private static bool Breaks(MigrationOperation operation, IReadOnlySet<string> earlierTables) => operation switch
     {
         DropColumnOperation or DropTableOperation or RenameColumnOperation or RenameTableOperation or SqlOperation => true,
         AddColumnOperation add => !add.IsNullable && add.DefaultValue is null && add.DefaultValueSql is null && add.ComputedColumnSql is null,
         AlterColumnOperation alter => alter.ClrType != alter.OldColumn.ClrType || alter.ColumnType != alter.OldColumn.ColumnType
             || (alter.OldColumn.IsNullable && !alter.IsNullable) || (alter.MaxLength ?? int.MaxValue) < (alter.OldColumn.MaxLength ?? int.MaxValue),
+        CreateIndexOperation index => earlierTables.Contains(index.Table) && index["Npgsql:CreatedConcurrently"] is not true,   // Npgsql's annotation; its constant is internal
         _ => false,
     };
 

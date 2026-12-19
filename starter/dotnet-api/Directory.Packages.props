@@ -11,6 +11,10 @@
     <!-- Same version as Design: Design is private to the API, so without this pin the tests get an older EF Core (CS1705). -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <!-- -Delivery only: metrics, traces and logs. New-KlyntApi.ps1 leaves every OpenTelemetry line out of a project without it. -->
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
   </ItemGroup>
   <ItemGroup Label="Build checks, in every project; they never ship with the app">
     <GlobalPackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />

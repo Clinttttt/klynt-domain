@@ -23,7 +23,7 @@ internal sealed class Validator : AbstractValidator<Command>
     }
 }
 
-internal sealed class Handler(AppDbContext db, IPasswordHasher<Account> passwords, TimeProvider clock)
+internal sealed class Handler(AppDbContext db, IPasswordHasher<Account> passwords, SignInFailures failures, TimeProvider clock)
 {
     // An unknown username is checked against this hash, so it takes as long as a wrong password.
     private static readonly string UnknownAccountHash = new PasswordHasher<Account>().HashPassword(null!, Guid.NewGuid().ToString());
@@ -31,17 +31,20 @@ internal sealed class Handler(AppDbContext db, IPasswordHasher<Account> password
     public async Task<Result<Session>> Handle(Command command, CancellationToken ct)
     {
         var username = Account.Normalize(command.Username);
+        if (failures.TooMany(username)) return AccountErrors.TooManyFailedSignIns;   // before the costly password check
+
         var account = await db.Accounts.SingleOrDefaultAsync(a => a.Username == username, ct);
         var check = passwords.VerifyHashedPassword(account!, account?.PasswordHash ?? UnknownAccountHash, command.Password);
-        if (account is null || check == PasswordVerificationResult.Failed) return AccountErrors.InvalidCredentials;
+        if (account is null || check == PasswordVerificationResult.Failed)
+        {
+            failures.Add(username);
+            return AccountErrors.InvalidCredentials;
+        }
 
         if (check == PasswordVerificationResult.SuccessRehashNeeded)
             account.ChangePasswordHash(passwords.HashPassword(account, command.Password));
 
-        var now = clock.GetUtcNow();
-        await db.AccountSessions.Where(s => s.AccountId == account.Id && s.ExpiresAt <= now).ExecuteDeleteAsync(ct);
-
-        var session = AccountSession.Start(account.Id, now);
+        var session = AccountSession.Start(account.Id, clock.GetUtcNow());
         db.AccountSessions.Add(session);
         await db.SaveChangesAsync(ct);
         return new Session(session.Id, AccountResponse.From(account));

@@ -8,9 +8,12 @@
 
 ## Deploy and load
 
-`.\deploy.ps1 deploy` rehearses a release on this PC: one image per commit, migrations as a one-off step, a smoke test, and a switch back when it fails. `rollback`, `status` and `stop` do what they say. `.\deploy.ps1 load` runs `tests/load/load.js`; record its result below with the date and commit, and change the design only when a measured number misses its target.
+`.\deploy.ps1 deploy` rehearses a release on this PC: one image per commit, migrations as a one-off step, the API on a database role that reads and writes rows only, a smoke test, and a switch back when it fails. It prints the dashboard's address for metrics, traces and logs. `rollback`, `status` and `stop` do what they say. `backup` takes a pg_dump; `restore-test` restores the newest one into a scratch database, checks it, and reports the recovery time. `load` runs the capacity test in `tests/load/load.js` at `-Rate` requests a second; `-Spike` and `-Soak` run the others.
+
+Record each result below with the date and commit, and compare it with the Scale targets in `.klynt/project.md`. Change the design only when a measured number misses its target. A production problem gets a row in `.klynt/incidents.md`.
 
 - Load: not measured yet.
+- Recovery: not measured yet.
 
 ## Waits for the owner
 

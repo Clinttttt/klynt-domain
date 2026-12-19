@@ -1,0 +1,76 @@
+# Scaling
+
+Klynt fixes no user count. Each project writes its targets in `.klynt/project.md`, under Scale ([template](../../templates/docs/project.md)); "unknown, measure first" is a valid answer. Act on a measured signal that misses a target, never on a user count. The starter already fixes what is wrong at any size: a limit on password checks at once, sign-in limits per address and per username, and a daily cleanup of expired sessions. This page covers what matters only under load.
+
+## Signals
+
+With `-Delivery`, the API sends these to the dashboard that `deploy.ps1` prints; a host sends them to its own monitoring.
+
+| Watch | Where | Act when |
+| --- | --- | --- |
+| p95 latency | `http.server.request.duration` | over the target |
+| 5xx and 429 responses | `http.server.request.duration` by status; `aspnetcore.rate_limiting.requests` by result | over 1%, or rising |
+| CPU and thread-pool queue | `dotnet.process.cpu.time`, `dotnet.thread_pool.queue.length` | CPU near 100%, or the queue keeps growing |
+| Connection pool | `db.client.connection.count` against `db.client.connection.max`, `db.client.connection.npgsql.pending_requests` | requests wait for a connection |
+| Database | CPU, `pg_stat_statements` (slow queries), `pg_stat_activity` (lock waits, connections against `max_connections`) | one query dominates, or locks queue |
+| Growth | `pg_total_relation_size` per table and index, free disk | a table grows with no limit, or the disk fills within a month |
+
+## Order of moves
+
+1. Measure and find the bottleneck with the signals above.
+2. Fix the code: a missing index, N+1 queries, fetching more than the response needs, a list with no limit ([PostgreSQL](../stacks/postgresql.md), Queries).
+3. Move to a bigger machine.
+4. Add API servers, after [Before the second server](#before-the-second-server).
+5. Cache the reads that are measured hot ([Code structure](code-structure.md), Add only when).
+6. Database: the connection budget, then PgBouncer, then a read replica, then partitioning.
+7. Spikes: queue the work (202 and a worker) or turn requests away with 503 and `Retry-After`; clients retry with backoff and jitter.
+8. Split a module into its own service, last ([Architecture](architecture.md), Modules).
+
+A known peak date (a sale, a launch, enrollment) is the one reason to prepare early: have step 7 ready and the capacity test passing at the expected peak before that date.
+
+## Problems
+
+| Problem | Signal | First response | Lasting fix | Prepare before |
+| --- | --- | --- | --- | --- |
+| Slow responses | p95 over the target | find the slow endpoint and its queries in the traces | step 2, then the next step in the order | the capacity test at the Peak target |
+| Errors after a deploy | 5xx rise right after the release | roll back (`deploy.ps1 rollback`, or the previous revision) | a test that fails on the cause | the smoke test; migrations that only add |
+| Database overloaded | database CPU, slow queries, lock waits | stop or slow the heaviest caller; cancel runaway queries | indexes and query fixes, then a bigger database, then a read replica for reads that may lag | `pg_stat_statements` on |
+| No free connections | pending connection requests, timeouts | fewer API servers or a smaller pool, so the sum fits | PgBouncer in transaction mode ([PostgreSQL](../stacks/postgresql.md), Connections and operations) | the pool budget in the second-server checklist |
+| Sign-in burst or attack | 429 on sign-in, CPU high, many failed sign-ins | an edge limit (proxy or firewall) on `/api/auth/*` | keep the in-app limits; add MFA if `project.md` requires it | the edge limit, once hosting is chosen |
+| Sudden spike | requests far over normal | let autoscale add servers; shed or queue the expensive work | queue the work (202 and a worker) | the spike test; for a known date, step 7 before it |
+| Steady growth | the monthly comparison with the targets | none needed yet | the next step in the order of moves | compare the signals with `project.md` every month |
+| Tables that keep growing | table size climbs month after month | delete what retention allows, in batches | a cleanup job like `ExpiredSessionCleanup`, then partitioning by time | a retention rule in `project.md` for each growing table |
+| A server is down | `/health/ready` fails; requests fail | restart it, or move traffic to the others | at least 2 servers when the uptime target needs it | the uptime target sets the minimum number of servers |
+| Data loss | missing or wrong rows | stop writes to the damaged data | point-in-time restore to a new server, then copy back what was lost | `deploy.ps1 restore-test`, and a recovery time recorded against Data loss |
+
+## Before the second server
+
+The starter is set up for one server. Before a second one runs, each item passes its check:
+
+| Item | Check |
+| --- | --- |
+| Sign-in keys in shared storage ([.NET API](dotnet-api.md), Sign-in) | sign in on server 1, then call server 2: 200, not 401 |
+| Forwarded headers | the sign-in limit counts the client's address, not the proxy's |
+| Rate limits count per server | the effective limit is noted (per server times servers), or the limit moves to the edge; `SignInFailures` too |
+| Pool budget | the sum of `Max Pool Size` across servers stays below `max_connections`, with room for migrations and admin |
+| Background jobs | each one is safe on many servers: rows claimed with `FOR UPDATE SKIP LOCKED` ([Large file import](file-import.md)), deletes that can run twice |
+
+## Overload
+
+- Autoscale on concurrent requests per server, up to a maximum number of servers. Azure Container Apps does this with an HTTP scale rule and `maxReplicas`; it adds servers, it does not cap requests.
+- Inside the app, limit only expensive work, as the starter does for sign-in. The starter has no global limit: any number would be wrong on another machine.
+- Shed load (503 and `Retry-After`) or queue the work only for a known spike.
+
+## Default tools
+
+Named here only; add each when its problem is measured.
+
+- **HybridCache** (`Microsoft.Extensions.Caching.Hybrid`): in memory first; add Redis behind it (`Microsoft.Extensions.Caching.StackExchangeRedis`) only once 2 or more servers need a shared cache. Output caching for public reads.
+- **A PostgreSQL queue table** claimed with `SKIP LOCKED`. A broker (RabbitMQ, Azure Service Bus) only when that table is measured as the limit, or another service must read the queue ([Integration patterns](integration-patterns.md), Transactional outbox).
+- **PgBouncer before read replicas.** A read replica only for reads that may be a few seconds out of date.
+
+## Incidents
+
+- During an incident, roll back or switch the feature off first; fix it afterwards.
+- Afterwards, add one row to `.klynt/incidents.md`: what happened, the signal, how long it took to notice, how long to fix, and the check or test added so it cannot come back unnoticed.
+- No signal noticed it first? Adding that signal is part of the fix.

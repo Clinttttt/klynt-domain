@@ -8,11 +8,12 @@ Use what the project already has. A project with nothing gets a root `AGENTS.md`
 
 | `.klynt/` note | Holds |
 | --- | --- |
-| `project.md` | the one-page start: problem, users, rules that never break, examples of correct, out of scope, shape ([template](../../templates/docs/project.md)); vocabulary as it grows |
+| `project.md` | the one-page start: problem, users, rules that never break, examples of correct, out of scope, shape, scale targets, the account and data features the system needs ([template](../../templates/docs/project.md)); vocabulary as it grows |
 | `architecture.md` | actual modules, boundaries, data ownership, integrations |
 | `invariants.md` | the Never breaks list once it outgrows `project.md`: each rule, where it is enforced, its test |
 | `verification.md` | trust level, the check command and its prerequisites, what waits for the owner, how to try each feature and what correct looks like, known gaps |
 | `mistakes.md` | one row per agent mistake: date, mistake, times seen, guard |
+| `incidents.md` | one row per production incident: what happened, the signal, time to notice, time to fix, the check added ([steps](../architecture/scaling.md#incidents)) |
 | `decisions/` | ADRs |
 | `work/` | multi-session work: goal, plan, status, next step |
 

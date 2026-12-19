@@ -25,3 +25,14 @@ What this version will not do.
 ## Shape
 
 The shape from Klynt's Problem shapes (`docs/architecture/architecture.md`), and the ADR that records why.
+
+## Scale
+
+- Users: expected now and in a year, or "unknown, measure first".
+- Peak: requests per second at the busiest time, and known peak dates (sales, launches, enrollment).
+- Uptime: the target (99.9% allows about 43 minutes down a month) and any maintenance window.
+- Data loss: how many minutes of data may be lost, and how long recovery may take.
+
+## Accounts and data
+
+Which of these the system needs, and why: password reset (by email, SMS or an admin), MFA, delete my account, data export, how long data is kept, which privacy law applies.

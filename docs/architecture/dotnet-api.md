@@ -94,6 +94,7 @@ With a mediator, `Command` implements `ICommand`, `Handler` implements `ICommand
 
 - ASP.NET Core keeps the sign-in in an encrypted HttpOnly cookie and renews it. Each sign-in is also a database row checked on every request, so logout and a role change take effect at once.
 - A signed-in request that changes data repeats the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header.
+- Limits, each answered with 429: 30 sign-in and register attempts a minute per address (`SignInAttemptsPerMinute`); about one password check per CPU core at once, since each costs about 0.2 s of CPU (`PasswordChecksAtOnce`); and 5 failed sign-ins per username in 15 minutes, which slows guessing without locking the account. A background job deletes expired sessions daily.
 - First admin: register, run `UPDATE accounts SET role = 'Admin' WHERE username = 'ana';` on the database (usernames are stored in lower case), sign in again.
 - Deployed: keep the Data Protection keys in shared storage, or each deployment signs everyone out. Behind a proxy, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, or all users share one sign-in limit.
 - Mobile apps, other services and company accounts get their tokens from an identity provider (OpenID Connect; `AddJwtBearer` in the API). The API never issues its own JWTs, as Microsoft advises.
@@ -103,7 +104,8 @@ With a mediator, `Command` implements `ICommand`, `Handler` implements `ICommand
 
 - `/health/live` answers while the process runs; `/health/ready` also needs the database.
 - A package with a known vulnerability fails the build: NuGet's audit warnings are errors here.
-- With `-Delivery`, `deploy.ps1` rehearses a release on this PC with the steps a server runs (Ship in [Workflows](../workflows.md)). The image comes from `dotnet publish /t:PublishContainer`, without a Dockerfile, and runs as a non-root user. The sign-in keys live in the `home` volume, so a deploy keeps everyone signed in.
+- With `-Delivery`, `deploy.ps1` rehearses a release on this PC with the steps a server runs (Ship in [Workflows](../workflows.md)). The image comes from `dotnet publish /t:PublishContainer`, without a Dockerfile, and runs as a non-root user. The sign-in keys live in the `home` volume, so a deploy keeps everyone signed in. The API connects with its own role, which reads and writes rows only; migrations keep the owner role. `backup`, `restore-test` and the `load` tests (capacity, spike, soak) measure what [Scaling](scaling.md) acts on.
+- With `-Delivery`, the API sends metrics, traces and logs over OpenTelemetry when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `compose.yaml` runs a dashboard for them.
 - With `-Delivery`, Dependabot opens one pull request a month with package updates.
 
 ## Templates

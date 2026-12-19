@@ -1,4 +1,4 @@
-# The production-like stack that deploy.ps1 runs: the API image and PostgreSQL, with data and sign-in keys in volumes.
+# The production-like stack that deploy.ps1 runs: the API image, PostgreSQL and a telemetry dashboard, with data and sign-in keys in volumes.
 services:
   db:
     image: postgres:18-alpine
@@ -10,7 +10,7 @@ services:
       test: ["CMD", "pg_isready", "-U", "postgres"]
       interval: 2s
       retries: 30
-  migrate:   # one-off: applies the migration bundle that deploy.ps1 builds
+  migrate:   # one-off: applies the migration bundle that deploy.ps1 builds, as the owner role
     image: mcr.microsoft.com/dotnet/runtime-deps:10.0
     profiles: [tools]
     volumes:
@@ -22,13 +22,24 @@ services:
     image: ${IMAGE:-app}:${TAG:-none}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Default: Host=db;Database=postgres;Username=postgres;Password=${DB_PASSWORD}
+      # Its own role reads and writes rows only: it cannot change the schema or run programs on the database server.
+      ConnectionStrings__Default: Host=db;Database=${DB_NAME:-postgres};Username=api;Password=${API_DB_PASSWORD}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
+    env_file:
+      - path: ./.deploy/load.env   # deploy.ps1 load raises the sign-in limit while k6 sends everything from one address
+        required: false
     volumes:
       - home:/home/app   # the sign-in keys live in ~/.aspnet; without this volume every deploy signs everyone out
     ports:
       - 127.0.0.1:${API_PORT:-8080}:8080
     depends_on:
       db: { condition: service_healthy }
+  dashboard:   # metrics, traces and logs from the API, kept in memory; open only on this PC
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13
+    environment:
+      DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    ports:
+      - 127.0.0.1:${DASHBOARD_PORT:-18888}:18888
 volumes:
   data:
   home:

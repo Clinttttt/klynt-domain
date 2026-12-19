@@ -9,6 +9,7 @@ builder.Services
     .AddApplication()
     .AddPersistence(builder.Configuration)
     .AddAuthenticationAndAuthorization(builder.Configuration);
+builder.AddTelemetry();
 
 var app = builder.Build();
 
