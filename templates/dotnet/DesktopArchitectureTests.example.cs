@@ -47,11 +47,21 @@ public sealed class DesktopStructureTests
             .ShouldNot().HaveDependencyOnAny(Features, $"{Root}.Shell"),
             "uses a feature or the shell. Infrastructure serves them through interfaces and never calls back: return a value or raise an event the view model handles.");
 
+    // Core's namespaces, from its types: its assembly name may differ from them (Prism.Core holds Prism.Build).
+    // Names match as prefixes, so a Core namespace that also starts the app's ("Prism" for Prism.App) is listed type by type.
+    private static readonly string[] CoreNames = [.. Core.GetTypes()
+        .Where(type => type.Namespace is not null && !type.IsNested && !type.Name.StartsWith('<'))
+        .Select(type => $"{Root}.".StartsWith($"{type.Namespace}.", StringComparison.Ordinal) ? type.FullName! : type.Namespace!)
+        .Distinct()];
+
     [Fact]
-    public void Views_do_not_use_core() =>
+    public void Views_do_not_use_core()
+    {
+        Assert.NotEmpty(CoreNames);   // an empty list would pass while checking nothing
         Check(Types.InAssembly(App).That().HaveNameEndingWith("View").Or().HaveNameEndingWith("Window")
-            .ShouldNot().HaveDependencyOn(Core.GetName().Name!),
+            .ShouldNot().HaveDependencyOnAny(CoreNames),
             "uses the Core library from code-behind. A view binds to its view model; move the call into the view model or an Infrastructure service.");
+    }
 
     [Fact]
     public void Core_references_no_wpf_or_webview2() =>
