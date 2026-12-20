@@ -13,6 +13,7 @@ Klynt lives at `KLYNT_ROOT` (default `C:\Klynt Domain`); the paths below are rel
 - Find one existing example of what you are adding (endpoint, handler, test) and copy its shape. The codebase is the biggest prompt: new code looks like the code around it.
 - When that example breaks a house rule below, write the new code by the house rule, leave the old code alone, and name the mismatch in your report.
 - A new .NET API starts from the Klynt starter (`docs/architecture/dotnet-api.md`), so the first feature already has an example to copy.
+- A new WPF app takes its layout from `docs/architecture/desktop.md` before the first file: `Shell/`, `Features/<Screen>/` (view and view model together), `Infrastructure/`, `Themes/`, and the desktop architecture and smoke test templates.
 
 ## 2. High-risk changes
 
@@ -54,7 +55,7 @@ Changing business meaning, deleting or migrating data, exposing data, breaking a
 | Slow responses, load, traffic spikes, many users, an outage, scaling, monitoring | `docs/architecture/scaling.md` |
 | Choosing structure or shape: new project or module, monolith vs services, layers, DDD, CQRS | `docs/architecture/architecture.md` |
 | .NET specifics: solution setup, EF Core, DI, async, errors and exceptions, validation, security, testing, logging, performance | the matching section of `docs/stacks/dotnet.md` |
-| New WPF app; placing views, view models, dialogs or startup code | `docs/architecture/desktop.md` |
+| Placing WPF views, view models, dialogs, background work or startup code | `docs/architecture/desktop.md` |
 | WPF desktop code | `docs/stacks/wpf.md` |
 | PostgreSQL schema, keys, indexes, query plans, locking, migrations on live data, Testcontainers, PostGIS, Drizzle | the matching section of `docs/stacks/postgresql.md` |
 | HTTP API contract (routes, status codes, errors, paging), browser sign-in, CORS, web security, frontend structure | the matching section of `docs/stacks/web.md` |
