@@ -14,6 +14,7 @@ Klynt lives at `KLYNT_ROOT` (default `C:\Klynt Domain`); the paths below are rel
 - When that example breaks a house rule below, write the new code by the house rule, leave the old code alone, and name the mismatch in your report.
 - A new .NET API starts from the Klynt starter (`docs/architecture/dotnet-api.md`), so the first feature already has an example to copy.
 - A new WPF app takes its layout from `docs/architecture/desktop.md` before the first file: `Shell/`, `Features/<Screen>/` (view and view model together), `Infrastructure/`, `Themes/`, and the desktop architecture and smoke test templates.
+- A new web app beside an API gets its browser journeys with its first screen, from `docs/stacks/web.md`, Browser tests: `web/e2e/`, run by `npm run e2e`.
 
 ## 2. High-risk changes
 
@@ -58,7 +59,7 @@ Changing business meaning, deleting or migrating data, exposing data, breaking a
 | Placing WPF views, view models, dialogs, background work or startup code | `docs/architecture/desktop.md` |
 | WPF desktop code | `docs/stacks/wpf.md` |
 | PostgreSQL schema, keys, indexes, query plans, locking, migrations on live data, Testcontainers, PostGIS, Drizzle | the matching section of `docs/stacks/postgresql.md` |
-| HTTP API contract (routes, status codes, errors, paging), browser sign-in, CORS, web security, frontend structure | the matching section of `docs/stacks/web.md` |
+| HTTP API contract (routes, status codes, errors, paging), browser sign-in, CORS, web security, frontend structure, browser tests (Playwright) | the matching section of `docs/stacks/web.md` |
 | Angular code | `docs/stacks/angular.md` |
 | React, Next.js or Vite code | `docs/stacks/react.md` |
 | Remote calls, retries, idempotency, events, outbox, saga | `docs/architecture/integration-patterns.md` |

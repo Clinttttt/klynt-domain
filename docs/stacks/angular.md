@@ -60,3 +60,4 @@ Past about eight files: `data/` (model, API), `pages/` (routed, inject services)
 - Vitest is the runner. API services: `provideHttpClient()` plus `provideHttpClientTesting()` and `HttpTestingController`.
 - Components through `TestBed`; assert on the rendered DOM by role and text.
 - Stores: call the method, assert the resulting signal values.
+- Journeys in a real browser against the real API: [Web](web.md#browser-tests), Browser tests.

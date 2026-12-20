@@ -51,5 +51,6 @@ src/
 ## Testing
 
 - Vitest with Testing Library for components and hooks; query by role and label.
+- Journeys in a real browser against the real API: [Web](web.md#browser-tests), Browser tests.
 - Server functions and route handlers: test the unauthorized and wrong-owner cases, not only the happy path.
 - Database code runs against real PostgreSQL ([PostgreSQL](postgresql.md), Testing).
