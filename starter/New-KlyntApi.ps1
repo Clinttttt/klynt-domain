@@ -1,6 +1,6 @@
 # Creates a new .NET API from the Klynt starter in an empty project folder:
 #   & "<KLYNT_ROOT>\starter\New-KlyntApi.ps1" -Name Todo.Api [-Delivery]
-# -Delivery adds the CI workflow, Dependabot, deploy.ps1 with compose.yaml, the load tests, OpenTelemetry, the incident log,
+# -Delivery adds the CI workflow, Dependabot, deploy.ps1 with compose.yaml, the load tests, the second-server rehearsal, OpenTelemetry, the incident log,
 # and agent.ps1 for unattended runs.
 # Files that already exist (README.md, .gitignore) are kept and listed. Shared code comes from Klynt's templates,
 # so the starter and the templates never drift.
@@ -30,7 +30,7 @@ Get-ChildItem -LiteralPath $starter -Recurse -File -Force |
         $target = $_.FullName.Substring($starter.Length + 1)
         $parts = $target -split '\\'; $folders = if ($parts.Count -gt 1) { $parts[0..($parts.Count - 2)] } else { @() }
         if ($ignored | Where-Object { if ($_.EndsWith('/')) { $folders -contains $_.TrimEnd('/') } else { $parts[-1] -like $_ } }) { return }
-        if (-not $Delivery -and $target -match '^(\.github\\|deploy\.ps1$|agent\.ps1$|compose\.yaml$|tests\\load\\|\.klynt\\incidents\.md$|src\\Project\.Api\\DependencyInjection\\TelemetryServices\.cs$)') { return }
+        if (-not $Delivery -and $target -match '^(\.github\\|deploy\.ps1$|agent\.ps1$|compose\.yaml$|tests\\load\\|tests\\two-servers\\|\.klynt\\incidents\.md$|src\\Project\.Api\\DependencyInjection\\TelemetryServices\.cs$)') { return }
         if ($target -eq 'gitignore') { $target = '.gitignore' }   # npm leaves .gitignore files out of packages
         $plan.Add([pscustomobject]@{ Source = $_.FullName; Target = $target; StripHeader = $false })
     }

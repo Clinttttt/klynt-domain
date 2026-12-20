@@ -103,6 +103,7 @@ With a mediator, `Command` implements `ICommand`, `Handler` implements `ICommand
 ## Deploy and maintain
 
 - `/health/live` answers while the process runs; `/health/ready` also needs the database.
+- Database commands retry transient errors (`EnableRetryOnFailure`), such as a connection the database closed during a restart or failover. Explicit transactions: [PostgreSQL](../stacks/postgresql.md), Transactions and concurrency.
 - A package with a known vulnerability fails the build: NuGet's audit warnings are errors here.
 - With `-Delivery`, `deploy.ps1` rehearses a release on this PC with the steps a server runs (Ship in [Workflows](../workflows.md)). The image comes from `dotnet publish /t:PublishContainer`, without a Dockerfile, and runs as a non-root user. The sign-in keys live in the `home` volume, so a deploy keeps everyone signed in. The API connects with its own role, which reads and writes rows only; migrations keep the owner role. `backup`, `restore-test` and the `load` tests (capacity, spike, soak) measure what [Scaling](scaling.md) acts on.
 - With `-Delivery`, the API sends metrics, traces and logs over OpenTelemetry when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `compose.yaml` runs a dashboard for them.

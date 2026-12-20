@@ -50,8 +50,8 @@ try {
     & (Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $plain | Out-Null
     if ($plantedNew) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
     Check 'the starter copy skips what its gitignore lists, such as .deploy/' (-not (Test-Path -LiteralPath (Join-Path $root '.deploy')) -and -not (Test-Path -LiteralPath (Join-Path $plain '.deploy'))) (Get-ChildItem -Force $root)
-    $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load', '.klynt\incidents.md', 'src\Todo.Api\DependencyInjection\TelemetryServices.cs'
-    Check 'without -Delivery: no CI, Dependabot, deploy, load tests, incident log or telemetry' (-not ($extras | Where-Object { Test-Path -LiteralPath (Join-Path $plain $_) })) $extras
+    $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load', 'tests\two-servers', '.klynt\incidents.md', 'src\Todo.Api\DependencyInjection\TelemetryServices.cs'
+    Check 'without -Delivery: no CI, Dependabot, deploy, load tests, second-server rehearsal, incident log or telemetry' (-not ($extras | Where-Object { Test-Path -LiteralPath (Join-Path $plain $_) })) $extras
     $telemetry = 'src\Todo.Api\Program.cs', 'src\Todo.Api\Todo.Api.csproj', 'Directory.Packages.props' | Where-Object { (Get-Content -Raw (Join-Path $plain $_)) -match 'OpenTelemetry|AddTelemetry' }
     Check 'without -Delivery: no OpenTelemetry package or call' (-not $telemetry -and ($telemetry = 'src\Todo.Api\Program.cs', 'Directory.Packages.props' | Where-Object { (Get-Content -Raw (Join-Path $root $_)) -match 'AddTelemetry|OpenTelemetry\.Extensions\.Hosting' }).Count -eq 2) $telemetry
     $note = Get-Content -Raw (Join-Path $plain '.klynt\verification.md')
@@ -242,6 +242,10 @@ public partial class M$($id.Substring(0, 14)) : Migration
         Check 'deploy.ps1 restore-test restores it, finds the same rows, and passes the smoke test on it' ($LASTEXITCODE -eq 0 -and "$output" -match 'the smoke test passes' -and -not (& $sql postgres "SELECT 1 FROM pg_database WHERE datname = 'restore_test'")) $output
         $smoke = & $sql postgres "SELECT username FROM accounts WHERE username LIKE 'smoke%'"
         Check 'the smoke test signs in as one fixed account, so deploys leave no extra accounts' ("$smoke" -eq 'smoke_check') $smoke
+        $current = [IO.File]::ReadAllText((Join-Path $root '.deploy\current'))
+        $output = & { $ErrorActionPreference = 'Continue'; & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tests\two-servers\rehearse.ps1') 2>&1 | ForEach-Object { "$_" } }
+        $exit = $LASTEXITCODE; $left = & $sql postgres "SELECT count(*) FROM accounts WHERE username LIKE 'rehearsal%'"
+        Check 'the second-server rehearsal passes every check, on a clone that leaves this deploy alone' ($exit -eq 0 -and "$output" -match 'SUMMARY: all passed' -and "$output" -notmatch 'NOT RUN' -and "$left" -eq '0' -and [IO.File]::ReadAllText((Join-Path $root '.deploy\current')) -eq $current) ($output, "rehearsal accounts in this deploy: $left")
     } else { Write-Output 'NOT RUN: dev.ps1 and deploy.ps1 (no Linux containers: Docker is off, or this is a Windows runner)' }
 } finally {
     if (Test-Path -LiteralPath $dev) { & $dev stop }

@@ -40,12 +40,13 @@ A known peak date (a sale, a launch, enrollment) is the one reason to prepare ea
 | Sudden spike | requests far over normal | let autoscale add servers; shed or queue the expensive work | queue the work (202 and a worker) | the spike test; for a known date, step 7 before it |
 | Steady growth | the monthly comparison with the targets | none needed yet | the next step in the order of moves | compare the signals with `project.md` every month |
 | Tables that keep growing | table size climbs month after month | delete what retention allows, in batches | a cleanup job like `ExpiredSessionCleanup`, then partitioning by time | a retention rule in `project.md` for each growing table |
+| Database restart or failover | `/health/ready` fails on every server at once; 5xx with SQLSTATE 57P01 or connection errors | wait: commands retry for about 4 seconds, then fail fast until the database is back | zone-redundant high availability when the uptime target needs it | the database restart row in the second-server checklist |
 | A server is down | `/health/ready` fails; requests fail | restart it, or move traffic to the others | at least 2 servers when the uptime target needs it | the uptime target sets the minimum number of servers |
 | Data loss | missing or wrong rows | stop writes to the damaged data | point-in-time restore to a new server, then copy back what was lost | `deploy.ps1 restore-test`, and a recovery time recorded against Data loss |
 
 ## Before the second server
 
-The starter is set up for one server. Before a second one runs, each item passes its check:
+The starter is set up for one server. Before a second one runs, each item passes its check. With `-Delivery`, `tests\two-servers\rehearse.ps1` runs every check on this PC: two servers behind a proxy on one database.
 
 | Item | Check |
 | --- | --- |
@@ -54,6 +55,8 @@ The starter is set up for one server. Before a second one runs, each item passes
 | Rate limits count per server | the effective limit is noted (per server times servers), or the limit moves to the edge; `SignInFailures` too |
 | Pool budget | the sum of `Max Pool Size` across servers stays below `max_connections`, with room for migrations and admin |
 | Background jobs | each one is safe on many servers: rows claimed with `FOR UPDATE SKIP LOCKED` ([Large file import](file-import.md)), deletes that can run twice |
+| Two versions at once | a rolling deploy runs the old and new release side by side: the old one serves on the new schema, and a rollback works with both servers up |
+| Database restart | after a restart or failover, requests succeed on new connections: no 5xx once the database is back |
 
 ## Overload
 

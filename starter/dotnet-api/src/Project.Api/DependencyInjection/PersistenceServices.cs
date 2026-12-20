@@ -9,7 +9,8 @@ internal static class PersistenceServices
     public static IServiceCollection AddPersistence(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddDbContext<AppDbContext>(options => options
-            .UseNpgsql(configuration.GetConnectionString("Default"))
+            // a restart or failover closes pooled connections: retry at once, then give up after about 4 seconds instead of holding requests
+            .UseNpgsql(configuration.GetConnectionString("Default"), npgsql => npgsql.EnableRetryOnFailure(3, TimeSpan.FromSeconds(5), null))
             .UseSnakeCaseNamingConvention());
         services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
         return services;
