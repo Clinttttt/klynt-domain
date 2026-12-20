@@ -1,6 +1,6 @@
 # Rehearses a production deploy on this PC with the steps a server would run: one container image per commit,
 # PostgreSQL in Docker, migrations as a one-off step, a smoke test after every deploy, and a rollback when it fails.
-# Needs Docker and dotnet-ef. From Git Bash: powershell -NoProfile -ExecutionPolicy Bypass -File deploy.ps1 deploy
+# Needs Docker and dotnet-ef. From Git Bash: powershell -NoProfile -ExecutionPolicy Bypass -File deploy.ps1 deploy. On Linux: pwsh ./deploy.ps1 deploy
 #   .\deploy.ps1 deploy         build, migrate, switch, smoke test; on failure, switch back to the running version
 #   .\deploy.ps1 rollback       switch to the version before the current one
 #   .\deploy.ps1 status         current and previous version, and whether the API is ready
@@ -23,6 +23,7 @@ trap { "FAILED: $_"; exit 1 }
 $root = $PSScriptRoot
 $state = Join-Path $root '.deploy'
 $compose = Join-Path $root 'compose.yaml'
+$onWindows = $env:OS -eq 'Windows_NT'   # on a Linux server the same steps run under pwsh
 $project = Join-Path $root 'src/Project.Api'
 $env:IMAGE = $image = 'Project.Api'.ToLowerInvariant()   # image names are lower case
 
@@ -38,6 +39,7 @@ function Write-State([string]$name, [string]$value) { [IO.File]::WriteAllText((J
 function Get-FreePort { $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $listener.Start(); $listener.LocalEndpoint.Port; $listener.Stop() }
 function Initialize {   # the first run picks passwords and free ports; later runs reuse them and add any that a newer deploy.ps1 needs
     New-Item -ItemType Directory -Force -Path $state | Out-Null
+    if (-not $onWindows) { chmod 700 $state }   # it holds the database passwords and the backups
     $settings = Join-Path $state 'settings'
     $values = [ordered]@{}
     if (Test-Path -LiteralPath $settings) { foreach ($line in [IO.File]::ReadAllLines($settings)) { $name, $value = $line -split '=', 2; $values[$name] = $value } }
@@ -51,9 +53,10 @@ function Initialize {   # the first run picks passwords and free ports; later ru
     $script:cookies = Join-Path $state 'smoke.cookies'
     $env:TAG = Read-State 'current'
 }
+$curl = if ($onWindows) { 'curl.exe' } else { 'curl' }   # Windows PowerShell's "curl" is Invoke-WebRequest
 function Status([string]$path, [string]$json) {   # the HTTP status of one request; curl keeps the sign-in cookie
-    $options = @('-s', '-o', 'NUL', '-w', '%{http_code}', '-b', $cookies, '-c', $cookies, "$url/$path")
-    if ($json) { $json | & curl.exe @options -H 'Content-Type: application/json' --data-binary '@-' } else { & curl.exe @options }
+    $options = @('-s', '-o', $(if ($onWindows) { 'NUL' } else { '/dev/null' }), '-w', '%{http_code}', '-b', $cookies, '-c', $cookies, "$url/$path")
+    if ($json) { $json | & $curl @options -H 'Content-Type: application/json' --data-binary '@-' } else { & $curl @options }
 }
 function Test-Smoke {   # what a new user does first, as one fixed account: the first deploy registers it, later ones find it taken
     Remove-Item -LiteralPath $cookies -ErrorAction SilentlyContinue
@@ -173,8 +176,10 @@ SELECT string_agg(migration_id, ' ' ORDER BY migration_id) FROM "__EFMigrationsH
         [IO.File]::WriteAllText((Join-Path $state 'load.env'), "SignInAttemptsPerMinute=1000000`n")   # k6 sends everything from one address
         try {
             Switch-To $env:TAG
+            # Docker Desktop reaches this PC as host.docker.internal; on Linux, k6 shares the host's network, where the API listens on 127.0.0.1
+            $target = if ($onWindows) { @('-e', "BASE_URL=http://host.docker.internal:$env:API_PORT") } else { @('--network', 'host', '-e', "BASE_URL=http://localhost:$env:API_PORT") }
             Get-Content -Raw (Join-Path $root 'tests/load/load.js') |
-                docker run --rm -i -e "BASE_URL=http://host.docker.internal:$env:API_PORT" -e "SCENARIO=$scenario" -e "RATE=$Rate" grafana/k6 run --quiet -
+                docker run --rm -i @target -e "SCENARIO=$scenario" -e "RATE=$Rate" grafana/k6 run --quiet -
             $exit = $LASTEXITCODE
         } finally {
             Remove-Item -LiteralPath (Join-Path $state 'load.env') -ErrorAction SilentlyContinue

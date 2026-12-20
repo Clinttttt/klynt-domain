@@ -25,6 +25,9 @@ services:
       # Its own role reads and writes rows only: it cannot change the schema or run programs on the database server.
       ConnectionStrings__Default: Host=db;Database=${DB_NAME:-postgres};Username=api;Password=${API_DB_PASSWORD}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
+      # Published on 127.0.0.1 only, so outside requests come through a proxy on the host (Caddy, a tunnel): the sign-in limit
+      # counts the client's address from X-Forwarded-For, the last entry only, which the proxy adds and a client cannot set.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
     env_file:
       - path: ./.deploy/load.env   # deploy.ps1 load raises the sign-in limit while k6 sends everything from one address
         required: false

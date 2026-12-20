@@ -96,7 +96,7 @@ With a mediator, `Command` implements `ICommand`, `Handler` implements `ICommand
 - A signed-in request that changes data repeats the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header.
 - Limits, each answered with 429: 30 sign-in and register attempts a minute per address (`SignInAttemptsPerMinute`); about one password check per CPU core at once, since each costs about 0.2 s of CPU (`PasswordChecksAtOnce`); and 5 failed sign-ins per username in 15 minutes, which slows guessing without locking the account. A background job deletes expired sessions daily.
 - First admin: register, run `UPDATE accounts SET role = 'Admin' WHERE username = 'ana';` on the database (usernames are stored in lower case), sign in again.
-- Deployed: keep the Data Protection keys in shared storage, or each deployment signs everyone out. Behind a proxy, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, or all users share one sign-in limit.
+- Deployed: keep the Data Protection keys in shared storage, or each deployment signs everyone out. Behind a proxy, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, or all users share one sign-in limit; the starter's `compose.yaml` sets it, since it publishes the API to the host's proxy only.
 - Mobile apps, other services and company accounts get their tokens from an identity provider (OpenID Connect; `AddJwtBearer` in the API). The API never issues its own JWTs, as Microsoft advises.
 - A project without sign-in copies the starter's `Modules/Accounts`, `Csrf.cs`, `AuthenticationServices.cs` and their lines in `Program.cs`.
 

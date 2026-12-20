@@ -1,0 +1,49 @@
+# The real-host rehearsal (Open Limits S1, S3): deploy.ps1 on a Linux server, reached from the internet over HTTPS through a
+# Cloudflare quick tunnel. Free: a public repository's runners cost nothing, and a quick tunnel needs no account.
+# Run it from the Actions tab, or: gh workflow run real-host.yml [-f rate=100]
+name: real-host
+on:
+  workflow_dispatch:
+    inputs:
+      rate:
+        description: Load test, requests a second
+        default: '50'
+permissions:
+  contents: read
+jobs:
+  create:   # New-KlyntApi.ps1 runs on Windows only (Open Limits W3), so a Windows job makes the project
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File starter/New-KlyntApi.ps1 -Name Todo.Api -Path "$env:RUNNER_TEMP/todo" -Delivery
+      - uses: actions/upload-artifact@v7
+        with:
+          name: project
+          path: ${{ runner.temp }}/todo
+          include-hidden-files: true   # .editorconfig, .klynt and .github belong to the project
+          retention-days: 1
+  rehearse:
+    needs: create
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: project
+          path: ${{ runner.temp }}/todo
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: dotnet-ef and cloudflared, pinned
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.15
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+          curl -fsSL -o "$RUNNER_TEMP/cloudflared" https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64
+          echo "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2  $RUNNER_TEMP/cloudflared" | sha256sum -c -
+          sudo install -m 755 "$RUNNER_TEMP/cloudflared" /usr/local/bin/cloudflared
+      - name: Rehearsal
+        env:
+          RATE: ${{ inputs.rate }}
+        run: pwsh -NoProfile -File scripts/Test-KlyntRealHost.ps1 -Project "$RUNNER_TEMP/todo" -Rate "$RATE"
