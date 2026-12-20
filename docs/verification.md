@@ -4,7 +4,7 @@ Turning rules into checks. When an agent repeats a mistake, prefer, in this orde
 
 ## Architecture tests
 
-`templates/dotnet/ArchitectureTests.example.cs` is an xUnit class using the `NetArchTest.Rules` package (test project only). Copy it into the test project, set `Root` to the API's root namespace, and delete rules the layout does not use.
+`templates/dotnet/ArchitectureTests.example.cs` is an xUnit class using the `NetArchTest.Rules` package (test project only). Copy it into the test project, set `Root` to the API's root namespace, and delete rules the layout does not use. A WPF app uses `DesktopArchitectureTests.example.cs` instead ([Desktop](architecture/desktop.md)).
 
 | Test                                         | Goes red when                                                                                                                                                                                                                                                                          |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

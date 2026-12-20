@@ -10,6 +10,7 @@ A new project picks its shape first, from what the problem is. Each shape's file
 | --- | --- | --- |
 | People create, read and change records, with rules and roles | the API from the starter: [.NET API](dotnet-api.md) | HTTP tests against real PostgreSQL, architecture tests |
 | A person uploads a file of thousands to millions of rows | a background import inside that API: [Large file import](file-import.md) | a generated large file, a bad row, the same file twice, a cancelled run |
+| One person works in a Windows desktop app | a WPF app with feature folders: [Desktop](desktop.md) | view-model tests, the desktop architecture tests, the UI smoke test |
 
 A problem no row fits: plan it with Think and design ([Workflows](../workflows.md)), record the shape in an ADR, and add a row here when a second project needs it.
 
@@ -20,7 +21,7 @@ A problem no row fits: plan it with Think and design ([Workflows](../workflows.m
 | Monolith with module folders (default) | one deployable meets the need | boundaries erode without architecture tests |
 | Modular monolith (a project per module) | separate business capabilities need clear ownership; one deployment is still enough | module contracts and their enforcement |
 | Microservices | independent deployment, scaling or team ownership is a present, measured need | network failures, data coordination, versioning, observability, operations |
-| Desktop, library, pipeline, serverless | the platform dictates the shape | judge on platform terms |
+| Desktop ([Desktop](desktop.md)), library, pipeline, serverless | the platform dictates the shape | judge on platform terms |
 
 Fixing a wrong boundary inside one solution is a refactor; across services it is a migration. Prove boundaries in a modular monolith before splitting deployables.
 

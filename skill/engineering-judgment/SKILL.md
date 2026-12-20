@@ -54,6 +54,7 @@ Changing business meaning, deleting or migrating data, exposing data, breaking a
 | Slow responses, load, traffic spikes, many users, an outage, scaling, monitoring | `docs/architecture/scaling.md` |
 | Choosing structure or shape: new project or module, monolith vs services, layers, DDD, CQRS | `docs/architecture/architecture.md` |
 | .NET specifics: solution setup, EF Core, DI, async, errors and exceptions, validation, security, testing, logging, performance | the matching section of `docs/stacks/dotnet.md` |
+| New WPF app; placing views, view models, dialogs or startup code | `docs/architecture/desktop.md` |
 | WPF desktop code | `docs/stacks/wpf.md` |
 | PostgreSQL schema, keys, indexes, query plans, locking, migrations on live data, Testcontainers, PostGIS, Drizzle | the matching section of `docs/stacks/postgresql.md` |
 | HTTP API contract (routes, status codes, errors, paging), browser sign-in, CORS, web security, frontend structure | the matching section of `docs/stacks/web.md` |
