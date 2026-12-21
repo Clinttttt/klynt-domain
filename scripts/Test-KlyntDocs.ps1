@@ -1,4 +1,4 @@
-# Checks Klynt's doc paths: every docs/...md path and relative Markdown link in the skill, docs, templates, starter, scripts and README
+# Checks Klynt's doc paths: every docs/...md path and relative Markdown link in the skill, docs, templates, starter, scripts, evals and README
 # resolves (anchors too), and every doc under docs/ is named by a skill or the README; a doc whose first lines say "Status: placeholder"
 # is skipped. It then plants a broken path and an unnamed doc in a copy and fails unless both are reported. Exit code 0 means all passed.
 $ErrorActionPreference = 'Stop'
@@ -10,7 +10,7 @@ function Get-Anchors([string]$file) {   # GitHub's heading anchors: lower case, 
     @([IO.File]::ReadAllLines($file) | Where-Object { $_ -match '^#+ ' } | ForEach-Object { '#' + ((($_ -replace '^#+ ', '').ToLowerInvariant() -replace '[^\w\s-]', '').Trim() -replace '\s', '-') })
 }
 function Get-DocProblems([string]$root) {
-    $sources = @('skill', 'docs', 'templates', 'starter', 'scripts' | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ } |
+    $sources = @('skill', 'docs', 'templates', 'starter', 'scripts', 'evals' | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ } |
         ForEach-Object { Get-ChildItem -LiteralPath $_ -Recurse -File -Include *.md, *.ps1, *.cs, *.ts, *.mjs, *.js, *.yml } |
         Where-Object { $_.FullName -notmatch '[\\/](bin|obj|node_modules)[\\/]' }) + @(Get-Item -LiteralPath (Join-Path $root 'README.md'))
     foreach ($source in $sources) {

@@ -1,0 +1,39 @@
+# Evaluations
+
+Experiments on Klynt's own instructions: does a change to the skill or a doc change what agents do? The deterministic parts run in CI. Agent runs cost money and are run by hand, under a budget.
+
+| File | Role |
+| --- | --- |
+| `Test-KlyntEvals.ps1` | Self-test, in CI. The fixture builds, and the graders pass the right reference and fail each wrong one. The hidden test runs only with Docker's Linux containers. |
+| `fixtures.js` | Builds a project from today's starter. `starter-api` has good examples and architecture tests. `weak-api` has Orders written with `AppDbContext` inline and no architecture tests. |
+| `prepare.js` | Sets up one experiment folder: a Klynt copy with an optional variant skill, the fixture, and the job list. The copy leaves out `evals/`, so agents never see the hidden tests or the references. |
+| `run.js` | Runs the jobs headless: Sonnet 5 at medium effort, confined by `lock.js`, stopping at `BUDGET`. |
+| `grade.js` | Grades behavior (hidden tests), the project's own suite, placement (static checks) and the WPF control. Lists the docs each agent opened, its cost and its tokens. |
+| `tasks.json` | Task prompts: `usecase` changes an order's quantity; `desktop` builds a WPF notes app from an empty folder. |
+| `hidden/`, `references/` | The hidden test and the reference solutions the self-test grades. |
+| `results/` | One file per experiment: its preregistration, then its results. |
+
+## Run an experiment
+
+1. Write the preregistration in `results/<name>.md` before any run:
+   - the question;
+   - variants that differ only in the text under test;
+   - tasks and runs per variant;
+   - the required outcomes;
+   - the decision rule;
+   - the budget.
+2. Make one folder per variant, outside your home folder:
+   `node evals/prepare.js C:\KlyntRuns\<name>-a --fixture weak-api --jobs usecase:3 --skill <variant SKILL.md> [--file <source>=CLAUDE.md]`.
+3. Run it: `$env:BUDGET = '5'; node evals/run.js C:\KlyntRuns\<name>-a`. Run it again after a usage-limit stop; finished jobs are kept.
+4. Grade it: `node evals/grade.js C:\KlyntRuns\<name>-a`. Read every diff the grader passes or fails before you rely on the grade.
+5. Add the results under the preregistration, failed runs included.
+
+## Rules
+
+- Same model, effort, prompt and fixture in every variant. Name folders neutrally: no "eval" or "test" in anything the agent sees.
+- Judge adherence from diffs and transcripts, never from the agent's report.
+- Every assigned run counts. A run that the service ended (usage limit, lost sign-in) is rerun, not counted.
+- Each experiment states its budget: by default $5 per experiment and $25 per decision. `run.js` stops starting jobs at the cap.
+- Before a new grader decides anything, it must pass a right reference and fail a planted wrong one in `Test-KlyntEvals.ps1`.
+
+Needs Windows, Claude Code at `%USERPROFILE%\.local\bin\claude.exe`, Node, the .NET 10 SDK, and Docker with Linux containers.

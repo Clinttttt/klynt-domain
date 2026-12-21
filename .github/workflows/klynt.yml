@@ -19,5 +19,7 @@ jobs:
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-KlyntSafeguards.ps1
       - name: Doc paths
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-KlyntDocs.ps1
+      - name: Evaluation fixtures and graders
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File evals/Test-KlyntEvals.ps1
       - name: Starter
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-KlyntStarter.ps1

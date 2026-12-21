@@ -85,7 +85,7 @@ Updates, commands and the .NET starter are in the [documentation](docs/install.m
 | **Architecture** | [Code structure](docs/architecture/code-structure.md) &middot; [.NET API](docs/architecture/backend/dotnet-api.md) &middot; [Large file import](docs/architecture/patterns/file-import.md) &middot; [Desktop](docs/architecture/desktop/wpf.md) &middot; [Scaling](docs/architecture/scaling.md) &middot; [System design](docs/architecture/system-design.md) &middot; [Integration patterns](docs/architecture/patterns/integration.md) &middot; [Architecture tests](docs/verification/checks.md) |
 | **Backend** | [.NET](docs/stacks/backend/dotnet.md) &middot; [PostgreSQL](docs/stacks/databases/postgresql.md) |
 | **Web and desktop** | [Web](docs/stacks/frontend/web.md) &middot; [API contracts](docs/concerns/api-contracts.md) &middot; [Frontend structure](docs/architecture/web/frontend.md) &middot; [Browser tests](docs/verification/web.md) &middot; [Angular](docs/stacks/frontend/angular.md) &middot; [React and Next.js](docs/stacks/frontend/react.md) &middot; [WPF](docs/stacks/desktop/wpf.md) |
-| **Workflow** | [Ways of working](docs/workflows.md) &middot; [Trust model](docs/core/trust-model.md) &middot; [Principles](docs/core/philosophy.md) |
+| **Workflow** | [Ways of working](docs/workflows.md) &middot; [Trust model](docs/core/trust-model.md) &middot; [Principles](docs/core/philosophy.md) &middot; [Evaluations](evals/README.md) |
 
 ## License
 

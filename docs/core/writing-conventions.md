@@ -24,7 +24,7 @@ For Klynt, project context, ADRs, reports and handoffs.
 - State the behavior you want. Use a prohibition only as a hard guardrail, paired with the positive target.
 - Replace "where relevant", "as appropriate" and "proportionate" with the trigger: "when the change touches authorization".
 - End every step on a checkable done-criterion.
-- Delete any line the model already follows unprompted; settle doubts by running a real task with and without it.
+- Delete any line the model already follows unprompted; settle doubts with an experiment in [evals](../../evals/README.md): the same task with and without the line.
 - Put what every task needs in the skill; put what only some tasks need in its own file behind a "read when" pointer.
 - Before adding a rule, try a check (test, analyzer, architecture test): see the correction loop in [Trust model](trust-model.md).
 - Name every new doc in the skill's routing table or the README. `scripts/Test-KlyntDocs.ps1`, run in CI, fails on a doc nobody names and on a cited path that leads nowhere.
