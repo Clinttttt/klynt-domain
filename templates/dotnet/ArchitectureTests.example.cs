@@ -79,7 +79,7 @@ public sealed class StructureTests
         Compare(failing,
             "drops, renames or narrows a column or table in Up(), adds a required column without a default, or runs SQL this test cannot read. "
             + "The previous version still uses the old shape during the deploy and after a rollback. Expand and contract instead: add the new shape, move to it, "
-            + "and drop the old one only after a release that no longer uses it (Klynt's docs/stacks/postgresql.md). "
+            + "and drop the old one only after a release that no longer uses it (Klynt's docs/stacks/databases/postgresql.md). "
             + "Or it builds an index on an existing table without .IsCreatedConcurrently(), which blocks writes to the table while the index builds. "
             + "Once no deployed version uses the old shape, or the table is known to stay small, the owner adds the migration's id to this list.");
     }

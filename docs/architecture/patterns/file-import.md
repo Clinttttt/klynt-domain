@@ -1,6 +1,6 @@
 # Large file import
 
-A person uploads a file of thousands to millions of rows, and the system validates and stores them. Choosing this shape: [Architecture](architecture.md), Problem shapes. Endpoints, modules and tests otherwise follow [.NET API](dotnet-api.md).
+A person uploads a file of thousands to millions of rows, and the system validates and stores them. Choosing this shape: [Architecture](../system-design.md), Problem shapes. Endpoints, modules and tests otherwise follow [.NET API](../backend/dotnet-api.md).
 
 ## Default shape
 
@@ -40,4 +40,4 @@ Architecture tests: the upload endpoint references neither CsvHelper nor the sta
 
 ## Record it
 
-The plan names this shape in the project's first ADR ([template](../../templates/docs/adr.md)): the problem, this shape, the "choose another" rows that did not apply and why, and the consequences.
+The plan names this shape in the project's first ADR ([template](../../../templates/docs/adr.md)): the problem, this shape, the "choose another" rows that did not apply and why, and the consequences.

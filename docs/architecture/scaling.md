@@ -18,13 +18,13 @@ With `-Delivery`, the API sends these to the dashboard that `deploy.ps1` prints;
 ## Order of moves
 
 1. Measure and find the bottleneck with the signals above.
-2. Fix the code: a missing index, N+1 queries, fetching more than the response needs, a list with no limit ([PostgreSQL](../stacks/postgresql.md), Queries).
+2. Fix the code: a missing index, N+1 queries, fetching more than the response needs, a list with no limit ([PostgreSQL](../stacks/databases/postgresql.md), Queries).
 3. Move to a bigger machine.
 4. Add API servers, after [Before the second server](#before-the-second-server).
 5. Cache the reads that are measured hot ([Code structure](code-structure.md), Add only when).
 6. Database: the connection budget, then PgBouncer, then a read replica, then partitioning.
 7. Spikes: queue the work (202 and a worker) or turn requests away with 503 and `Retry-After`; clients retry with backoff and jitter.
-8. Split a module into its own service, last ([Architecture](architecture.md), Modules).
+8. Split a module into its own service, last ([Architecture](system-design.md), Modules).
 
 A known peak date (a sale, a launch, enrollment) is the one reason to prepare early: have step 7 ready and the capacity test passing at the expected peak before that date.
 
@@ -35,7 +35,7 @@ A known peak date (a sale, a launch, enrollment) is the one reason to prepare ea
 | Slow responses | p95 over the target | find the slow endpoint and its queries in the traces | step 2, then the next step in the order | the capacity test at the Peak target |
 | Errors after a deploy | 5xx rise right after the release | roll back (`deploy.ps1 rollback`, or the previous revision) | a test that fails on the cause | the smoke test; migrations that only add |
 | Database overloaded | database CPU, slow queries, lock waits | stop or slow the heaviest caller; cancel runaway queries | indexes and query fixes, then a bigger database, then a read replica for reads that may lag | `pg_stat_statements` on |
-| No free connections | pending connection requests, timeouts | fewer API servers or a smaller pool, so the sum fits | PgBouncer in transaction mode ([PostgreSQL](../stacks/postgresql.md), Connections and operations) | the pool budget in the second-server checklist |
+| No free connections | pending connection requests, timeouts | fewer API servers or a smaller pool, so the sum fits | PgBouncer in transaction mode ([PostgreSQL](../stacks/databases/postgresql.md), Connections and operations) | the pool budget in the second-server checklist |
 | Sign-in burst or attack | 429 on sign-in, CPU high, many failed sign-ins | an edge limit (proxy or firewall) on `/api/auth/*` | keep the in-app limits; add MFA if `project.md` requires it | the edge limit, once hosting is chosen |
 | Sudden spike | requests far over normal | let autoscale add servers; shed or queue the expensive work | queue the work (202 and a worker) | the spike test; for a known date, step 7 before it |
 | Steady growth | the monthly comparison with the targets | none needed yet | the next step in the order of moves | compare the signals with `project.md` every month |
@@ -50,11 +50,11 @@ The starter is set up for one server. Before a second one runs, each item passes
 
 | Item | Check |
 | --- | --- |
-| Sign-in keys in shared storage ([.NET API](dotnet-api.md), Sign-in) | sign in on server 1, then call server 2: 200, not 401 |
+| Sign-in keys in shared storage ([.NET API](backend/dotnet-api.md), Sign-in) | sign in on server 1, then call server 2: 200, not 401 |
 | Forwarded headers | the sign-in limit counts the client's address, not the proxy's |
 | Rate limits count per server | the effective limit is noted (per server times servers), or the limit moves to the edge; `SignInFailures` too |
 | Pool budget | the sum of `Max Pool Size` across servers stays below `max_connections`, with room for migrations and admin |
-| Background jobs | each one is safe on many servers: rows claimed with `FOR UPDATE SKIP LOCKED` ([Large file import](file-import.md)), deletes that can run twice |
+| Background jobs | each one is safe on many servers: rows claimed with `FOR UPDATE SKIP LOCKED` ([Large file import](patterns/file-import.md)), deletes that can run twice |
 | Two versions at once | a rolling deploy runs the old and new release side by side: the old one serves on the new schema, and a rollback works with both servers up |
 | Database restart | after a restart or failover, requests succeed on new connections: no 5xx once the database is back |
 
@@ -69,7 +69,7 @@ The starter is set up for one server. Before a second one runs, each item passes
 Named here only; add each when its problem is measured.
 
 - **HybridCache** (`Microsoft.Extensions.Caching.Hybrid`): in memory first; add Redis behind it (`Microsoft.Extensions.Caching.StackExchangeRedis`) only once 2 or more servers need a shared cache. Output caching for public reads.
-- **A PostgreSQL queue table** claimed with `SKIP LOCKED`. A broker (RabbitMQ, Azure Service Bus) only when that table is measured as the limit, or another service must read the queue ([Integration patterns](integration-patterns.md), Transactional outbox).
+- **A PostgreSQL queue table** claimed with `SKIP LOCKED`. A broker (RabbitMQ, Azure Service Bus) only when that table is measured as the limit, or another service must read the queue ([Integration patterns](patterns/integration.md), Transactional outbox).
 - **PgBouncer before read replicas.** A read replica only for reads that may be a few seconds out of date.
 
 ## Incidents

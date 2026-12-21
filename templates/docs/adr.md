@@ -42,4 +42,4 @@ Use an ADR for a consequential architectural choice that future contributors nee
 
 Do not present the template as a project decision. Store accepted decisions in the project's own context, not in this reusable library.
 
-Related: [Project context](../../docs/core/project-context.md), [Architecture](../../docs/architecture/architecture.md).
+Related: [Project context](../../docs/core/project-context.md), [Architecture](../../docs/architecture/system-design.md).

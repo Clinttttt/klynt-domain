@@ -1,4 +1,4 @@
-# The real-host rehearsal (Open Limits S1, S3): deploy.ps1 on a Linux server, reached from the internet over HTTPS through a
+# The real-host rehearsal: deploy.ps1 on a Linux server, reached from the internet over HTTPS through a
 # Cloudflare quick tunnel. Free: a public repository's runners cost nothing, and a quick tunnel needs no account.
 # Run it from the Actions tab, or: gh workflow run real-host.yml [-f rate=100]
 name: real-host
@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 jobs:
-  create:   # New-KlyntApi.ps1 runs on Windows only (Open Limits W3), so a Windows job makes the project
+  create:   # New-KlyntApi.ps1 writes Windows paths, so a Windows job makes the project
     runs-on: windows-latest
     timeout-minutes: 10
     steps:

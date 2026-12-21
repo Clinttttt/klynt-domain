@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Project.App.Tests;
 
-// UI smoke test (Klynt's docs/architecture/desktop.md): the app starts, shows its main window and closes cleanly, three times.
+// UI smoke test (Klynt's docs/architecture/desktop/wpf.md): the app starts, shows its main window and closes cleanly, three times.
 // UI Automation ships with Windows desktop .NET: the test project targets net10.0-windows with UseWPF and needs no package.
 // The app reads its data folder from configuration ("DataFolder") and writes errors.log there, so each run uses an empty
 // temp folder and the person's files stay untouched. Copy into the test project and set ExeName.

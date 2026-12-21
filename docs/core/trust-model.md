@@ -9,8 +9,8 @@ Adapted from Lauren Tan's (poteto) trust pyramid for agent-written code. Invest 
 | Layer (widest first) | Mechanism | Klynt home |
 | --- | --- | --- |
 | 1. The codebase | clear structure and good examples; agents copy what they see, anti-patterns included | [Code structure](../architecture/code-structure.md) |
-| 2. Static checks | types, nullable analysis, analyzers, architecture tests, database constraints | [Enforcement](../verification.md) |
-| 3. Behavioral verification | unit, integration, end-to-end, runtime and formal checks | [.NET](../stacks/dotnet.md), Testing |
+| 2. Static checks | types, nullable analysis, analyzers, architecture tests, database constraints | [Enforcement](../verification/checks.md) |
+| 3. Behavioral verification | unit, integration, end-to-end, runtime and formal checks | [.NET](../stacks/backend/dotnet.md), Testing |
 | 4. Prose | rules and skills, kept thin, for what no check can express | the Klynt skill |
 | 5. Human judgment | product intent, accepted risk, release decisions | the project owner (Klynt's addition) |
 

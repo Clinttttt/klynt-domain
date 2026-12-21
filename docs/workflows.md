@@ -11,7 +11,7 @@ Done: the question is answered, or the missing evidence is named.
 
 ## Think and design: decide before building
 
-1. A new project first gets its one-page start, `templates/docs/project.md` copied to `.klynt/project.md`, then its shape from Problem shapes in `docs/architecture/architecture.md`, recorded in its first ADR.
+1. A new project first gets its one-page start, `templates/docs/project.md` copied to `.klynt/project.md`, then its shape from Problem shapes in `docs/architecture/system-design.md`, recorded in its first ADR.
 2. State the decision and what depends on it.
 3. Compare the existing approach, the simplest option, and at most one real alternative on correctness, failure behavior, reversibility and complexity.
 4. For a design, write acceptance criteria, contracts, data ownership, failure cases, and increments that each end in a check.
@@ -48,6 +48,7 @@ Done: findings ordered by impact; "no findings" is a valid result. A review-only
 1. One row per claim: claim, check, status (PASS, FAIL, NOT RUN, BLOCKED), limits.
 2. Check at the boundary that can fail: domain rule by unit test, query or constraint against the real database, route or authorization by HTTP test, UI in the running app.
 3. With a `dev.ps1`, also try it for real: `start`, then `send` the request as the right person, the wrong person and with bad input. Read the answer, the logged SQL and errors, and the rows with `sql`; then `stop`. `.klynt/verification.md`, when it exists, lists what correct looks like.
+4. Keep the output small: run tests quietly and read the summary and the failures; read files by section (line ranges, `grep -n`), not whole; take one screenshot per state checked.
 
 Done: every claim has a status, and each mock or substitute is named with what it does not prove.
 
@@ -61,7 +62,7 @@ Done: before and after numbers; changes without a measured gain are reverted and
 ## Ship: release
 
 1. Identify version, target and scope; map each acceptance criterion to evidence.
-2. Check that the release can go back: migrations only add, and drop later (Safe migrations, `docs/stacks/postgresql.md`); secrets come from the environment or a secret store; `/health/ready` reports the database.
+2. Check that the release can go back: migrations only add, and drop later (Safe migrations, `docs/stacks/databases/postgresql.md`); secrets come from the environment or a secret store; `/health/ready` reports the database.
 3. With a `deploy.ps1`: `deploy` builds one image per commit, applies migrations as a one-off step, switches, and runs a smoke test; a failed smoke test switches back. `load` measures the main request; compare with the number in `.klynt/verification.md` before changing the design.
 4. State readiness as ready, conditional, not ready or unknown, with blockers.
 

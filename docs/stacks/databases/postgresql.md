@@ -1,6 +1,6 @@
 # PostgreSQL
 
-House choices and pitfalls for PostgreSQL. Examples use Npgsql and EF Core; the rules hold for Drizzle too (last section). Read the section that matches the task. EF Core usage (tracking, projections, `ExecuteUpdate`, concurrency exceptions) is in [.NET](dotnet.md), EF Core.
+House choices and pitfalls for PostgreSQL. Examples use Npgsql and EF Core; the rules hold for Drizzle too (last section). Read the section that matches the task. EF Core usage (tracking, projections, `ExecuteUpdate`, concurrency exceptions) is in [.NET](../backend/dotnet.md), EF Core.
 
 ## Schema
 

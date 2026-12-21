@@ -21,6 +21,8 @@ Update a note in the same change that makes it stale. Link to generated docs, sc
 
 ## Handoff
 
+One task per session: after a task is committed, start a new session. What continues lives in `.klynt/` and the agent's memory, not in a long transcript.
+
 For work that continues in another session or with another agent, write to `.klynt/work/`:
 
 - goal, scope and acceptance criteria;

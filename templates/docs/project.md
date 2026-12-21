@@ -24,7 +24,7 @@ What this version will not do.
 
 ## Shape
 
-The shape from Klynt's Problem shapes (`docs/architecture/architecture.md`), and the ADR that records why.
+The shape from Klynt's Problem shapes (`docs/architecture/system-design.md`), and the ADR that records why.
 
 ## Scale
 

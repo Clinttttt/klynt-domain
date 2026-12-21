@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Browser tests (Klynt's docs/stacks/web.md, Browser tests): a few journeys through the real screens, API and database.
+// Browser tests (Klynt's docs/verification/web.md): a few journeys through the real screens, API and database.
 // `npm run e2e` first runs ..\dev.ps1 start (the API on a new throwaway database), then Playwright starts the dev server below.
 // Copy next to the web app's package.json, with proxy.conf.example.mjs (Angular) and e2e/journeys.spec.ts.
 export default defineConfig({

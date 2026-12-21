@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Project.App.Tests.Architecture;
 
-// Desktop architecture tests (Klynt's docs/architecture/desktop.md): the build goes red when WPF code lands in the wrong place.
+// Desktop architecture tests (Klynt's docs/architecture/desktop/wpf.md): the build goes red when WPF code lands in the wrong place.
 // Needs NetArchTest.Rules. The test project targets net10.0-windows with UseWPF and references the app and {App}.Core.
 // Copy into the test project and set Root. No {App}.Core project: delete Core and the two tests that use it.
 // Each message says what is wrong and where the code belongs; the agent reads it when a test fails.

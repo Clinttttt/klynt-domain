@@ -27,6 +27,7 @@ For Klynt, project context, ADRs, reports and handoffs.
 - Delete any line the model already follows unprompted; settle doubts by running a real task with and without it.
 - Put what every task needs in the skill; put what only some tasks need in its own file behind a "read when" pointer.
 - Before adding a rule, try a check (test, analyzer, architecture test): see the correction loop in [Trust model](trust-model.md).
+- Name every new doc in the skill's routing table or the README. `scripts/Test-KlyntDocs.ps1`, run in CI, fails on a doc nobody names and on a cited path that leads nowhere.
 
 ## Shape of a guide
 

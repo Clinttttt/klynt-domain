@@ -1,10 +1,10 @@
 # Enforcement
 
-Turning rules into checks. When an agent repeats a mistake, prefer, in this order: types and visibility, project references, architecture tests and analyzers, behavior tests, and prose last (see the correction loop in [Trust model](core/trust-model.md)).
+Turning rules into checks. When an agent repeats a mistake, prefer, in this order: types and visibility, project references, architecture tests and analyzers, behavior tests, and prose last (see the correction loop in [Trust model](../core/trust-model.md)).
 
 ## Architecture tests
 
-`templates/dotnet/ArchitectureTests.example.cs` is an xUnit class using the `NetArchTest.Rules` package (test project only). Copy it into the test project, set `Root` to the API's root namespace, and delete rules the layout does not use. A WPF app uses `DesktopArchitectureTests.example.cs` instead ([Desktop](architecture/desktop.md)).
+`templates/dotnet/ArchitectureTests.example.cs` is an xUnit class using the `NetArchTest.Rules` package (test project only). Copy it into the test project, set `Root` to the API's root namespace, and delete rules the layout does not use. A WPF app uses `DesktopArchitectureTests.example.cs` instead ([Desktop](../architecture/desktop/wpf.md)).
 
 | Test                                         | Goes red when                                                                                                                                                                                                                                                                          |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

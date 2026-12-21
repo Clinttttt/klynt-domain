@@ -1,11 +1,11 @@
 # .NET
 
-House choices and pitfalls that differ from what a model writes by default. Read the section that matches the task. Placement of code: [Code structure](../architecture/code-structure.md).
+House choices and pitfalls that differ from what a model writes by default. Read the section that matches the task. Placement of code: [.NET API](../../architecture/backend/dotnet-api.md#where-code-goes).
 
 ## Baseline
 
 - Read the target framework from the `.csproj` and `global.json`, not from the installed SDK. Change versions only when asked.
-- Use the framework before a package: `TimeProvider`, `AddProblemDetails()` with `UseExceptionHandler()`, `IExceptionHandler`, built-in rate limiting, `IHttpClientFactory`, `System.Text.Json`. A new package: Ask first in the [Klynt skill](../../skill/engineering-judgment/SKILL.md), section 5.
+- Use the framework before a package: `TimeProvider`, `AddProblemDetails()` with `UseExceptionHandler()`, `IExceptionHandler`, built-in rate limiting, `IHttpClientFactory`, `System.Text.Json`. A new package: Ask first in the [Klynt skill](../../../skill/engineering-judgment/SKILL.md), section 5.
 - Solution root: `Directory.Build.props` (`TargetFramework`, `Nullable` enable, `ImplicitUsings` enable, `TreatWarningsAsErrors` true), `Directory.Packages.props` (`ManagePackageVersionsCentrally` true; each version once as `<PackageVersion>`, so project files carry `<PackageReference>` without `Version`), and `.editorconfig`.
 
 ## C#
@@ -69,7 +69,7 @@ app.UseStatusCodePages();   // errors without a body (401, 403, unknown route) g
 - Secrets live in user-secrets locally and a secret store when deployed; never in `appsettings.json`, code, logs or docs.
 - Every query returning user data filters by owner or tenant in the handler. Test the cross-user case: user A asks for user B's id and gets 404.
 - Passwords through ASP.NET Core Identity or `PasswordHasher<T>`, encryption through the Data Protection API; hand-written crypto is never acceptable.
-- Sign-in: the starter's cookie sign-in, or tokens from an identity provider; the API never issues its own JWTs ([.NET API](../architecture/dotnet-api.md#sign-in)).
+- Sign-in: the starter's cookie sign-in, or tokens from an identity provider; the API never issues its own JWTs ([.NET API](../../architecture/backend/dotnet-api.md#sign-in)).
 - Permissions (trigger: Code structure): one class maps each role to `module.action` permissions and each endpoint requires one (`templates/dotnet/Permissions.example.cs`).
 - Raw SQL through `FromSql($"... {id}")` (parameterized). String concatenation into SQL is an injection bug; the starter's build refuses the `...Raw` methods that allow it.
 

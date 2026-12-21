@@ -58,7 +58,7 @@
 | **Errors** | Different in every endpoint | One standard format |
 | **Tests** | Often skipped | Required before it's done |
 
-[See the code &rarr;](docs/architecture/dotnet-api.md#one-use-case)
+[See the code &rarr;](docs/architecture/backend/dotnet-api.md#one-use-case)
 
 ## Get started
 
@@ -82,9 +82,9 @@ Updates, commands and the .NET starter are in the [documentation](docs/install.m
 
 | Area | Guides |
 | :--- | :--- |
-| **Architecture** | [Code structure](docs/architecture/code-structure.md) &middot; [.NET API](docs/architecture/dotnet-api.md) &middot; [Large file import](docs/architecture/file-import.md) &middot; [Desktop](docs/architecture/desktop.md) &middot; [Scaling](docs/architecture/scaling.md) &middot; [System design](docs/architecture/architecture.md) &middot; [Integration patterns](docs/architecture/integration-patterns.md) &middot; [Architecture tests](docs/verification.md) |
-| **Backend** | [.NET](docs/stacks/dotnet.md) &middot; [PostgreSQL](docs/stacks/postgresql.md) |
-| **Web and desktop** | [Web](docs/stacks/web.md) &middot; [Angular](docs/stacks/angular.md) &middot; [React and Next.js](docs/stacks/react.md) &middot; [WPF](docs/stacks/wpf.md) |
+| **Architecture** | [Code structure](docs/architecture/code-structure.md) &middot; [.NET API](docs/architecture/backend/dotnet-api.md) &middot; [Large file import](docs/architecture/patterns/file-import.md) &middot; [Desktop](docs/architecture/desktop/wpf.md) &middot; [Scaling](docs/architecture/scaling.md) &middot; [System design](docs/architecture/system-design.md) &middot; [Integration patterns](docs/architecture/patterns/integration.md) &middot; [Architecture tests](docs/verification/checks.md) |
+| **Backend** | [.NET](docs/stacks/backend/dotnet.md) &middot; [PostgreSQL](docs/stacks/databases/postgresql.md) |
+| **Web and desktop** | [Web](docs/stacks/frontend/web.md) &middot; [API contracts](docs/concerns/api-contracts.md) &middot; [Frontend structure](docs/architecture/web/frontend.md) &middot; [Browser tests](docs/verification/web.md) &middot; [Angular](docs/stacks/frontend/angular.md) &middot; [React and Next.js](docs/stacks/frontend/react.md) &middot; [WPF](docs/stacks/desktop/wpf.md) |
 | **Workflow** | [Ways of working](docs/workflows.md) &middot; [Trust model](docs/core/trust-model.md) &middot; [Principles](docs/core/philosophy.md) |
 
 ## License

@@ -1,4 +1,4 @@
-# The real-host rehearsal (Open Limits S1, S3): deploy.ps1 on a Linux server, reached from the internet over HTTPS through a
+# The real-host rehearsal: deploy.ps1 on a Linux server, reached from the internet over HTTPS through a
 # Cloudflare quick tunnel, which needs no account. .github/workflows/real-host.yml runs it on a GitHub-hosted Ubuntu runner.
 # Needs pwsh, Docker, the .NET 10 SDK, dotnet-ef, curl and cloudflared; -Project is a project from starter/New-KlyntApi.ps1 -Delivery.
 # Exit code 0 means every check passed.

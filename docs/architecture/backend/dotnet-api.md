@@ -1,6 +1,36 @@
 # .NET API
 
-Starting a new .NET API, or adding a part the project has no example of. Placement rules and triggers for more structure: [Code structure](code-structure.md).
+Where code goes in a .NET API, starting a new one, and adding a part the project has no example of. Triggers for more structure, in any stack: [Code structure](../code-structure.md).
+
+## Where code goes
+
+Place new code by this table before the first edit. In an existing project, keep its layout ([Code structure](../code-structure.md), Existing projects).
+
+| Part | Owns | Wrong-place signal → fix |
+| --- | --- | --- |
+| Endpoint / controller | bind the request, declare the auth policy, call one handler, map its result to HTTP | uses `DbContext`, branches on business data, or grows past ~15 lines → move the logic into the handler |
+| Handler (one per use case) | run the use case: load, call domain methods, save, return a result | takes `HttpContext`, returns `IResult`/`IActionResult`, or calls another handler → take plain values, return a result |
+| Domain entity | invariants and state changes, exposed as methods | state set from outside (`order.Status = ...`), EF attributes, I/O → add a method such as `order.Cancel(now)` |
+| Infrastructure | `DbContext`, EF configuration, external clients shared by 2+ modules | business rules → move them to the entity or handler |
+| `Program.cs` / DI | wiring and middleware order | logic → move it to its owner |
+
+Names vary by project (handler, use case, application service); the split does not.
+
+- Separating these parts is not over-engineering: a handler is one class with no interface of its own.
+- Expected failures (not found, conflict, validation, forbidden) return as a result value; unexpected faults stay exceptions, handled once at the HTTP boundary as ProblemDetails.
+- Authorization happens twice: the endpoint declares the policy, the handler scopes every query to the current user or tenant.
+- Commands and queries carry plain values. The endpoint turns `HttpContext`, `ClaimsPrincipal` and `IFormFile` into those values.
+- A module is a business area (Orders, Accounts). Its use cases are private to it; other modules may use its `Domain` entities, changing them only through their methods.
+- Same steps with a different value is one use case: `ChangeRole`, not `MakeAdmin` and `MakeMember`. A new file needs different rules: `Cancel`, `Approve`.
+- A use case never calls another one. Behavior two use cases share goes to the entity, a provider, or a domain event.
+- A type or provider that one module uses lives at that module's root; it moves to `Infrastructure/` when a second module uses it.
+- Entities inherit `BaseEntity` (`public Guid Id { get; private init; } = Guid.CreateVersion7();`), are created through a factory method that enforces invariants, and change state through methods. Time arrives as a parameter, stored as UTC. EF mapping lives in the module's `Data/`.
+- Error codes live in one catalog per entity, next to it: `OrderErrors.NotFound(id)`, `OrderErrors.AlreadyCancelled`.
+- Input rules live in the use case's FluentValidation `Validator` and check shape: required, length, format, range. They run before the handler, in `ValidationBehavior` (mediator) or `ValidationFilter` (none). Business rules stay in the entity, uniqueness in the database.
+- Reads use `AsNoTracking()` and project straight into the response record.
+- `TimeProvider` for time (`FakeTimeProvider` in tests). One `CurrentUser` class in `Infrastructure/Authentication/` reads claims; handlers take it as a dependency.
+
+Copy `templates/dotnet/ArchitectureTests.example.cs` into the test project. It goes red when an endpoint or controller touches persistence, Domain references EF or ASP.NET, Infrastructure runs a use case, a handler uses HTTP types or claims, one use case uses another, or a migration drops, renames or narrows what the previous version still uses, or builds a plain index on an existing table. See [Enforcement](../../verification/checks.md).
 
 ## Start and layout
 
@@ -10,9 +40,9 @@ Start in the empty project folder with the starter:
 & "<KLYNT_ROOT>\starter\New-KlyntApi.ps1" -Name Todo.Api
 ```
 
-It creates the solution, `Directory.Build.props`, `Directory.Packages.props`, `.editorconfig`, [build checks](../verification.md#compiler-and-analyzers), `dev.ps1` (runs the API on a throwaway database to try it), `test-before.ps1` (runs each new or changed test on the code before the change), and the layout below on PostgreSQL, with sign-in (`Modules/Accounts`), an example module (`Modules/Orders`: create, get, cancel), OpenAPI, health checks and passing tests (xUnit, `WebApplicationFactory`, Testcontainers, architecture tests). Build the first real feature in the example's shape, then delete the example; the script prints the steps.
+It creates the solution, `Directory.Build.props`, `Directory.Packages.props`, `.editorconfig`, [build checks](../../verification/checks.md#compiler-and-analyzers), `dev.ps1` (runs the API on a throwaway database to try it), `test-before.ps1` (runs each new or changed test on the code before the change), and the layout below on PostgreSQL, with sign-in (`Modules/Accounts`), an example module (`Modules/Orders`: create, get, cancel), OpenAPI, health checks and passing tests (xUnit, `WebApplicationFactory`, Testcontainers, architecture tests). Build the first real feature in the example's shape, then delete the example; the script prints the steps.
 
-Add `-Delivery` when the task asks for CI, deployment or a load test. It also creates a GitHub workflow that runs the tests on every push and the base branch's `test-before.ps1` on every pull request, Dependabot, `deploy.ps1` with `compose.yaml`, a load test ([Deploy and maintain](#deploy-and-maintain)), and `agent.ps1`, which runs a task unattended on its own branch, has a second agent review the commit, and ends in a pull request ([Nobody watching](../core/trust-model.md#nobody-watching)). To add these to a project made without them, run the starter with the same `-Name` and `-Delivery` in an empty folder, then copy `.github/`, `deploy.ps1`, `agent.ps1`, `compose.yaml`, `tests/load/` and the Deploy and load section of `.klynt/verification.md` into the project.
+Add `-Delivery` when the task asks for CI, deployment or a load test. It also creates a GitHub workflow that runs the tests on every push and the base branch's `test-before.ps1` on every pull request, Dependabot, `deploy.ps1` with `compose.yaml`, a load test ([Deploy and maintain](#deploy-and-maintain)), and `agent.ps1`, which runs a task unattended on its own branch, has a second agent review the commit, and ends in a pull request ([Nobody watching](../../core/trust-model.md#nobody-watching)). To add these to a project made without them, run the starter with the same `-Name` and `-Delivery` in an empty folder, then copy `.github/`, `deploy.ps1`, `agent.ps1`, `compose.yaml`, `tests/load/` and the Deploy and load section of `.klynt/verification.md` into the project.
 
 One project, Minimal APIs, one folder per module (a business area), one file per use case:
 
@@ -103,9 +133,9 @@ With a mediator, `Command` implements `ICommand`, `Handler` implements `ICommand
 ## Deploy and maintain
 
 - `/health/live` answers while the process runs; `/health/ready` also needs the database.
-- Database commands retry transient errors (`EnableRetryOnFailure`), such as a connection the database closed during a restart or failover. Explicit transactions: [PostgreSQL](../stacks/postgresql.md), Transactions and concurrency.
+- Database commands retry transient errors (`EnableRetryOnFailure`), such as a connection the database closed during a restart or failover. Explicit transactions: [PostgreSQL](../../stacks/databases/postgresql.md), Transactions and concurrency.
 - A package with a known vulnerability fails the build: NuGet's audit warnings are errors here.
-- With `-Delivery`, `deploy.ps1` rehearses a release on this PC with the steps a server runs (Ship in [Workflows](../workflows.md)). The image comes from `dotnet publish /t:PublishContainer`, without a Dockerfile, and runs as a non-root user. The sign-in keys live in the `home` volume, so a deploy keeps everyone signed in. The API connects with its own role, which reads and writes rows only; migrations keep the owner role. `backup`, `restore-test` and the `load` tests (capacity, spike, soak) measure what [Scaling](scaling.md) acts on.
+- With `-Delivery`, `deploy.ps1` rehearses a release on this PC with the steps a server runs (Ship in [Workflows](../../workflows.md)). The image comes from `dotnet publish /t:PublishContainer`, without a Dockerfile, and runs as a non-root user. The sign-in keys live in the `home` volume, so a deploy keeps everyone signed in. The API connects with its own role, which reads and writes rows only; migrations keep the owner role. `backup`, `restore-test` and the `load` tests (capacity, spike, soak) measure what [Scaling](../scaling.md) acts on.
 - With `-Delivery`, the API sends metrics, traces and logs over OpenTelemetry when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `compose.yaml` runs a dashboard for them.
 - With `-Delivery`, Dependabot opens one pull request a month with package updates.
 

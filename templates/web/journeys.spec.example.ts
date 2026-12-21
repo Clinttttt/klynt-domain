@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The few journeys that must never break, through the real screens, API and database (Klynt's docs/stacks/web.md).
+// The few journeys that must never break, through the real screens, API and database (Klynt's docs/verification/web.md).
 // These drive the starter's example module, Orders: replace them with the project's own, keeping the kinds:
 // the main create, a refusal that shows its reason, a state change (it needs the CSRF header), and another person's data.
 // Select by role and label, as a person finds things. dev.ps1 creates the accounts user and admin with this password.

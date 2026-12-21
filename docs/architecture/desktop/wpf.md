@@ -1,6 +1,6 @@
 # Desktop (WPF)
 
-One person works in a Windows desktop app. Choosing this shape: [Architecture](architecture.md), Problem shapes. Behaviour rules (UI thread, `async void`, closing windows, DPI): [WPF](../stacks/wpf.md). WinUI 3, Avalonia and WinForms are not covered yet.
+One person works in a Windows desktop app. Choosing this shape: [Architecture](../system-design.md), Problem shapes. Behaviour rules (UI thread, `async void`, closing windows, DPI): [WPF](../../stacks/desktop/wpf.md). WinUI 3, Avalonia and WinForms are not covered yet.
 
 ## Default shape
 
@@ -93,4 +93,4 @@ protected override void OnExit(ExitEventArgs e)
 
 ## Record it
 
-The plan names this shape in the project's first ADR ([template](../../templates/docs/adr.md)), with any "Add only when" row already applied and why.
+The plan names this shape in the project's first ADR ([template](../../../templates/docs/adr.md)), with any "Add only when" row already applied and why.
