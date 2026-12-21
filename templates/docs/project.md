@@ -32,6 +32,7 @@ The shape from Klynt's Problem shapes (`docs/architecture/system-design.md`), an
 - Peak: requests per second at the busiest time, and known peak dates (sales, launches, enrollment).
 - Uptime: the target (99.9% allows about 43 minutes down a month) and any maintenance window.
 - Data loss: how many minutes of data may be lost, and how long recovery may take.
+- Not a web service: the user action, the workload, the target and recovery instead (a desktop app: launch time and idle CPU; an import: rows, memory and restart after a failure).
 
 ## Accounts and data
 

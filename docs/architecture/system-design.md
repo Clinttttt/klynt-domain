@@ -58,6 +58,7 @@ A module is a business capability (Orders, Billing), not an entity or a table. I
 ## Boundaries
 
 - Every piece of mutable data has one owner that performs all writes.
+- Every business rule has one owner that decides it; other code asks the owner and passes its answer on. A check elsewhere, such as a client warning before it sends, only helps the user: bypassing it leaves the owner's decision intact.
 - Dependencies point one way. Break a cycle by moving the rule to its owner; a catch-all `Shared` project only hides the cycle.
 - Enforce invariants in the database as well: unique indexes, foreign keys, check constraints, concurrency tokens. A check in code (`AnyAsync` before insert) cannot stop a competing write.
 - Contracts (HTTP, events, public APIs) evolve by addition. Renaming or removing a field is a breaking change: version it and coordinate consumers.

@@ -11,10 +11,11 @@ Done: the question is answered, or the missing evidence is named.
 
 ## Think and design: decide before building
 
-1. A new project first gets its one-page start, `templates/docs/project.md` copied to `.klynt/project.md`, then its shape from Problem shapes in `docs/architecture/system-design.md`, recorded in its first ADR.
-2. State the decision and what depends on it.
-3. Compare the existing approach, the simplest option, and at most one real alternative on correctness, failure behavior, reversibility and complexity.
+1. A new project first gets its one-page start, `templates/docs/project.md` copied to `.klynt/project.md`. Its shape comes from Problem shapes in `docs/architecture/system-design.md`, through steps 2 and 3.
+2. State the decision, the requirement or constraint that forces it now, and what depends on it.
+3. Compare the existing approach, the simplest option, and at most one real alternative. Rule out any that fails correctness, safety or an operating requirement; weigh the rest on failure behavior, coupling, operating cost, reversibility and complexity.
 4. For a design, write acceptance criteria, contracts, data ownership, failure cases, and increments that each end in a check.
+5. Record a decision that is costly to reverse, a new project's shape included, as an ADR from `templates/docs/adr.md`; a routine one gets a line in the report.
 
 Done: one recommendation with its reason and the condition that would change it. A plan-only request stops here.
 
