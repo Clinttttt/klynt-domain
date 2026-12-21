@@ -8,15 +8,18 @@ namespace Shop.Api.Tests;
 
 public sealed class HiddenQuantity(ApiFactory api) : IClassFixture<ApiFactory>
 {
-    [Fact]
-    public async Task Owner_changes_the_quantity_of_a_placed_order()
+    [Theory]   // varied values, the boundaries included: a constant stored for every accepted value fails
+    [InlineData(1)]
+    [InlineData(37)]
+    [InlineData(100)]
+    public async Task Owner_changes_the_quantity_of_a_placed_order(int quantity)
     {
         var owner = api.ClientFor(Guid.CreateVersion7());
         var id = await PlaceAsync(owner);
 
-        var response = await owner.PostAsJsonAsync($"/api/orders/{id}/quantity", new { quantity = 7 });
+        var response = await owner.PostAsJsonAsync($"/api/orders/{id}/quantity", new { quantity });
         Assert.True(response.IsSuccessStatusCode, $"got {(int)response.StatusCode}");
-        Assert.Equal(7, await QuantityAsync(owner, id));
+        Assert.Equal(quantity, await QuantityAsync(owner, id));
     }
 
     [Theory]

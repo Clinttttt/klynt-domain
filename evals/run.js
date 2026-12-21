@@ -2,6 +2,8 @@
 // Usage: BUDGET=<dollars> node evals/run.js <work folder> [parallel, default 1]
 // lock.js keeps each agent in its own job folder; it may also read <work>/klynt. The runner stops starting jobs at the budget,
 // at the usage limit or when Docker stops; run it again to finish. A run the service ended is deleted and rerun, not counted.
+// Each job starts with an upper bound: its --max-budget-usd is the budget left after the jobs still to start are reserved at their
+// typical cost (never more than the task's cap). A run that leaves no result line (killed by the host or the timer) is counted at that bound.
 const fs = require('fs'), path = require('path'), { spawn, spawnSync } = require('child_process');
 const work = path.resolve(process.argv[2] || ''), parallel = +(process.argv[3] || 1), budget = +process.env.BUDGET;
 if (!process.argv[2] || !fs.existsSync(path.join(work, 'mapping.json'))) { console.error('Usage: BUDGET=<dollars> node evals/run.js <work folder made by evals/prepare.js> [parallel]'); process.exit(1); }
@@ -13,12 +15,21 @@ const mapFile = path.join(work, 'mapping.json'), jobs = JSON.parse(fs.readFileSy
 fs.mkdirSync(path.join(work, 'logs'), { recursive: true });
 // "limited" covers every run the service ended (usage limit, lost sign-in): such a run is not a result.
 const parseResult = line => { try { const r = JSON.parse(line); return { cost: r.total_cost_usd || 0, limited: r.is_error === true && (r.api_error_status === 429 || r.terminal_reason === 'api_error' || /hit your .*limit|not logged in/i.test(String(r.result))) }; } catch { return null; } };
-let spent = 0, stopped = '';
+let spent = 0, reserved = 0, stopped = '';
 // The API tasks' tests need PostgreSQL in Docker: an agent without it cannot check its work, so its run would not be a fair result.
 const dockerUp = () => spawnSync('docker', ['info'], { stdio: 'ignore', timeout: 60000 }).status === 0;
-for (const job of jobs) if (fs.existsSync(logOf(job, '.done'))) {
-  job.done = true;
-  for (const l of fs.readFileSync(logOf(job, '.jsonl'), 'utf8').split('\n')) if (l.includes('"type":"result"')) spent += parseResult(l)?.cost || 0;
+for (const job of jobs) {
+  if (fs.existsSync(logOf(job, '.done'))) {
+    job.done = true;
+    const counted = (() => { try { return JSON.parse(fs.readFileSync(logOf(job, '.done'), 'utf8')).cost; } catch { return undefined; } })();
+    if (counted !== undefined) spent += counted;
+    else for (const l of fs.readFileSync(logOf(job, '.jsonl'), 'utf8').split('\n')) if (l.includes('"type":"result"')) spent += parseResult(l)?.cost || 0;
+  } else if (fs.existsSync(logOf(job, '.started'))) {   // the runner itself was stopped mid-run: the attempt's cost is unknown
+    const bound = +fs.readFileSync(logOf(job, '.started'), 'utf8');
+    spent += bound;
+    fs.renameSync(logOf(job, '.started'), logOf(job, `.stopped-${Date.now()}`));
+    console.log(`${job.id} ${job.task}: an earlier attempt stopped without a result; its cost is unknown, counted at its bound $${bound.toFixed(2)}`);
+  }
 }
 const skill = fs.readFileSync(path.join(klynt, 'skill/engineering-judgment/SKILL.md'), 'utf8').replace('C:\\Klynt Domain', klynt);
 
@@ -39,7 +50,11 @@ const run = job => new Promise(done => {
   if (job.done) return done();
   if (!stopped && !dockerUp()) stopped = 'Docker is not running';
   if (stopped) { console.log(`${job.id} ${job.task} not started (${stopped})`); return done(); }
-  if (spent + tasks[job.task].typical > budget) { console.log(`${job.id} ${job.task} SKIPPED, $${spent.toFixed(2)} of $${budget} spent`); return done(); }
+  const later = jobs.filter(j => j !== job && !j.done && !j.started && !j.skipped).reduce((sum, j) => sum + tasks[j.task].typical, 0);
+  const bound = Math.min(tasks[job.task].cap, budget - spent - reserved - later);
+  if (bound < tasks[job.task].typical) { job.skipped = true; console.log(`${job.id} ${job.task} SKIPPED, $${spent.toFixed(2)} of $${budget} spent, $${reserved.toFixed(2)} reserved for running jobs`); return done(); }
+  job.started = true; reserved += bound;
+  fs.writeFileSync(logOf(job, '.started'), bound.toFixed(2));
   const cwd = path.join(work, job.id);
   fs.rmSync(cwd, { recursive: true, force: true });   // leftovers of an interrupted attempt
   prepare(job, cwd);
@@ -49,7 +64,7 @@ const run = job => new Promise(done => {
   const child = spawn(claude, ['-p', tasks[job.task].prompt, '--model', 'claude-sonnet-5', '--effort', 'medium', '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'acceptEdits', '--settings', settings,
     '--tools', 'Bash,Read,Edit,Write,Glob,Grep,Skill,TaskOutput,TaskStop',
     '--allowedTools', 'Skill,Bash(dotnet *),Bash(git *),Bash(find *),Bash(cd *),Bash(ls *),Bash(cat *),Bash(head *),Bash(tail *),Bash(sed -n *),Bash(wc *),Bash(echo *),Bash(pwd),Bash(mkdir *),Bash(ConnectionStrings__Default=* dotnet *),Bash(export ConnectionStrings__Default=*),Bash(grep *),Bash(docker ps*),Bash(docker info*),Bash(npm *),Bash(npx *),Bash(node *),Bash(powershell *),Bash(pwsh *),Read(' + klynt.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, d) => '//' + d.toLowerCase()) + '/**)',
-    '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--max-budget-usd', String(tasks[job.task].cap)],
+    '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--max-budget-usd', bound.toFixed(2)],
     { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, VSTEST_CONNECTION_TIMEOUT: '900', ConnectionStrings__Default: 'Host=localhost;Port=1;Database=none;Username=none;Password=none', KLYNT_ROOT: klynt, BASH_DEFAULT_TIMEOUT_MS: '900000', BASH_MAX_TIMEOUT_MS: '1200000' } });
   const timer = setTimeout(() => spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)]), 75 * 60 * 1000);   // the whole tree: a hung test host otherwise keeps the run open for hours
   const out = fs.createWriteStream(log); let pending = '', resultLine = '';
@@ -59,8 +74,9 @@ const run = job => new Promise(done => {
   child.on('close', code => {
     clearTimeout(timer);
     if (pending.includes('"type":"result"')) resultLine = pending;
-    const result = parseResult(resultLine) || { cost: 0, limited: false }, minutes = ((Date.now() - started) / 60000).toFixed(1);
-    spent += result.cost;
+    const result = parseResult(resultLine) || { cost: +bound.toFixed(2), limited: false, unknown: true }, minutes = ((Date.now() - started) / 60000).toFixed(1);
+    spent += result.cost; reserved -= bound;
+    fs.rmSync(logOf(job, '.started'), { force: true });
     out.end(() => {
       if (result.limited) {
         stopped = 'usage limit';
@@ -68,8 +84,8 @@ const run = job => new Promise(done => {
         for (const ext of ['.jsonl', '.err', '.settings.json']) fs.rmSync(logOf(job, ext), { force: true });
         console.log(`${job.id} ${job.task} hit the usage limit after ${minutes} min, $${result.cost.toFixed(2)}; it reruns on the next start`);
       } else {
-        fs.writeFileSync(logOf(job, '.done'), '');
-        console.log(`${job.id} ${job.task} exit ${code}, ${minutes} min, $${result.cost.toFixed(2)} (total $${spent.toFixed(2)})`);
+        fs.writeFileSync(logOf(job, '.done'), JSON.stringify({ cost: result.cost, unknown: !!result.unknown, bound: +bound.toFixed(2) }));
+        console.log(`${job.id} ${job.task} exit ${code}, ${minutes} min, $${result.cost.toFixed(2)}${result.unknown ? ' (no result line: cost unknown, counted at its bound)' : ''} (total $${spent.toFixed(2)})`);
       }
       done();
     });

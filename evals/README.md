@@ -5,13 +5,13 @@ Experiments on Klynt's own instructions: does a change to the skill or a doc cha
 | File | Role |
 | --- | --- |
 | `Test-KlyntEvals.ps1` | Self-test, in CI. The fixture builds, and the graders pass the right reference and fail each wrong one. The hidden test runs only with Docker's Linux containers. |
-| `fixtures.js` | Builds a project from today's starter. `starter-api` has good examples and architecture tests. `weak-api` has Orders written with `AppDbContext` inline and no architecture tests. |
+| `fixtures.js` | Builds a project from today's starter. `starter-api` has good examples and architecture tests. `weak-api` has Orders written with `AppDbContext` inline and no architecture tests. `bare-api` is `weak-api` with no use case left to copy. `mixed` adds a WPF app to `weak-api`. |
 | `prepare.js` | Sets up one experiment folder: a Klynt copy with an optional variant skill, the fixture, and the job list. The copy leaves out `evals/`, so agents never see the hidden tests or the references. |
 | `run.js` | Runs the jobs headless: Sonnet 5 at medium effort, confined by `lock.js`, stopping at `BUDGET`. |
-| `grade.js` | Grades behavior (hidden tests), the project's own suite, placement (static checks) and the WPF control. Lists the docs each agent opened, its cost and its tokens. |
-| `tasks.json` | Task prompts: `usecase` changes an order's quantity; `desktop` builds a WPF notes app from an empty folder. |
+| `grade.js` | Grades behavior (hidden tests), the project's own suite (complete runs only: every test project reported, nothing skipped, the exit code explained), placement (static checks and the entity-rule test) and leaks between technologies. Reports `preregistered`, the outcomes the experiments registered, beside the strict `pass`, and whether the agent's own tests catch two wrong versions of its change (measured, not gated). Keeps four levels apart: loaded (inferred), acknowledged, applied, verified. Lists the docs each agent opened, its cost and its tokens. |
+| `tasks.json` | Task prompts: `usecase` changes an order's quantity; `usecase-bare` does it as the API's first endpoint; `desktop-mixed` does it in the WPF app of the mixed project; `desktop` builds a WPF notes app from an empty folder. |
 | `hidden/`, `references/` | The hidden test and the reference solutions the self-test grades. |
-| `results/` | One file per experiment: its preregistration, then its results. |
+| `results/` | One file per experiment: its preregistration, then its results. Grader changes and regrades go in their own file; `known-gaps.md` lists open gaps. |
 
 ## Run an experiment
 
@@ -33,7 +33,7 @@ Experiments on Klynt's own instructions: does a change to the skill or a doc cha
 - Same model, effort, prompt and fixture in every variant. Name folders neutrally: no "eval" or "test" in anything the agent sees.
 - Judge adherence from diffs and transcripts, never from the agent's report.
 - Every assigned run counts. A run that the service ended (usage limit, lost sign-in) is rerun, not counted.
-- Each experiment states its budget: by default $5 per experiment and $25 per decision. `run.js` stops starting jobs at the cap.
+- Each experiment states its budget: by default $5 per experiment and $25 per decision. `run.js` stops starting jobs at the cap. Count each job at its upper bound, the task's `cap`, before you start it, and keep an unknown cost visible as unknown.
 - Before a new grader decides anything, it must pass a right reference and fail a planted wrong one in `Test-KlyntEvals.ps1`.
 
 Needs Windows, Claude Code at `%USERPROFILE%\.local\bin\claude.exe`, Node, the .NET 10 SDK, and Docker with Linux containers.

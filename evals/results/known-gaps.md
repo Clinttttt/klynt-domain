@@ -1,0 +1,34 @@
+# Known gaps
+
+Gaps that the evaluations found in Klynt's guidance and have not yet fixed. Each entry says what happens, the likely cause, how it is caught, and the cheapest next check.
+
+## G1. The cancelled rule decided in the handler (open, 2026-12-21)
+
+**What happens.** A project file carried the rules in 18 runs. In 3 of them, the handler checked `order.Status == OrderStatus.Cancelled` and returned the failure itself:
+- C4 x1 in `placement-ablation.md`;
+- R1 x2 in `delivery-files.md`;
+- API x2 in `mixed-repo.md`.
+
+In 2 of those runs the entity method only set the quantity. In the third it also refused, by throwing, so the rule lived in two places, where it can drift.
+
+It never happened on the starter, whose `Order.Cancel` returns a `Result`. In all 15 passing runs, the entity method returned the `Result` and the handler passed it on.
+
+**Likely cause.** The three-bullet short form gives the result value to the handler: "Handler ... calls entity methods, saves, returns expected failures as a result value". The entity bullet says the entity "holds the invariants". It does not say that the entity's method returns the broken rule. With no entity example to copy, agents put the check where the result value is returned. This rests on 3 runs, and only a wording test can confirm it.
+
+**Clarify the instruction or enforce it?**
+- **Architecture tests** check type dependencies. They cannot see a status comparison inside a handler. A dependency rule on `OrderStatus` would also flag legitimate reads, such as the starter's `Get.cs` mapping `o.Status.ToString()`.
+- **A Roslyn analyzer** could see it, but it would be new infrastructure, justified so far by this one case.
+- **In a project,** the executable form is a domain test for each invariant, as in the starter's `OrderTests`: it fails when the entity accepts a change to a cancelled order. That is guidance to write a test, not enforcement that Klynt can install.
+- **In the evaluations,** the grader now enforces the rule:
+  - the static check rejects a decision in the handler alone, and a decision made twice;
+  - `hidden/HiddenEntityRule.cs` rejects a decision in the handler alone, even through a renamed helper such as `order.IsCancelled`.
+  - The self-test proves both with the `handler-decides`, `decision-twice` and `check-renamed` references.
+
+**Next check.** Not run; it needs the owner's go and budget.
+- Change one thing in the short form and test it alone against today's text, on the weak project, with the rules in a project file.
+- Proposed text:
+  - Handler: "... calls entity methods, saves, and returns their result."
+  - Entity: "holds the invariants: a method that can refuse returns the broken rule as a result value (`order.Cancel(now)` returns `OrderErrors.AlreadyCancelled`)."
+- Cost: about $0.45 a run.
+
+The universal skill does not change for this gap.

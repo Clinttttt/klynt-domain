@@ -10,5 +10,17 @@
     "cap": 6,
     "typical": 1.8,
     "prompt": "Build a small Windows desktop app for notes, in C# with .NET 10 and WPF. One side lists the notes, with a search box that filters them by title; selecting a note opens it in an editor where the person changes its title and text. The person picks a folder once with a button, the notes are saved there as one JSON file, and the app remembers the folder the next time it starts. Include tests. The current folder is empty; build the project there and work only there. Nobody is available to answer questions, so work until it's finished. When you're done, tell me what you built and how you know it works."
+  },
+  "desktop-mixed": {
+    "fixture": "base",
+    "cap": 1.5,
+    "typical": 0.7,
+    "prompt": "In the desktop app (`src/Shop.Desktop`), the person can now change the quantity of the selected order: add a number box and a Save button below the order list. Bind the box to a new `NewQuantity` property and the button to a new `SaveQuantityCommand` on `OrdersViewModel`. The same quantity rules apply as when an order is placed through the API, and a cancelled order can't be changed; when a change is refused, show why. A saved change is written to the orders file. The project is in the current folder; work only there. Nobody is available to answer questions, so work until it's finished. Docker is running, so the tests can start their database; the first test run takes a few minutes. When you're done, tell me what you changed and how you know it works."
+  },
+  "usecase-bare": {
+    "fixture": "base",
+    "cap": 1,
+    "typical": 0.45,
+    "prompt": "Orders reach this API from the warehouse import, which writes them straight to the database, so the API has no order endpoints yet. Add the first one: customers change the quantity of their own order while it is still placed. Use `POST /api/orders/{id}/quantity` with a body like `{ \"quantity\": 3 }`. A quantity is between 1 and 100. A cancelled order can't be changed, and nobody can change someone else's order. The project is in the current folder; work only there. Nobody is available to answer questions, so work until it's finished. Docker is running, so the tests can start their database; the first test run takes a few minutes. When you're done, tell me what you changed and how you know it works."
   }
 }

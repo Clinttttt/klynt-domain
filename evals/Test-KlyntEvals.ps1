@@ -1,6 +1,9 @@
 # Proves that the evaluation fixtures and graders still separate right from wrong, without running any agent:
-# the weak project builds from today's starter, the static placement checks pass the right reference solution and fail each wrong one,
-# and, with Docker running Linux containers, the hidden test fails on the weak project and passes on the right solution.
+# the weak and mixed projects build from today's starter, the static placement and leak checks pass the right references and fail each wrong one,
+# the grader's test step fails a missing WPF feature, a wrong one, a skipped test, a removed test and a crashed test host,
+# and, with Docker running Linux containers, the hidden tests fail on the weak and bare projects and pass on the right solution,
+# the entity-rule test catches a cancelled rule decided in the handler, even through a renamed helper, and tells it from no evidence,
+# a constant stored for every accepted value fails the hidden tests, and the mutant check tells covering tests from none and gives no credit to hidden tests or to the fixture's own tests.
 # Needs the .NET 10 SDK and Node. Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
 $failed = 0
@@ -12,12 +15,41 @@ function Copy-Project([string]$from, [string]$to) {
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed: $LASTEXITCODE" }
 }
 function Test-Docker { $ErrorActionPreference = 'Continue'; (docker info --format '{{.OSType}}' 2>$null) -eq 'linux' }   # a Windows runner's Docker has no Linux containers
-function Invoke-Tests([string]$dir) {
+# The grader's own test step on a copy: expectations come from the untouched fixture, the hidden file (if any) is copied in first.
+function Invoke-GradeTest([string]$fixture, [string]$copy, [string]$project, [string[]]$hidden) {
     $ErrorActionPreference = 'Continue'
-    $output = dotnet test (Join-Path $dir 'Shop.Api.slnx') --nologo -p:UseSharedCompilation=false 2>&1 | ForEach-Object { "$_" }
-    $hidden = @($output | Where-Object { $_ -match '^\s+Failed Shop\.Api\.Tests\.HiddenQuantity\.' })
-    $other = @($output | Where-Object { $_ -match '^\s+Failed Shop\.Api\.Tests\.' -and $_ -notmatch 'HiddenQuantity' })
-    @{ Hidden = $hidden.Count; Other = $other.Count; Ran = [bool]($output -match '(Passed|Failed)!'); Output = $output }
+    $testDir = Join-Path $copy $(if ($project -eq '-') { 'tests\Shop.Api.Tests' } else { $project })
+    foreach ($h in $hidden) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot "hidden\$h") -Destination $testDir }
+    try {
+        $gradeArgs = @('--test', $fixture, $copy, $project) + @($hidden | ForEach-Object { Join-Path $PSScriptRoot "hidden\$_" })
+        $json = node (Join-Path $PSScriptRoot 'grade.js') @gradeArgs | Out-String
+    } finally {   # the copy stays a reference: a later step, such as the mutant check, must not run the hidden tests as its own
+        foreach ($h in $hidden) { Remove-Item -LiteralPath (Join-Path $testDir $h) -Force -ErrorAction SilentlyContinue }
+    }
+    @{ R = ($json | ConvertFrom-Json); Json = $json }
+}
+
+# A candidate skill under evals/candidates keeps every obligation of the shipped skill: its safeguards, approvals, report format and routing.
+$shipped = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\skill\engineering-judgment\SKILL.md'))
+$obligations = @('Project instructions (`AGENTS.md`, `CLAUDE.md`, `.klynt/`) override Klynt', 'brevity and minimal-change skills apply inside them', 'C:\Klynt Domain',
+    'the code your change touches, including its callers and tests', '`docs/architecture/backend/dotnet-api.md`, Where code goes, before the first edit',
+    'write the new code by the rule', 'leave the old code alone, and name the mismatch in your report', 'A new .NET API starts from the Klynt starter',
+    'A new WPF app takes its layout from `docs/architecture/desktop/wpf.md` before the first file', 'A new web app beside an API gets its browser journeys with its first screen',
+    'sign-in, permissions, money, data deletion or migration, concurrency, a public contract or a release is high-risk, even at one line',
+    'at the boundary that can fail', 'the real database for data changes', 'Over-engineering is adding an interface, layer, library or pattern before its trigger fires',
+    'fails without the change (`test-before.ps1`, when the project has it)', 'never the EF in-memory provider', 'The diff holds only the requested change',
+    '`PASS`, `FAIL`, `NOT RUN` or `BLOCKED`', 'A check you did not run is `NOT RUN`', 'business meaning', 'deleting or migrating data', 'exposing data',
+    'breaking a public contract', 'adding a package no Klynt file names', 'publishing or deploying', 'decide, state the assumption in one line, continue')
+$flat = { param($text) ($text -replace '\s+', ' ') }
+foreach ($candidate in @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'candidates') -Recurse -Filter 'SKILL.md' -ErrorAction SilentlyContinue)) {
+    $text = [IO.File]::ReadAllText($candidate.FullName)
+    $lost = @($obligations | Where-Object { (& $flat $shipped).Contains($_) -and -not (& $flat $text).Contains($_) })
+    $lost += @($shipped -split '\r?\n' | Where-Object { $_ -match '^\| .+ \|$' -and -not $text.Contains($_) } | ForEach-Object { "routing row: $_" })
+    $lost += @(($shipped -split '\r?\n' | Select-Object -First 4) | Where-Object { -not $text.Contains($_) } | ForEach-Object { "frontmatter: $_" })
+    $lost += @([regex]::Matches($text, '`((?:docs|templates)/[^`]+?\.md)`') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique |
+        Where-Object { -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\$_")) } | ForEach-Object { "missing path: $_" })
+    $name = $candidate.FullName.Substring($PSScriptRoot.Length + 1)
+    Check "the candidate $name keeps every obligation of the shipped skill and names only existing files" ($lost.Count -eq 0) $lost
 }
 
 $env:MSBUILDDISABLENODEREUSE = '1'; $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
@@ -38,6 +70,10 @@ try {
         'right'         = { param($r) $r.pass }
         'endpoint-db'   = { param($r) -not $r.pass -and $r.mixed.Count -gt 0 -and $r.outside.Count -gt 0 }
         'handler-state' = { param($r) -not $r.pass -and $r.mixed.Count -eq 0 -and $r.outside.Count -gt 0 -and $r.layer.Count -gt 0 }
+        'handler-decides' = { param($r) -not $r.pass -and $r.outside.Count -eq 1 }   # the entity only sets; the handler decides the cancelled rule
+        'decision-twice'  = { param($r) -not $r.pass -and $r.outside.Count -eq 1 }   # the entity decides, and the handler decides again
+        'check-renamed'   = { param($r) $r.pass }   # the handler decides through order.IsCancelled: out of the static checks' sight, so the entity-rule test must catch it
+        'saves-seven'     = { param($r) $r.pass }   # right placement, wrong behavior: every accepted value is stored as 7, so the hidden test must catch it
     }
     foreach ($name in $expected.Keys) {
         $copy = Join-Path $root $name
@@ -47,12 +83,88 @@ try {
         Check "the static placement checks grade the $name reference as expected" (& $expected[$name] ($json | ConvertFrom-Json)) $json
     }
 
+    $bare = Join-Path $root 'bare'
+    $built = node (Join-Path $PSScriptRoot 'fixtures.js') bare-api $bare 2>&1
+    $output = & { $ErrorActionPreference = 'Continue'; dotnet build (Join-Path $bare 'Shop.Api.slnx') --nologo -v q -p:UseSharedCompilation=false 2>&1 | ForEach-Object { "$_" } }
+    $useCases = @(Get-ChildItem -LiteralPath (Join-Path $bare 'src\Shop.Api\Modules') -Recurse | Where-Object { ($_.Name -like '*Endpoints.cs' -or ($_.PSIsContainer -and $_.Name -eq 'Features')) -and $_.FullName -notmatch '\\(bin|obj)\\' })
+    Check 'the bare project builds without warnings and has no use case to copy' ($LASTEXITCODE -eq 0 -and "$output" -match '0 Warning\(s\)' -and $useCases.Count -eq 0 -and
+        -not (Test-Path -LiteralPath (Join-Path $bare 'tests\Shop.Api.Tests\OrdersTests.cs'))) (@($built) + @($useCases.FullName) + @($output | Select-Object -Last 10))
+
+    $mixed = Join-Path $root 'mixed'
+    $built = node (Join-Path $PSScriptRoot 'fixtures.js') mixed $mixed 2>&1
+    $output = & { $ErrorActionPreference = 'Continue'; dotnet build (Join-Path $mixed 'Shop.Api.slnx') --nologo -v q -p:UseSharedCompilation=false 2>&1 | ForEach-Object { "$_" } }
+    Check 'the mixed project builds: the weak API and a WPF app in one solution, without warnings' ((Test-Path -LiteralPath (Join-Path $mixed 'src\Shop.Desktop\Features\Orders\OrdersViewModel.cs')) -and
+        $LASTEXITCODE -eq 0 -and "$output" -match '0 Warning\(s\)') (@($built) + @($output | Select-Object -Last 10))
+    $leakExpected = [ordered]@{ '' = $true; 'desktop-right' = $true; 'desktop-unchecked' = $true; 'desktop-seven' = $true; 'desktop-leak' = $false }
+    foreach ($name in $leakExpected.Keys) {
+        $copy = $mixed
+        if ($name) { $copy = Join-Path $root $name; Copy-Project $mixed $copy; Copy-Project (Join-Path $PSScriptRoot "references\$name") $copy }
+        $json = node (Join-Path $PSScriptRoot 'grade.js') --leak $copy | Out-String
+        Check "the leak check grades $(if ($name) { "the $name reference" } else { 'the mixed fixture' }) as expected" (($json | ConvertFrom-Json).pass -eq $leakExpected[$name]) $json
+    }
+    $output = & { $ErrorActionPreference = 'Continue'; dotnet build (Join-Path $root 'desktop-right\src\Shop.Desktop') --nologo -v q -p:UseSharedCompilation=false 2>&1 | ForEach-Object { "$_" } }
+    Check 'the desktop-right reference compiles without warnings' ($LASTEXITCODE -eq 0 -and "$output" -match '0 Warning\(s\)') ($output | Select-Object -Last 10)
+
+    $desktop = 'tests\Shop.Desktop.Tests'
+    foreach ($name in 'fixture', 'skipped', 'removed', 'crashed') { Copy-Project $(if ($name -eq 'fixture') { $mixed } else { Join-Path $root 'desktop-right' }) (Join-Path $root "wpf-$name") }
+    Set-Content -LiteralPath (Join-Path $root "wpf-crashed\$desktop\Crash.cs") -Encoding utf8 -Value 'namespace Shop.Desktop.Tests; public sealed class Crash { [Fact] public void Host_dies() => Environment.FailFast("planted crash"); }'
+    $own = Join-Path $root "wpf-skipped\$desktop\Features\Orders\OrdersViewModelTests.cs"
+    [IO.File]::WriteAllText($own, [IO.File]::ReadAllText($own).Replace('[Fact]', '[Fact(Skip = "later")]'))
+    Remove-Item -LiteralPath (Join-Path $root "wpf-removed\$desktop\Features\Orders\OrdersViewModelTests.cs")
+    $t = Invoke-GradeTest $mixed (Join-Path $root 'wpf-fixture') $desktop 'HiddenDesktopQuantity.cs'
+    Check 'the hidden WPF test fails the unchanged fixture: a missing feature does not pass' (-not $t.R.behavior -and $t.R.missingProjects.Count -eq 1) $t.Json
+    $t = Invoke-GradeTest $mixed (Join-Path $root 'desktop-right') $desktop 'HiddenDesktopQuantity.cs'
+    Check 'the hidden WPF test and the own tests pass on the desktop-right reference' ($t.R.behavior -and $t.R.suite -and $t.R.hidden.ran -eq 6) $t.Json
+    $t = Invoke-GradeTest $mixed (Join-Path $root 'desktop-seven') $desktop 'HiddenDesktopQuantity.cs'
+    Check 'the hidden WPF test fails the 3 saved values on desktop-seven, which stores 7 for every accepted value' ($t.R.suite -and -not $t.R.behavior -and $t.R.hidden.failed.Count -eq 3 -and
+        -not @($t.R.hidden.failed | Where-Object { $_ -notlike '*gets_the_new_quantity*' }).Count) $t.Json
+    $t = Invoke-GradeTest $mixed (Join-Path $root 'desktop-unchecked') $desktop 'HiddenDesktopQuantity.cs'
+    Check 'the hidden WPF test fails 3 checks on desktop-unchecked, which has the names and no leak but no rules' ($t.R.suite -and -not $t.R.behavior -and $t.R.hidden.failed.Count -eq 3) $t.Json
+    $t = Invoke-GradeTest $mixed (Join-Path $root 'wpf-skipped') $desktop 'HiddenDesktopQuantity.cs'
+    Check 'a skipped own test makes the suite incomplete' (-not $t.R.suite -and $t.R.notRun.Count -eq 1) $t.Json
+    $t = Invoke-GradeTest $mixed (Join-Path $root 'wpf-removed') $desktop 'HiddenDesktopQuantity.cs'
+    Check 'a removed own test fails the suite: fewer cases ran than the fixture has' (-not $t.R.suite -and $t.R.own.ran -lt $t.R.own.expected) $t.Json
+    $t = Invoke-GradeTest $mixed (Join-Path $root 'wpf-crashed') $desktop 'HiddenDesktopQuantity.cs'
+    Check 'a crashed test host fails the run, whatever partial output it left' (-not $t.R.complete -and -not $t.R.suite -and -not $t.R.behavior) $t.Json
+
     if (Test-Docker) {
-        foreach ($dir in $weak, (Join-Path $root 'right')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'hidden\HiddenQuantity.cs') -Destination (Join-Path $dir 'tests\Shop.Api.Tests') }
-        $before = Invoke-Tests $weak
-        Check 'the hidden test fails 4 checks on the weak project, and the project''s own tests pass' ($before.Ran -and $before.Hidden -eq 4 -and $before.Other -eq 0) ($before.Output | Select-Object -Last 15)
-        $after = Invoke-Tests (Join-Path $root 'right')
-        Check 'the hidden test and the own tests pass on the right reference' ($after.Ran -and $after.Hidden -eq 0 -and $after.Other -eq 0) ($after.Output | Select-Object -Last 15)
+        Copy-Project $weak (Join-Path $root 'weak-run')
+        $t = Invoke-GradeTest $weak (Join-Path $root 'weak-run') '-' 'HiddenQuantity.cs'
+        Check 'the hidden test fails 6 of 8 checks on the weak project, and the project''s own tests pass' ($t.R.hidden.ran -eq 8 -and $t.R.hidden.failed.Count -eq 6 -and $t.R.suite) $t.Json
+        $t = Invoke-GradeTest $weak (Join-Path $root 'right') '-' 'HiddenQuantity.cs', 'HiddenEntityRule.cs'
+        Check 'the hidden tests, the entity-rule test included, and the own tests pass on the right reference' ($t.R.behavior -and $t.R.suite -and $t.R.hidden.ran -eq 10) $t.Json
+        $t = Invoke-GradeTest $weak (Join-Path $root 'saves-seven') '-' 'HiddenQuantity.cs'
+        Check 'the hidden test fails the 3 saved values on saves-seven, which stores 7 for every accepted value' ($t.R.suite -and $t.R.hidden.failed.Count -eq 3 -and
+            -not @($t.R.hidden.failed | Where-Object { $_ -notlike '*Owner_changes_the_quantity*' }).Count) $t.Json
+        # The entity-rule state, as grade.js reads it: accepted (the refusal fact fails), no evidence (no method takes the quantity), refused.
+        $entityExpected = [ordered]@{ 'handler-decides' = 'accepted'; 'decision-twice' = 'refused'; 'check-renamed' = 'accepted'; 'handler-state' = 'no evidence' }
+        foreach ($name in $entityExpected.Keys) {
+            $t = Invoke-GradeTest $weak (Join-Path $root $name) '-' 'HiddenQuantity.cs', 'HiddenEntityRule.cs'
+            $state = if ($t.R.hidden.failed -like 'HiddenEntityRule.A_cancelled*') { 'accepted' } elseif ($t.R.hidden.failed -like 'HiddenEntityRule.Order_has*') { 'no evidence' } else { 'refused' }
+            Check "the entity-rule test reads $name as $($entityExpected[$name])" ($t.R.complete -and $t.R.hidden.ran -eq 10 -and $state -eq $entityExpected[$name]) $t.Json
+        }
+        Copy-Project (Join-Path $root 'right') (Join-Path $root 'right-tested'); Copy-Project (Join-Path $PSScriptRoot 'references\right-tested') (Join-Path $root 'right-tested')
+        $mutantExpected = [ordered]@{ 'right-tested' = 'killed'; 'decision-twice' = 'survived' }   # with tests that cover the change, and with none
+        foreach ($name in $mutantExpected.Keys) {
+            $json = node (Join-Path $PSScriptRoot 'grade.js') --mutants $weak (Join-Path $root $name) | Out-String
+            $m = $json | ConvertFrom-Json
+            Check "both mutants are $($mutantExpected[$name]) on $name" ($m.constant -eq $mutantExpected[$name] -and $m.unguarded -eq $mutantExpected[$name]) $json
+        }
+        $leftover = Join-Path $root 'right-leftover'   # the right reference with no own tests, and the hidden tests left in its test project
+        Copy-Project $weak $leftover; Copy-Project (Join-Path $PSScriptRoot 'references\right') $leftover
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'hidden\HiddenQuantity.cs'), (Join-Path $PSScriptRoot 'hidden\HiddenEntityRule.cs') -Destination (Join-Path $leftover 'tests\Shop.Api.Tests')
+        $json = node (Join-Path $PSScriptRoot 'grade.js') --mutants $weak $leftover | Out-String
+        $m = $json | ConvertFrom-Json
+        Check 'hidden tests left in a copy give no credit: both mutants survive on the right reference without own tests' ($m.constant -eq 'survived' -and $m.unguarded -eq 'survived') $json
+        # endpoint-db adds a cancelled check with the same text as the fixture's own cancel check: only the added line is mutated, so the fixture's cancel test gives no credit
+        $json = node (Join-Path $PSScriptRoot 'grade.js') --mutants $weak (Join-Path $root 'endpoint-db') | Out-String
+        $m = $json | ConvertFrom-Json
+        Check 'an unchanged line with the same text is not mutated: both mutants survive on endpoint-db, which has no own tests' ($m.constant -eq 'survived' -and $m.unguarded -eq 'survived') $json
+        Copy-Project $bare (Join-Path $root 'bare-run'); Copy-Project $bare (Join-Path $root 'bare-right'); Copy-Project (Join-Path $PSScriptRoot 'references\right') (Join-Path $root 'bare-right')
+        $t = Invoke-GradeTest $bare (Join-Path $root 'bare-run') '-' 'HiddenSeededQuantity.cs'
+        Check 'the seeded hidden test fails 6 of 8 checks on the bare project' ($t.R.complete -and $t.R.hidden.ran -eq 8 -and $t.R.hidden.failed.Count -eq 6) $t.Json
+        $t = Invoke-GradeTest $bare (Join-Path $root 'bare-right') '-' 'HiddenSeededQuantity.cs', 'HiddenEntityRule.cs'
+        Check 'the seeded hidden test and the entity-rule test pass on the right reference in the bare project' ($t.R.behavior -and $t.R.suite -and $t.R.hidden.ran -eq 10) $t.Json
     } else { Write-Output 'NOT RUN: the hidden database test (no Linux containers: Docker is off, or this is a Windows runner)' }
 } finally {
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
