@@ -111,6 +111,21 @@ try {
         Assert (@($status -match 'MANAGED').Count -eq 1) 'CRLF checkout reported as a conflict.'
         [IO.File]::WriteAllText($file,$original)
     }
+    Check 'A copy an older Klynt installed is OUTDATED for both agents, and install refreshes it' {
+        & $installer -Project $p -Agent Claude | Out-Null
+        foreach ($folder in $cw,$aw) {   # unedited since install, so its manifest hash matches, but Klynt's skill has changed since
+            $older = [IO.File]::ReadAllText((Join-Path $folder 'SKILL.md')) + "A rule Klynt has since dropped.`n"
+            [IO.File]::WriteAllText((Join-Path $folder 'SKILL.md'),$older)
+            $meta = [IO.File]::ReadAllText((Join-Path $folder '.klynt-install.json')) | ConvertFrom-Json
+            ($meta.files | Where-Object { $_.path -eq 'SKILL.md' }).sha256 = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash((New-Object System.Text.UTF8Encoding($false)).GetBytes($older))).Replace('-','')
+            [IO.File]::WriteAllText((Join-Path $folder '.klynt-install.json'),($meta | ConvertTo-Json -Depth 5))
+        }
+        $status = & $installer -Project $p -Action Status
+        Assert (@($status -match '^(Claude|Codex): OUTDATED ').Count -eq 2) "A stale copy reported as: $status"
+        & $installer -Project $p -Agent Both -Activation Automatic | Out-Null
+        $status = & $installer -Project $p -Action Status
+        Assert (@($status -match '^(Claude|Codex): MANAGED Automatic').Count -eq 2) "After install: $status"
+    }
     Check 'Extra user file prevents removal' {
         $extra = Join-Path $a 'keep.md'
         [IO.File]::WriteAllText($extra,'Keep me.')

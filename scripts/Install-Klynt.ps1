@@ -56,7 +56,7 @@ function Get-Hash([string]$Path) {
     $bytes = $utf8.GetBytes([IO.File]::ReadAllText($Path).Replace("`r`n", "`n"))
     return [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '')
 }
-function Get-State([string]$Path, [string]$TargetAgent) {
+function Get-State([string]$Path, [string]$TargetAgent, [string]$Skill) {
     if (-not (Test-Path -LiteralPath $Path)) { return [pscustomobject]@{State='ABSENT';Policy=$null} }
     Test-SafeChild $Path $true
     $manifest = Join-Path $Path $manifestName
@@ -66,7 +66,7 @@ function Get-State([string]$Path, [string]$TargetAgent) {
         $meta = [IO.File]::ReadAllText($manifest) | ConvertFrom-Json
         if ($meta.schemaVersion -ne 1 -or $meta.owner -cne 'Klynt' -or $meta.agent -cne $TargetAgent -or
             $meta.activation -notin @('Manual','Automatic')) { throw 'Invalid ownership metadata.' }
-        $expected = Get-ExpectedFiles $TargetAgent $meta.activation
+        $expected = Get-ExpectedFiles $TargetAgent $meta.activation $Skill
         $allowed = @('SKILL.md',$manifestName)
         if ($TargetAgent -eq 'Codex') { $allowed += 'agents' }
         $actual = @(Get-ChildItem -LiteralPath $Path -Force)
@@ -84,7 +84,9 @@ function Get-State([string]$Path, [string]$TargetAgent) {
             $entry = @($meta.files | Where-Object {$_.path -ceq $name})
             if ($entry.Count -ne 1 -or $entry[0].sha256 -cne (Get-Hash $file)) { throw 'Managed file changed.' }
         }
-        return [pscustomobject]@{State='MANAGED';Policy=$meta.activation}
+        # Unedited since install. OUTDATED when Klynt's skill changed after it: the copy differs from what an install writes now.
+        $stale = @($expected.Keys | Where-Object { [IO.File]::ReadAllText((Join-Path $Path $_)).Replace("`r`n", "`n") -cne $expected[$_].Replace("`r`n", "`n") })
+        return [pscustomobject]@{State=$(if ($stale.Count) { 'OUTDATED' } else { 'MANAGED' });Policy=$meta.activation}
     } catch {
         return [pscustomobject]@{State='CONFLICT';Policy=$null}
     }
@@ -101,23 +103,24 @@ foreach ($target in $chosen) {
     }
     $aliasPath = Join-Path $parent 'klynt'
     $workflowPath = Join-Path $parent 'engineering-judgment'
-    $alias = Get-State $aliasPath $target
-    $workflow = Get-State $workflowPath $target
-    $legacy = $alias.State -eq 'MANAGED' -and $workflow.State -eq 'ABSENT'
+    $alias = Get-State $aliasPath $target 'klynt'
+    $workflow = Get-State $workflowPath $target 'engineering-judgment'
+    $managed = @('MANAGED','OUTDATED')   # an outdated copy is still Klynt's own: install refreshes it, remove deletes it
+    $legacy = $alias.State -in $managed -and $workflow.State -eq 'ABSENT'
     $state = if ($alias.State -in @('CONFLICT','UNMANAGED')) { $alias.State }
         elseif ($workflow.State -in @('CONFLICT','UNMANAGED')) { $workflow.State }
         elseif ($alias.State -eq 'ABSENT' -and $workflow.State -eq 'ABSENT') { 'ABSENT' }
-        elseif ($legacy) { 'MANAGED' }
-        elseif ($alias.State -eq 'MANAGED' -and $alias.Policy -eq 'Manual' -and $workflow.State -eq 'MANAGED') { 'MANAGED' }
+        elseif ($legacy) { 'OUTDATED' }   # a klynt alias without engineering-judgment is the old layout
+        elseif ($alias.State -in $managed -and $alias.Policy -eq 'Manual' -and $workflow.State -in $managed) { if ('OUTDATED' -in $alias.State, $workflow.State) { 'OUTDATED' } else { 'MANAGED' } }
         else { 'CONFLICT' }
     if ($Action -ne 'Status' -and $state -in @('UNMANAGED','CONFLICT')) {
         throw "Refusing to change $parent ($state). Inspect both Klynt skill folders first."
     }
-    $policy = if ($state -eq 'MANAGED') { if ($legacy) { $alias.Policy } else { $workflow.Policy } } else { $null }
+    $policy = if ($state -in $managed) { if ($legacy) { $alias.Policy } else { $workflow.Policy } } else { $null }
     $plans += [pscustomobject]@{Agent=$target;Path=$aliasPath;WorkflowPath=$workflowPath;Alias=$alias;Workflow=$workflow;State=$state;Policy=$policy;Legacy=$legacy}
 }
 # Preflight every selected target before writing either skill.
-if ($Action -eq 'SetActivation' -and @($plans | Where-Object {$_.State -eq 'MANAGED'}).Count -eq 0) {
+if ($Action -eq 'SetActivation' -and @($plans | Where-Object {$_.State -in 'MANAGED','OUTDATED'}).Count -eq 0) {
     throw 'No managed Klynt installation for the selected agent(s). Run klynt install first.'
 }
 function Remove-ManagedSkill([string]$Path, [string]$TargetAgent, [string]$Policy) {
@@ -154,7 +157,7 @@ foreach ($plan in $plans) {
     }
     if ($Action -eq 'Remove') {
         if ($plan.State -eq 'ABSENT') { Write-Output "$($plan.Agent): ABSENT"; continue }
-        if ($plan.Workflow.State -eq 'MANAGED') { Remove-ManagedSkill $plan.WorkflowPath $plan.Agent $plan.Workflow.Policy }
+        if ($plan.Workflow.State -in 'MANAGED','OUTDATED') { Remove-ManagedSkill $plan.WorkflowPath $plan.Agent $plan.Workflow.Policy }
         Remove-ManagedSkill $plan.Path $plan.Agent $plan.Alias.Policy
         Write-Output "$($plan.Agent): REMOVED $($plan.Path)"
         continue

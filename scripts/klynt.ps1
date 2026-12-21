@@ -70,7 +70,7 @@ try {
     & (Join-Path $PSScriptRoot 'Install-Klynt.ps1') -Project $location.Path -Action $operation -Agent $target -Activation $policy | ForEach-Object {
         $line = [string]$_
         $results.Add($line)
-        if ($line -match '^(Claude|Codex): (INSTALLED|MANAGED|REMOVED|ABSENT|UNMANAGED|CONFLICT|UPDATED|UNCHANGED)(?: (Manual|Automatic))?(?: (.*))?$') {
+        if ($line -match '^(Claude|Codex): (INSTALLED|MANAGED|OUTDATED|REMOVED|ABSENT|UNMANAGED|CONFLICT|UPDATED|UNCHANGED)(?: (Manual|Automatic))?(?: (.*))?$') {
             $name = if ($Matches[1] -eq 'Claude') { 'Claude Code' } else { 'Codex' }
             $state = $Matches[2]
             $mode = if ($Matches.ContainsKey(3)) { $Matches[3] } else { '' }
@@ -79,7 +79,7 @@ try {
             if ($path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) { $path = $path.Substring($prefix.Length) }
             $color = switch ($state) {
                 { $_ -in @('INSTALLED','MANAGED','REMOVED','UPDATED','UNCHANGED') } { [ConsoleColor]::Green }
-                { $_ -in @('CONFLICT','UNMANAGED') } { [ConsoleColor]::Yellow }
+                { $_ -in @('CONFLICT','UNMANAGED','OUTDATED') } { [ConsoleColor]::Yellow }
                 default { [ConsoleColor]::Gray }
             }
             $label = $state.Substring(0,1) + $state.Substring(1).ToLowerInvariant()
@@ -88,7 +88,7 @@ try {
                 Write-Host ('  {0,-13}' -f $name) -NoNewline -ForegroundColor White
                 Write-Host $detail -ForegroundColor $color
             } else { Write-Line ('  {0,-13}{1}' -f $name,$detail) }
-            if ($path) { Write-Line ('               ' + $path) DarkGray; if ($state -in @('INSTALLED','MANAGED','UPDATED','UNCHANGED')) { $workflowPath = Join-Path (Split-Path -Parent $path) 'engineering-judgment'; if (Test-Path -LiteralPath $workflowPath -PathType Container) { Write-Line ('               ' + $workflowPath) DarkGray } } }
+            if ($path) { Write-Line ('               ' + $path) DarkGray; if ($state -in @('INSTALLED','MANAGED','OUTDATED','UPDATED','UNCHANGED')) { $workflowPath = Join-Path (Split-Path -Parent $path) 'engineering-judgment'; if (Test-Path -LiteralPath $workflowPath -PathType Container) { Write-Line ('               ' + $workflowPath) DarkGray } } }
         } else { Write-Line $line }
     }
     Write-Line
@@ -104,6 +104,7 @@ try {
         Write-Line '  Removal complete. Restart the agent session.' Green
     } else {
         Write-Line '  Project skill status. Global instructions are independent.' Gray
+        if ($results -match ': OUTDATED ') { Write-Line '  Outdated: Klynt changed since this install. klynt install refreshes it.' Yellow }
     }
     Write-Line
     exit 0

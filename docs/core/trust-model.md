@@ -27,7 +27,7 @@ How much an agent may do alone in a project. Each project records its level in `
 | 5. Delegated | delivers a change a second agent has checked | samples and merges | about 10 changes in a row need no correction |
 
 - A bug that gets past the checks drops the project one level and goes into `.klynt/mistakes.md`.
-- Sign-in, money, data deletion, migrations, packages, the checks themselves and releases wait for the owner at every level. A check enforces this, not prose: ask rules in the project's `.claude/settings.json` make Claude Code stop and ask before matching edits and commands, in every permission mode. Like any permission rule, they stop accidents, not a determined workaround. The .NET starter ships them.
+- Sign-in, money, data deletion, migrations, packages (as Ask first in the [Klynt skill](../../skill/engineering-judgment/SKILL.md), section 5, defines them), the checks themselves and releases wait for the owner at every level. A check enforces this, not prose: ask rules in the project's `.claude/settings.json` make Claude Code stop and ask before matching edits and commands, in every permission mode. Like any permission rule, they stop accidents, not a determined workaround. The .NET starter ships them.
 
 ## Nobody watching
 

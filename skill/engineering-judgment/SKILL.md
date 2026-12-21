@@ -18,7 +18,7 @@ Klynt lives at `KLYNT_ROOT` (default `C:\Klynt Domain`); the paths below are rel
 
 ## 2. High-risk changes
 
-A change that touches sign-in, permissions, money, data deletion or migration, concurrency, a public contract or a release is high-risk, even at one line: list its invariants and failure cases first, and test each one against the real database.
+A change that touches sign-in, permissions, money, data deletion or migration, concurrency, a public contract or a release is high-risk, even at one line: list its invariants and failure cases first, and test each one at the boundary that can fail (`docs/workflows.md`, Verify): the real database for data changes.
 
 ## 3. House rules: where code goes
 

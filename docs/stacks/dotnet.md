@@ -5,7 +5,7 @@ House choices and pitfalls that differ from what a model writes by default. Read
 ## Baseline
 
 - Read the target framework from the `.csproj` and `global.json`, not from the installed SDK. Change versions only when asked.
-- Use the framework before a package: `TimeProvider`, `AddProblemDetails()` with `UseExceptionHandler()`, `IExceptionHandler`, built-in rate limiting, `IHttpClientFactory`, `System.Text.Json`. A package no Klynt file names needs the owner's approval.
+- Use the framework before a package: `TimeProvider`, `AddProblemDetails()` with `UseExceptionHandler()`, `IExceptionHandler`, built-in rate limiting, `IHttpClientFactory`, `System.Text.Json`. A new package: Ask first in the [Klynt skill](../../skill/engineering-judgment/SKILL.md), section 5.
 - Solution root: `Directory.Build.props` (`TargetFramework`, `Nullable` enable, `ImplicitUsings` enable, `TreatWarningsAsErrors` true), `Directory.Packages.props` (`ManagePackageVersionsCentrally` true; each version once as `<PackageVersion>`, so project files carry `<PackageReference>` without `Version`), and `.editorconfig`.
 
 ## C#

@@ -27,3 +27,17 @@ For Klynt, project context, ADRs, reports and handoffs.
 - Delete any line the model already follows unprompted; settle doubts by running a real task with and without it.
 - Put what every task needs in the skill; put what only some tasks need in its own file behind a "read when" pointer.
 - Before adding a rule, try a check (test, analyzer, architecture test): see the correction loop in [Trust model](trust-model.md).
+
+## Shape of a guide
+
+A new guide (a doc in `docs/` that tells an agent how to handle one kind of work) uses these headings, in this order, and only the ones it needs. Existing docs keep their shape.
+
+| Heading | Holds |
+| --- | --- |
+| Applies when | the triggers that make an agent open it, as the skill's routing row names them |
+| Default | what to do when nothing below applies |
+| Decision rules | the choices, each with its trigger: "when X, do Y" |
+| Add only when | structure, packages or patterns, each with the trigger that justifies adding it |
+| Failure cases | what goes wrong, and the signal that shows it |
+| Verification | the check or test that shows the work is done |
+| Related | links to neighboring docs |

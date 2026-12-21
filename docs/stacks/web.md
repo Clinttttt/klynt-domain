@@ -39,7 +39,7 @@ Mapped to OWASP Top 10:2025.
 
 - Broken access control (A01): every request is authorized on the server; a hidden button or route guard is UX only. A server that fetches a URL supplied by the user checks it against an allow-list (SSRF).
 - Misconfiguration (A02): HTTPS with HSTS in production; a Content-Security-Policy starting from `default-src 'self'`; `X-Content-Type-Options: nosniff`; `frame-ancestors 'none'`. Developer exception pages, Swagger UI and permissive CORS stay in Development.
-- Supply chain (A03): commit the lockfile, install with `npm ci` in CI, run `npm audit` and `dotnet list package --vulnerable`. A new package is an ask-first change.
+- Supply chain (A03): commit the lockfile, install with `npm ci` in CI, run `npm audit` and `dotnet list package --vulnerable`. A new package: Ask first in the [Klynt skill](../../skill/engineering-judgment/SKILL.md), section 5.
 - Injection (A05): frameworks escape text by default. The holes are raw HTML (`[innerHTML]`, `bypassSecurityTrust*`, `dangerouslySetInnerHTML`) and URLs from users (`javascript:` links). User HTML goes through a sanitizer first.
 - Authentication failures (A07): rate-limit sign-in, sign-up and password reset; the same response for an unknown account and a wrong password.
 - Exceptional conditions (A10): fail closed. An error inside an authorization, payment or validation check denies the request.

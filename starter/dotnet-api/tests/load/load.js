@@ -1,6 +1,7 @@
 // Load tests for deploy.ps1 load, run by k6 in Docker. Record each result with the date and commit in .klynt/verification.md.
 //   capacity (default)  ramps up to RATE requests a second and holds it: SIGN_IN_SHARE of them sign in, the rest split between reads and writes
-//   spike               RATE, then 10 times RATE for a minute; passes when errors are back under 1% within 30 seconds of the spike
+//   spike               RATE, then 10 times RATE for a minute, then RATE again from the moment it ends; passes when errors are under 1%
+//                       in every 10-second window from 30 to 90 seconds after the spike, so a slow recovery cannot hide in an average
 //   soak                RATE for SOAK_MINUTES (30): watch the dashboard for latency or memory that keeps climbing
 // Point the reads and writes at the requests your users make most, and seed realistic data when a request reads a list.
 import http from 'k6/http';
@@ -12,8 +13,10 @@ const signInShare = Number(__ENV.SIGN_IN_SHARE || 0.05);
 const json = { 'Content-Type': 'application/json' };
 const steady = (perSecond, duration, startTime = '0s') =>
   ({ executor: 'constant-arrival-rate', rate: perSecond, timeUnit: '1s', duration, startTime, preAllocatedVUs: 50, maxVUs: 1000 });
-const limits = { http_req_failed: ['rate<0.01'], http_req_duration: ['p(95)<500'] };
-const signInJar = new http.CookieJar();   // keeps a sign-in's cookies out of the jar k6 sends with every later request
+// The starter's defaults, not this project's targets: set them from Scale in .klynt/project.md. A dropped iteration is a request
+// k6 planned but could not start, because the server fell behind; it fails the test, or a server that hangs would pass.
+const limits = { http_req_failed: ['rate<0.01'], http_req_duration: ['p(95)<500'], dropped_iterations: ['count==0'], checks: ['rate>0.99'] };
+const recovered = [1, 2, 3, 4, 5, 6].map(i => `recovered_${i}`);
 
 export const options = {
   capacity: {
@@ -22,8 +25,12 @@ export const options = {
     thresholds: limits,
   },
   spike: {
-    scenarios: { before: steady(rate, '1m'), spike: steady(rate * 10, '1m', '1m'), after: steady(rate, '1m', '2m30s') },
-    thresholds: { 'http_req_failed{scenario:after}': ['rate<0.01'] },
+    scenarios: { before: steady(rate, '1m'), spike: steady(rate * 10, '1m', '1m'), recovering: steady(rate, '30s', '2m'),
+      ...Object.fromEntries(recovered.map((name, i) => [name, steady(rate, '10s', `${150 + i * 10}s`)])) },
+    thresholds: Object.fromEntries([   // the spike itself may drop and fail requests; the traffic around it may not
+      ...['before', 'recovering', ...recovered].map(name => [`dropped_iterations{scenario:${name}}`, ['count==0']]),
+      ...recovered.map(name => [`http_req_failed{scenario:${name}}`, ['rate<0.01']]),
+    ]),
   },
   soak: { scenarios: { soak: steady(rate, `${__ENV.SOAK_MINUTES || 30}m`) }, thresholds: limits },
 }[__ENV.SCENARIO || 'capacity'];
@@ -45,7 +52,9 @@ export default function (accounts) {
   const account = accounts[Math.floor(Math.random() * accounts.length)];
   const pick = Math.random();
   if (pick < signInShare) {
-    check(http.post(`${base}/api/auth/login`, account.user, { headers: json, jar: signInJar }), { 'sign-in 200': r => r.status === 200 });
+    // a new jar per sign-in, like a browser not yet signed in: one that is would need the CSRF header, and k6's default jar
+    // would carry the cookies into every later request
+    check(http.post(`${base}/api/auth/login`, account.user, { headers: json, jar: new http.CookieJar() }), { 'sign-in 200': r => r.status === 200 });
   } else if (pick < signInShare + (1 - signInShare) / 2) {
     check(http.get(`${base}/api/orders/${account.id}`, { headers: account.headers }), { 'read 200': r => r.status === 200 });
   } else {

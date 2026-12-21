@@ -176,10 +176,10 @@ SELECT string_agg(migration_id, ' ' ORDER BY migration_id) FROM "__EFMigrationsH
         [IO.File]::WriteAllText((Join-Path $state 'load.env'), "SignInAttemptsPerMinute=1000000`n")   # k6 sends everything from one address
         try {
             Switch-To $env:TAG
-            # Docker Desktop reaches this PC as host.docker.internal; on Linux, k6 shares the host's network, where the API listens on 127.0.0.1
-            $target = if ($onWindows) { @('-e', "BASE_URL=http://host.docker.internal:$env:API_PORT") } else { @('--network', 'host', '-e', "BASE_URL=http://localhost:$env:API_PORT") }
+            # k6 shares the API container's network, so no port forwarder sits between them: Docker Desktop's drops connections under load
+            $api = Run { docker compose -f $compose ps -q api }
             Get-Content -Raw (Join-Path $root 'tests/load/load.js') |
-                docker run --rm -i @target -e "SCENARIO=$scenario" -e "RATE=$Rate" grafana/k6 run --quiet -
+                docker run --rm -i --network "container:$api" -e 'BASE_URL=http://localhost:8080' -e "SCENARIO=$scenario" -e "RATE=$Rate" grafana/k6 run --quiet -
             $exit = $LASTEXITCODE
         } finally {
             Remove-Item -LiteralPath (Join-Path $state 'load.env') -ErrorAction SilentlyContinue

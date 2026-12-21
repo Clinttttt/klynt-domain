@@ -35,7 +35,7 @@ Run in the project root. Add `claude` or `codex` to target one agent; the defaul
 | `klynt install both auto` | installs Klynt; the agent loads the rules on its own for coding tasks (recommended) |
 | `klynt install` | installs Klynt in Manual mode: the rules load when you type `/klynt` (Codex: `$klynt`) |
 | `klynt auto`, `klynt manual` | switches the mode |
-| `klynt status` | shows what is installed |
+| `klynt status` | shows what is installed, and "Outdated" when Klynt changed since: `klynt install` refreshes it |
 | `klynt remove` | removes Klynt from the project |
 
 ## New .NET API
