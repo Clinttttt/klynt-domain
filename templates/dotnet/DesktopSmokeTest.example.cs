@@ -9,6 +9,12 @@ namespace Project.App.Tests;
 // UI Automation ships with Windows desktop .NET: the test project targets net10.0-windows with UseWPF and needs no package.
 // The app reads its data folder from configuration ("DataFolder") and writes errors.log there, so each run uses an empty
 // temp folder and the person's files stay untouched. Copy into the test project and set ExeName.
+// Every test that starts the app joins the "Desktop UI" collection: two tests reaching UI Automation at once in one run
+// can fail with a COMException from AutomationElement.RootElement.
+[CollectionDefinition(DesktopUi.Name, DisableParallelization = true)]
+public sealed class DesktopUi { public const string Name = "Desktop UI"; }
+
+[Collection(DesktopUi.Name)]
 public sealed class DesktopSmokeTest
 {
     private const string ExeName = "Project.App";

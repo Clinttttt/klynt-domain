@@ -70,7 +70,7 @@ protected override void OnExit(ExitEventArgs e)
 - **Core tests**, when Core exists: plain xUnit.
 - **Tests mirror `src/`:** `tests/{App}.Tests/App/Features/<Screen>/` for the app and `Core/<Capability>/` for Core; without Core, `Features/<Screen>/` at the top.
 - **Architecture tests**: copy `templates/dotnet/DesktopArchitectureTests.example.cs`.
-- **UI smoke test**: copy `templates/dotnet/DesktopSmokeTest.example.cs`. It starts the exe three times, finds the main window through UI Automation (built into Windows desktop .NET), closes it, and checks exit code 0 and no `errors.log`. It catches startup crashes, missing resources and a hang on close.
+- **UI smoke test**: copy `templates/dotnet/DesktopSmokeTest.example.cs`. It starts the exe three times, finds the main window through UI Automation (built into Windows desktop .NET), closes it, and checks exit code 0 and no `errors.log`. It catches startup crashes, missing resources and a hang on close. Every other test that starts the app joins its `Desktop UI` collection, which runs alone: two tests reaching UI Automation at once fail intermittently.
 
 | Check | Enforced by |
 | --- | --- |
