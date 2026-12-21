@@ -30,6 +30,7 @@ if (opt.skill) fs.copyFileSync(path.resolve(opt.skill), path.join(klynt, 'skill/
 build(opt.fixture, path.join(work, 'base'));
 for (const pair of opt.file) {
   const [source, target] = pair.split('=');
+  fs.mkdirSync(path.dirname(path.join(work, 'base', target)), { recursive: true });   // e.g. .claude/rules/
   fs.copyFileSync(path.resolve(source), path.join(work, 'base', target));
 }
 fs.writeFileSync(path.join(work, 'mapping.json'), JSON.stringify(jobs, null, 2));
