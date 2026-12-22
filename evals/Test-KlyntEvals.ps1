@@ -57,6 +57,27 @@ $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-evals-' + [guid]::NewGuid()
 $weak = Join-Path $root 'weak'
 try {
     New-Item -ItemType Directory -Path $root | Out-Null
+
+    # Three planted transcripts: a read at a wrong path, a search that finds nothing, and a read that returns the doc. Only the last one opened it.
+    $runs = Join-Path $root 'docs-run'; $doc = 'docs/architecture/backend/dotnet-api.md'
+    foreach ($d in 'base', 'logs', 'klynt\docs\architecture\backend') { New-Item -ItemType Directory -Path (Join-Path $runs $d) -Force | Out-Null }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "..\$doc") -Destination (Join-Path $runs "klynt\$doc")
+    [IO.File]::WriteAllText((Join-Path $runs 'mapping.json'), '[{"id":"x1","task":"usecase"},{"id":"x2","task":"usecase"},{"id":"x3","task":"usecase"}]')
+    $calls = [ordered]@{
+        x1 = 'Read', @{ file_path = "C:\run\.claude\skills\engineering-judgment\$doc" }, $true, 'File does not exist.'
+        x2 = 'Glob', @{ pattern = '**/dotnet-api.md' }, $false, 'No files found'
+        x3 = 'Read', @{ file_path = "C:\klynt\$doc" }, $false, [IO.File]::ReadAllText((Join-Path $PSScriptRoot "..\$doc")) }
+    foreach ($id in $calls.Keys) {
+        $name, $callInput, $isError, $back = $calls[$id]
+        $lines = @{ type = 'assistant'; message = @{ content = @(@{ type = 'tool_use'; id = 't1'; name = $name; input = $callInput }) } },
+            @{ type = 'user'; message = @{ content = @(@{ type = 'tool_result'; tool_use_id = 't1'; is_error = $isError; content = $back }) } }
+        [IO.File]::WriteAllLines((Join-Path $runs "logs\$id.jsonl"), [string[]]@($lines | ForEach-Object { ConvertTo-Json $_ -Depth 8 -Compress }))
+    }
+    $json = @(node (Join-Path $PSScriptRoot 'grade.js') --docs $runs)
+    $r = @($json | ForEach-Object { $_ | ConvertFrom-Json })
+    Check 'a doc counts as opened only when its text came back: not at a wrong path, not in an empty search' ($r.Count -eq 3 -and
+        $r[0].docs.Count -eq 0 -and $r[0].docsNotReached -contains $doc -and $r[1].docs.Count -eq 0 -and $r[1].docsNotReached -contains $doc -and
+        $r[2].docs -contains $doc -and $r[2].docsNotReached.Count -eq 0) $json
     $built = node (Join-Path $PSScriptRoot 'fixtures.js') weak-api $weak 2>&1
     $orders = Join-Path $weak 'src\Shop.Api\Modules\Orders'
     Check 'the weak project builds from the starter: one OrderEndpoints.cs, no feature files, no architecture tests' ((Test-Path -LiteralPath (Join-Path $orders 'OrderEndpoints.cs')) -and

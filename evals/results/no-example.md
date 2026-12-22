@@ -79,6 +79,21 @@ No job has started: `C:\KlyntRuns\nx-0` and `nx-1` have no logs. Two things chan
 
 The registration's pointer to "Grader changes after the review" in `mixed-repo.md` names a section that was never written. The grader changes are in `grader-changes.md`.
 
-## Results
+## Results (2026-12-22)
 
-Pending.
+Run after the owner's go. Both folders were rebuilt from commit 508d64e first, so the agents read the committed Klynt; they differ only in the rules file and the random secrets ID that each project build gets. I also read the changed source files of all six runs, and every verdict matched.
+
+| Variant | Required outcomes | Doc text reached | Cancelled rule | Cost |
+| --- | --- | --- | --- | --- |
+| N0, skill only | **2 of 3** | 2 of 3 | the entity in x2 and x3, the handler in x1 | $1.54 |
+| N1, plus the rules file | **3 of 3** | 3 of 3 | the entity in all three | $1.47 |
+
+**Verdict under the rule: inconclusive.** N0 is neither 3 of 3 nor at most 1 of 3. There are no extra runs, and the universal skill does not change.
+
+- **N0 x1 failed on placement.** Its handler checks the cancelled status and sets the quantity, and `Order` has no method for it: gap G1 in `known-gaps.md`. All its other required outcomes passed.
+- **It is also the only run that never saw the doc.** The skill gives Klynt's folder, but the agent looked for `docs/` beside the installed skill and got "File does not exist". It then searched the folder above its project, which the lock refuses, and went on without the doc. Outside the evaluation that search might have found it, so the harness may have contributed.
+- **With nothing to copy, agents go to the doc:** all 6 tried to open it. On the weak project, none of the 15 runs with skill text only did.
+- **N1:** the scoped rule loaded before the first API edit in 3 of 3.
+- **Mutants:** killed in all six, by the agents' own tests.
+
+Spend: $3.01 of $3.50. The decision stands at $22.90 recorded, plus the unknown cost of the stopped x6 attempt: $1.55 left of $25 on the estimate, or $0.90 over at its hard bound.

@@ -17,6 +17,8 @@ Changes to `grade.js`, the hidden tests and the self-test since the evaluations 
 | A `preregistered` verdict beside the strict `pass`. | See Reconciliation. | none: same inputs as `pass` |
 | Hidden tests are removed from a reference copy after its grade, and the mutant check never copies a file named like a hidden test. | See Hidden tests in the mutant check. | `right-leftover` |
 | The mutant check mutates added lines by position, not by text. | See Mutants of unchanged lines. | `endpoint-db` |
+| A doc counts as opened only when its text came back to the agent. Docs that were only named or searched for are listed apart. `--docs` prints both for a folder, without running tests. | See Docs opened. | three planted transcripts: a wrong path, an empty search, a real read |
+| `run.js` can pin the Claude Code version (`CLAUDE_EXE`) and turns off auto-update in the runs. | Claude Code updated itself twice on 2026-12-22, and a recorded baseline holds only for the version it ran on. | none |
 
 ## Reconciliation with the preregistrations
 
@@ -82,6 +84,21 @@ Graded again with today's grader. Experiment names follow their result files.
 **Entity-rule state.** In the 18 runs with the rules in a project file, plus the 3 starter trials: refused in 19, accepted in 2 (C4 x1, rules file x2). The third G1 run (mixed API x2) also reads as refused, because its entity refuses too; the static check catches the second decision in its handler. The 15 runs with skill text only have no entity method: no evidence.
 
 **Mutants.** The agents' own tests killed both mutants in all 36 use case runs, under the fixed check. This held with skill text only (15 runs), project files (18) and the starter (3). On this task the two mutants show no room for a test-quality instruction.
+
+## Docs opened
+
+**Finding (reading the no-example runs).** The grader listed every doc that a tool call named as opened. A read at a wrong path, a refused command and a search that found nothing all counted.
+
+**Counted again from the transcripts**, for the 24 use case runs with the rules in a project file or with no example to copy:
+
+| The text of `dotnet-api.md` | Runs | G1 |
+| --- | --- | --- |
+| reached the agent, always in full | 12 | 0 |
+| did not | 12 | 4 |
+
+- **21 of the 24 tried, and 9 of those never found it.** Most searched inside the project: the short form says "Klynt's `docs/...`" and gives no location. In 6 of the 9, the lock or a permission rule also refused a search, so part of this comes from the evaluation itself.
+- **This is a lead, not a result.** It was found after the fact, and the runs were not assigned to read or not to read (Fisher's exact test, two-sided: p = 0.09). `doc-pointer.md` proposes the test.
+- **No verdict changes.** Only the WPF control's verdict uses this field, and its one failing run did receive text from the API doc.
 
 ## UI Automation in the WPF tests
 

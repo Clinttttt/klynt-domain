@@ -15,6 +15,8 @@ It never happened on the starter, whose `Order.Cancel` returns a `Result`. In al
 
 **Likely cause.** The three-bullet short form gives the result value to the handler: "Handler ... calls entity methods, saves, returns expected failures as a result value". The entity bullet says the entity "holds the invariants". It does not say that the entity's method returns the broken rule. With no entity example to copy, agents put the check where the result value is returned. This rests on 3 runs, and only a wording test can confirm it.
 
+**A second candidate cause (2026-12-22): the agent never saw the doc.** The API with no example (`no-example.md`) added a fourth case, N0 x1, with skill text only. Over the 24 runs there and with project files, G1 appeared in 4 of the 12 where the text of `dotnet-api.md` never reached the agent, and in none of the 12 where it did. That doc says "Business rules stay in the entity" and shows `order.Cancel(...)` returning the result. Most of the agents that missed it had tried, and could not find Klynt's folder. The link was seen after the fact (`grader-changes.md`, Docs opened).
+
 **Clarify the instruction or enforce it?**
 - **Architecture tests** check type dependencies. They cannot see a status comparison inside a handler. A dependency rule on `OrderStatus` would also flag legitimate reads, such as the starter's `Get.cs` mapping `o.Status.ToString()`.
 - **A Roslyn analyzer** could see it, but it would be new infrastructure, justified so far by this one case.
@@ -24,7 +26,7 @@ It never happened on the starter, whose `Order.Cancel` returns a `Result`. In al
   - `hidden/HiddenEntityRule.cs` rejects a decision in the handler alone, even through a renamed helper such as `order.IsCancelled`.
   - The self-test proves both with the `handler-decides`, `decision-twice` and `check-renamed` references.
 
-**Next check.** Not run; it needs the owner's go and budget.
+**Next check.** `doc-pointer.md` first: it tests the cheaper cause with fewer runs. The wording below is preregistered in `g1-wording.md`, on hold until then.
 - Change one thing in the short form and test it alone against today's text, on the weak project, with the rules in a project file.
 - Proposed text:
   - Handler: "... calls entity methods, saves, and returns their result."

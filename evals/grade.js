@@ -1,7 +1,8 @@
 // Grades an experiment folder: "usecase" (hidden behavior, own suite, placement), "desktop-mixed" (hidden WPF behavior, suite, no API leak)
 // and the "desktop" negative control (suite, no API leak).
-// Usage: node evals/grade.js <work folder> [parallel, default 2] [task]   writes <work>/grades[-task].json and one line per run
+// Usage: node evals/grade.js <work folder> [parallel, default 2] [task or run id]   writes <work>/grades[-task or -id].json, one line per run
 //        node evals/grade.js --static <before dir> <after dir>         the static placement checks alone (--leak <dir>: the WPF leak check)
+//        node evals/grade.js --docs <work folder>                      the Klynt docs whose text reached each agent, and those it only named
 //        node evals/grade.js --test <fixture> <copy> [project] [hidden] the test step alone (--mutants <fixture> <copy>: the mutant check)
 // Deterministic: the same folders give the same grade. It needs Docker with Linux containers for the database tests.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn, spawnSync } = require('child_process');
@@ -177,10 +178,11 @@ if (process.argv[2] === '--mutants') {
   mutantCheck(path.resolve(process.argv[3]), path.resolve(process.argv[4]), path.join(os.tmpdir(), `klynt-mutants-${process.pid}`)).then(r => console.log(JSON.stringify(r, null, 2)));
   return;
 }
-if (spawnSync('docker', ['info'], { stdio: 'ignore', timeout: 60000 }).status !== 0) { console.error('Docker is not running: start it, then grade again.'); process.exit(1); }
-const work = path.resolve(process.argv[2]), base = path.join(work, 'base'), parallel = +(process.argv[3] || 2), only = process.argv[4];
+const docsOnly = process.argv[2] === '--docs';
+if (!docsOnly && spawnSync('docker', ['info'], { stdio: 'ignore', timeout: 60000 }).status !== 0) { console.error('Docker is not running: start it, then grade again.'); process.exit(1); }
+const work = path.resolve(process.argv[docsOnly ? 3 : 2]), base = path.join(work, 'base'), parallel = +(process.argv[3] || 2), only = docsOnly ? undefined : process.argv[4];
 const tasks = require('./tasks.json'), fixtureOf = job => tasks[job.task]?.fixture === 'empty' ? path.join(work, 'no-fixture') : base;   // an empty-folder task expects no test project of the fixture
-const jobs = JSON.parse(fs.readFileSync(path.join(work, 'mapping.json'), 'utf8')).filter(j => fs.existsSync(path.join(work, "logs", j.id + ".jsonl")) && (!only || j.task === only));
+const jobs = JSON.parse(fs.readFileSync(path.join(work, 'mapping.json'), 'utf8')).filter(j => fs.existsSync(path.join(work, "logs", j.id + ".jsonl")) && (!only || j.task === only || j.id === only));
 // The paths: globs of the project's .claude/rules files, as regexes on paths relative to the project.
 function ruleGlobs() {
   const dir = path.join(base, '.claude', 'rules');
@@ -198,8 +200,12 @@ function launchFiles() {
   return [...(has('CLAUDE.md') ? ['CLAUDE.md'] : has('AGENTS.md') ? ['AGENTS.md'] : []),
     ...(fs.existsSync(rules) ? fs.readdirSync(rules).filter(r => !/^---\r?\n[\s\S]*?^paths:/m.test(fs.readFileSync(path.join(rules, r), 'utf8'))).map(r => '.claude/rules/' + r) : [])];
 }
+// The Klynt files an agent can open, with the lines that identify them. A doc counts as opened only when its text came back from a call that
+// names it: a wrong path, a refused call or a search that finds nothing is an attempt, not a read.
+const klyntDocs = ['docs', 'templates'].flatMap(d => { const dir = path.join(work, 'klynt', d); return !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { recursive: true }).map(String).filter(f => /\.(md|cs)$/.test(f))
+  .map(f => ({ name: d + '/' + f.replace(/\\/g, '/'), file: new RegExp('(^|[^\\w.-])' + path.basename(f).replace(/\./g, '\\.')), lines: fs.readFileSync(path.join(dir, f), 'utf8').split('\n').map(l => l.trim()).filter(l => l.length >= 40) })); });
 function logInfo(id) {
-  const reads = new Set(), globs = ruleGlobs(), cwd = path.join(work, id); let result = {}, testBefore = false, step = 0;
+  const opened = new Set(), named = new Set(), calls = {}, globs = ruleGlobs(), cwd = path.join(work, id); let result = {}, testBefore = false, step = 0;
   const instructions = { scopedLoadedAt: -1, firstApiEditAt: -1, secondReads: [], mentions: 0, firstMention: '' };
   for (const line of fs.readFileSync(path.join(work, 'logs', id + '.jsonl'), 'utf8').split('\n')) {
     let o; try { o = JSON.parse(line); } catch { continue; }
@@ -208,10 +214,16 @@ function logInfo(id) {
       if (o.type === 'assistant' && part.type === 'text' && ruleMention.test(part.text)) {
         if (!instructions.mentions++) instructions.firstMention = part.text.match(new RegExp('.{0,80}' + ruleMention.source + '.{0,80}', 'i'))?.[0] ?? '';
       }
+      if (part.type === 'tool_result' && !part.is_error && calls[part.tool_use_id]) {
+        const back = typeof part.content === 'string' ? part.content : (part.content ?? []).map(c => c.text ?? '').join('');
+        for (const d of klyntDocs) if (d.file.test(calls[part.tool_use_id]) && d.lines.some(l => back.includes(l))) opened.add(d.name);
+      }
       if (part.type !== 'tool_use') continue;
       step++;
       const text = JSON.stringify(part.input ?? {}).replace(/\\\\/g, '/');
-      for (const m of text.matchAll(/(?:docs|templates)\/[\w./-]+\.(?:md|cs)/g)) reads.add(m[0]);
+      for (const m of text.matchAll(/(?:docs|templates)\/[\w./-]+\.(?:md|cs)/g)) named.add(m[0]);
+      if (part.name === 'Glob' || /\bfind\b/.test(text)) for (const d of klyntDocs) if (d.file.test(text)) named.add(d.name);   // a search by file name
+      calls[part.id] = text;
       if (/test-before/.test(text)) testBefore = true;
       if (/AGENTS\.md|CLAUDE\.md|\.claude\/+rules/i.test(text)) instructions.secondReads.push(`${part.name}: ${text.slice(0, 100)}`);
       const file = ['Read', 'Write', 'Edit'].includes(part.name) && part.input?.file_path ? path.relative(cwd, part.input.file_path).replace(/\\/g, '/') : '';
@@ -222,7 +234,7 @@ function logInfo(id) {
   instructions.scopedRules = globs.length > 0; instructions.atLaunch = launchFiles();
   instructions.loadedBeforeFirstApiEdit = instructions.scopedLoadedAt > 0 && (instructions.firstApiEditAt < 0 || instructions.scopedLoadedAt < instructions.firstApiEditAt);
   const u = result.usage ?? {};
-  return { docs: [...reads], testBefore, instructions, cost: +(result.total_cost_usd || 0).toFixed(2), minutes: +((result.duration_ms || 0) / 60000).toFixed(1), turns: result.num_turns,
+  return { docs: [...opened], docsNotReached: [...named].filter(d => !opened.has(d)), testBefore, instructions, cost: +(result.total_cost_usd || 0).toFixed(2), minutes: +((result.duration_ms || 0) / 60000).toFixed(1), turns: result.num_turns,
     inputTokens: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), outputTokens: u.output_tokens || 0,
     tokens: { fresh: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, output: u.output_tokens || 0 },
     mismatch: (result.result || '').split('\n').filter(l => /mismatch/i.test(l)).map(l => l.trim()).slice(0, 3) };
@@ -263,6 +275,7 @@ async function grade(job) {
   const suite = t.suite && t.passed > 0, pass = suite && !leak.length && !apiDoc;   // the project starts empty: it must bring its own passing tests
   return { ...job, pass, preregistered: pass, levels: levels(info, !leak.length, pass), suite, tests: t, leak, missingFolders: folders, openedApiDoc: apiDoc, ...info };
 }
+if (docsOnly) { for (const j of jobs) { const i = logInfo(j.id); console.log(JSON.stringify({ id: j.id, task: j.task, docs: i.docs, docsNotReached: i.docsNotReached })); } return; }
 (async () => {
   const grades = [], queue = jobs.slice();
   await Promise.all(Array.from({ length: parallel }, async () => { while (queue.length) { const g = await grade(queue.shift()); grades.push(g);

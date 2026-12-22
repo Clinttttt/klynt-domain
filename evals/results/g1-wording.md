@@ -54,6 +54,12 @@ A new decision, approved by the owner on 2026-12-22: $25 cap, of which this expe
 - `run.js` bounds each job by the budget left after the jobs still to start are reserved at $0.45, and never more than $1; the first bound is $0.95.
 - A job that the budget skips is reported as skipped. A run stopped at its bound counts.
 
+## On hold before any run (2026-12-22)
+
+- **The project is chosen.** N1 showed G1 in 0 of 3 runs, so the rule above picks the weak project. `C:\KlyntRuns\g1-w` is prepared; no job has started.
+- **The version is pinned.** Claude Code has since updated itself past 2.1.353. A kept copy of that version runs through `CLAUDE_EXE`, so the recorded baseline still applies.
+- **Why it waits.** In the recorded runs, G1 appeared only when the agent never saw `dotnet-api.md` (`known-gaps.md`). If a findable pointer fixes that, this wording may not be needed, and 10 runs could not prove its effect anyway.
+
 ## Results
 
-Pending.
+Not run.

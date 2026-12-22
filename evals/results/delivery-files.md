@@ -71,6 +71,8 @@ Graded by `evals/grade.js`. I also read every diff, and every verdict matched.
 | A1 | root `AGENTS.md` | **3 of 3** | 3 of 3 | 1 of 3 | $1.54 |
 | C4 | `CLAUDE.md` (placement ablation) | 5 of 6 | 6 of 6 | 3 of 6 | $2.63 |
 
+Correction (2026-12-22): the "Opened" column counted attempts. The doc's text reached the agent in 3 of 6 R1 runs, 1 of 3 A1 runs and 2 of 6 C4 runs; the other attempts looked in the wrong place. See `grader-changes.md`, Docs opened.
+
 - **R1:** x2 failed. It wrote the handler and the thin endpoint, but the cancelled check sat in the handler, while the entity method only set the quantity: the same failure as C4's x1. Since R1 stood at 2 of 3, it got 3 more runs, as the rule requires. The host stopped one of them (x6) for low memory before it produced a result. It was rerun, the way the evals rules treat runs the service ends.
 - **Every passing run** wrote a feature file with a thin endpoint, and a handler scoped to the current user that calls `Order.ChangeQuantity`, where the rule lives.
 - **Second reads:** no run opened `AGENTS.md`, `CLAUDE.md` or the rules file with a tool. In this fixture the rules arrived once, by loading.

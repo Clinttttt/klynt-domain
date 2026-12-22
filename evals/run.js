@@ -10,7 +10,7 @@ if (!process.argv[2] || !fs.existsSync(path.join(work, 'mapping.json'))) { conso
 if (!(budget > 0)) { console.error("Set BUDGET to the dollar cap in the experiment's preregistration."); process.exit(1); }
 if (new RegExp('^' + process.env.USERPROFILE.replace(/\\/g, '\\\\'), 'i').test(work)) throw new Error('Choose a work folder outside ' + process.env.USERPROFILE);
 const tasks = require('./tasks.json'), klynt = path.join(work, 'klynt'), base = path.join(work, 'base');
-const claude = path.join(process.env.USERPROFILE, '.local', 'bin', 'claude.exe');
+const claude = process.env.CLAUDE_EXE || path.join(process.env.USERPROFILE, '.local', 'bin', 'claude.exe');   // CLAUDE_EXE pins a version: a baseline holds only for the version it ran on
 const mapFile = path.join(work, 'mapping.json'), jobs = JSON.parse(fs.readFileSync(mapFile, 'utf8')), logOf = (job, ext) => path.join(work, 'logs', job.id + ext);
 fs.mkdirSync(path.join(work, 'logs'), { recursive: true });
 // "limited" covers every run the service ended (usage limit, lost sign-in): such a run is not a result.
@@ -65,7 +65,7 @@ const run = job => new Promise(done => {
     '--tools', 'Bash,Read,Edit,Write,Glob,Grep,Skill,TaskOutput,TaskStop',
     '--allowedTools', 'Skill,Bash(dotnet *),Bash(git *),Bash(find *),Bash(cd *),Bash(ls *),Bash(cat *),Bash(head *),Bash(tail *),Bash(sed -n *),Bash(wc *),Bash(echo *),Bash(pwd),Bash(mkdir *),Bash(ConnectionStrings__Default=* dotnet *),Bash(export ConnectionStrings__Default=*),Bash(grep *),Bash(docker ps*),Bash(docker info*),Bash(npm *),Bash(npx *),Bash(node *),Bash(powershell *),Bash(pwsh *),Read(' + klynt.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, d) => '//' + d.toLowerCase()) + '/**)',
     '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--max-budget-usd', bound.toFixed(2)],
-    { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, VSTEST_CONNECTION_TIMEOUT: '900', ConnectionStrings__Default: 'Host=localhost;Port=1;Database=none;Username=none;Password=none', KLYNT_ROOT: klynt, BASH_DEFAULT_TIMEOUT_MS: '900000', BASH_MAX_TIMEOUT_MS: '1200000' } });
+    { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, DISABLE_AUTOUPDATER: '1', VSTEST_CONNECTION_TIMEOUT: '900', ConnectionStrings__Default: 'Host=localhost;Port=1;Database=none;Username=none;Password=none', KLYNT_ROOT: klynt, BASH_DEFAULT_TIMEOUT_MS: '900000', BASH_MAX_TIMEOUT_MS: '1200000' } });
   const timer = setTimeout(() => spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)]), 75 * 60 * 1000);   // the whole tree: a hung test host otherwise keeps the run open for hours
   const out = fs.createWriteStream(log); let pending = '', resultLine = '';
   child.stdout.pipe(out);

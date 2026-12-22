@@ -24,7 +24,7 @@ Experiments on Klynt's own instructions: does a change to the skill or a doc cha
    - the budget.
 2. Make one folder per variant, outside your home folder:
    `node evals/prepare.js C:\KlyntRuns\<name>-a --fixture weak-api --jobs usecase:3 --skill <variant SKILL.md> [--file <source>=CLAUDE.md]`.
-3. Run it: `$env:BUDGET = '5'; node evals/run.js C:\KlyntRuns\<name>-a`. Run it again after a usage-limit stop; finished jobs are kept.
+3. Run it: `$env:BUDGET = '5'; node evals/run.js C:\KlyntRuns\<name>-a`. To compare with recorded runs, set `CLAUDE_EXE` to the Claude Code version they used. Run it again after a usage-limit stop; finished jobs are kept.
 4. Grade it: `node evals/grade.js C:\KlyntRuns\<name>-a`. Read every diff the grader passes or fails before you rely on the grade.
 5. Add the results under the preregistration, failed runs included.
 
