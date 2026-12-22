@@ -30,7 +30,7 @@ function build(kind, dest) {
     for (const f of ['src/Shop.Api/Modules/Orders/OrderEndpoints.cs', 'src/Shop.Api/Modules/Accounts/Features', 'tests/Shop.Api.Tests/AccountsTests.cs', 'tests/Shop.Api.Tests/OrdersTests.cs'])
       fs.rmSync(path.join(dest, f), { recursive: true });
   if (kind === 'mixed') {
-    fs.cpSync(path.join(__dirname, 'fixtures', 'mixed'), dest, { recursive: true });
+    fs.cpSync(path.join(__dirname, 'fixtures', 'mixed'), dest, { recursive: true, filter: f => !/[\\/](bin|obj)$/.test(f) });   // an editor may have restored the project here
     const edit = (file, from, to) => { const f = path.join(dest, file), text = fs.readFileSync(f, 'utf8'); if (!text.includes(from)) throw new Error(`${file}: missing ${from}`); fs.writeFileSync(f, text.replace(from, to)); };
     edit('Directory.Packages.props', '<ItemGroup>', '<ItemGroup>\n    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />\n    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />');
     edit('Shop.Api.slnx', '<Project Path="src/Shop.Api/Shop.Api.csproj" />', '<Project Path="src/Shop.Api/Shop.Api.csproj" />\n    <Project Path="src/Shop.Desktop/Shop.Desktop.csproj" />');

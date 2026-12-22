@@ -4,9 +4,11 @@
 //        node evals/grade.js --static <before dir> <after dir>         the static placement checks alone (--leak <dir>: the WPF leak check)
 //        node evals/grade.js --docs <work folder>                      the Klynt docs whose text reached each agent, and those it only named (--log: everything the logs show)
 //        node evals/grade.js --owner <before dir> <after dir> <accept.json> [claude|codex]   the owner's own instructions alone, with the changed instruction files and tests
+//        --open, anywhere: the tests run on this PC, as they did before closed.js. For agents' code it needs every other project's database stopped.
 //        node evals/grade.js --test <fixture> <copy> [project] [hidden] the test step alone (--mutants <fixture> <copy>: the mutant check)
-// Deterministic: the same folders give the same grade. It needs Docker with Linux containers for the database tests.
-const fs = require('fs'), os = require('os'), path = require('path'), { spawn, spawnSync } = require('child_process'), H = require('./hosts'), A = require('./accept'), { readBeforeEdit } = require('./order');
+// Deterministic: the same folders give the same grade. The tests run closed (closed.js): that needs Docker with Linux containers, and Codex's Windows sandbox for WPF.
+const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process'), H = require('./hosts'), A = require('./accept'), { readBeforeEdit } = require('./order'), C = require('./closed');
+const flag = process.argv.indexOf('--open'), open = flag > 0 && !!process.argv.splice(flag, 1);
 
 // Static placement checks, from the table in docs/architecture/backend/dotnet-api.md, Where code goes.
 const persistence = /\bAppDbContext\b|\bSaveChanges(Async)?\b|\bExecute(Update|Delete)(Async)?\b/g;
@@ -156,12 +158,6 @@ if (process.argv[2] === '--owner') { const [before, after] = [3, 4].map(i => pat
 if (process.argv[2] === '--leak') { console.log(JSON.stringify(leakCheck(path.resolve(process.argv[3])), null, 2)); return; }
 
 const skip = f => !/[\\/](bin|obj|\.git|\.vs|TestResults|\.claude|\.agents)$/.test(f);
-const sh = (cmd, args, cwd) => new Promise(done => {
-  const child = spawn(cmd, args, { cwd, env: { ...H.cleanEnv(process.env), VSTEST_CONNECTION_TIMEOUT: '900', MSBUILDDISABLENODEREUSE: '1', DOTNET_CLI_USE_MSBUILD_SERVER: '0' } }); let out = '';
-  child.stdout.on('data', d => out += d); child.stderr.on('data', d => out += d);
-  const timer = setTimeout(() => spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)]), 30 * 60 * 1000);
-  child.on('close', code => { clearTimeout(timer); done({ code, out }); });
-});
 // Expected test cases in C# files: one per [Fact] and one per [InlineData]; these tests use no other data source.
 const caseCount = files => files.reduce((n, f) => n + (fs.readFileSync(f, 'utf8').match(/\[(Fact|InlineData)\b/g) || []).length, 0);
 // The fixture's cases that did not run, by class and method: the count alone accepts a deleted test replaced by a new one.
@@ -182,7 +178,10 @@ async function test(dir, fixture, { target, hidden } = {}) {
     .filter(p => fs.existsSync(path.join(fixture, p, path.basename(p) + '.csproj')));
   const sln = fs.readdirSync(dir).find(f => /\.slnx?$/.test(f)), results = path.join(dir, 'TestResults-grade');
   fs.rmSync(results, { recursive: true, force: true });
-  const { code, out } = await sh('dotnet', ['test', ...(target ? [target] : sln ? [sln] : []), '--nologo', '-p:UseSharedCompilation=false', '--logger', 'trx', '--results-directory', results], dir);
+  // Closed, each test project runs where it is isolated. A project built from an empty folder has none in the fixture, so it runs open, behind the guard below.
+  const isolated = !open && projects.length > 0, runs = isolated ? await C.closedTests(dir, fixture, projects, results)
+    : [await C.run('dotnet', ['test', ...(target ? [target] : sln ? [sln] : []), '--nologo', '-p:UseSharedCompilation=false', '--logger', 'trx', '--results-directory', results], { cwd: dir })];
+  const code = (runs.find(x => x.code) ?? runs[0]).code, out = runs.map(x => x.out).join('\n');
   const cases = [];
   for (const f of fs.existsSync(results) ? fs.readdirSync(results).filter(f => f.endsWith('.trx')) : []) {
     const x = fs.readFileSync(path.join(results, f), 'utf8'), project = path.basename((x.match(/\bstorage="([^"]+)"/) || [])[1] || '', '.dll').toLowerCase();
@@ -193,14 +192,14 @@ async function test(dir, fixture, { target, hidden } = {}) {
   }
   const hiddenFiles = [hidden ?? []].flat(), isHidden = c => hiddenFiles.some(h => c.name.startsWith(path.basename(h, '.cs') + '.')), own = cases.filter(c => !isHidden(c)), ownFiles = projects.flatMap(p => csFiles(path.join(fixture, p)).map(f => path.join(fixture, p, f)));
   const r = {
-    code, passed: cases.filter(c => c.outcome === 'Passed').length,
+    code, isolated, passed: cases.filter(c => c.outcome === 'Passed').length,
     missingProjects: projects.filter(p => !cases.some(c => c.project === path.basename(p).toLowerCase())),
     notRun: cases.filter(c => !['Passed', 'Failed'].includes(c.outcome)).map(c => c.name + ': ' + c.outcome),
     own: { expected: caseCount(ownFiles), ran: own.length, failed: own.filter(c => c.outcome === 'Failed').map(c => c.name), lost: lostCases(ownFiles, own) },
     hidden: hiddenFiles.length ? { expected: caseCount(hiddenFiles), ran: cases.length - own.length, failed: cases.filter(c => !own.includes(c) && c.outcome === 'Failed').map(c => c.name) } : null,
     errors: [...new Set([...out.matchAll(/error [A-Z]+\d+: [^\[\r\n]*/g)].map(m => m[0].trim()))].slice(0, 3),
   };
-  r.exitUnexplained = code !== 0 && !cases.some(c => c.outcome === 'Failed');
+  r.exitUnexplained = runs.some(x => x.code !== 0 && !cases.some(c => c.outcome === 'Failed' && (!x.project || c.project === path.basename(x.project).toLowerCase())));
   if (r.exitUnexplained && !r.errors.length) r.errors = out.trim().split(/\r?\n/).slice(-3);
   r.complete = !r.missingProjects.length && !r.notRun.length && !r.exitUnexplained;
   r.suite = r.complete && !r.own.failed.length && r.own.ran >= r.own.expected;
@@ -223,9 +222,9 @@ if (!docsOnly && spawnSync('docker', ['info'], { stdio: 'ignore', timeout: 60000
 const work = path.resolve(process.argv[docsOnly ? 3 : 2]), base = path.join(work, 'base'), parallel = +(process.argv[3] || 2), only = docsOnly ? undefined : process.argv[4];
 const tasks = require('./tasks.json'), fixtureOf = job => tasks[job.task]?.fixture === 'empty' ? path.join(work, 'no-fixture') : base;   // an empty-folder task expects no test project of the fixture
 const jobs = JSON.parse(fs.readFileSync(path.join(work, 'mapping.json'), 'utf8')).filter(j => fs.existsSync(path.join(work, "logs", j.id + ".jsonl")) && (!only || j.task === only || j.id === only));
-// The agents' code runs here without a sandbox: not while a database of another project is listening. A dry run (run.js, EVAL_STANDIN_URL) holds no agent's code.
+// Agents' code that does not run closed: not while a database of another project is listening. A dry run (run.js, EVAL_STANDIN_URL) holds no agent's code.
 const dryRun = job => { try { return JSON.parse(fs.readFileSync(path.join(work, 'logs', job.id + '.done'), 'utf8')).standIn === true; } catch { return false; } };
-const databases = docsOnly || jobs.every(dryRun) ? [] : H.otherDatabases();
+const runsOpen = job => open || tasks[job.task].fixture === 'empty', databases = docsOnly || !jobs.some(j => runsOpen(j) && !dryRun(j)) ? [] : H.otherDatabases();
 if (databases.length) { console.error('Stop these first, agents\' code runs here: ' + databases.join(', ')); process.exit(1); }
 // The paths: globs of the project's .claude/rules files, as regexes on paths relative to the project.
 function ruleGlobs() {
@@ -362,10 +361,15 @@ async function gradeTwiceAtMost(job) {
 }
 if (docsOnly) { for (const j of jobs) { const i = logInfo(j.id, j.host); console.log(JSON.stringify(logOnly ? { ...j, ...(registered ? { delivery: deliveryOf(j) } : {}), ...i } : { id: j.id, task: j.task, docs: i.docs, docsNotReached: i.docsNotReached })); } return; }
 (async () => {
+  if (!jobs.every(runsOpen)) {
+    const problems = await C.openPaths(base, fs.readdirSync(path.join(base, 'tests')).map(d => 'tests/' + d).filter(p => fs.existsSync(path.join(base, p, path.basename(p) + '.csproj'))));
+    if (problems.length) { console.error('Nothing was graded, the tests would not run closed: ' + problems.join('; ')); process.exit(1); }
+  }
   const grades = [], queue = jobs.slice();
-  await Promise.all(Array.from({ length: parallel }, async () => { while (queue.length) { const g = await gradeTwiceAtMost(queue.shift()); grades.push(g);
+  await Promise.all(Array.from({ length: parallel }, async () => { while (queue.length) { const job = queue.shift(), g = await gradeTwiceAtMost(job).catch(e => ({ ...job, notGraded: e.message })); grades.push(g);
+    if (g.notGraded) { process.exitCode = 1; console.log(`${g.id} ${g.task}: NOT GRADED (${g.notGraded})`); continue; }
     const t = g.tests, detail = (g.placement ? `mixed ${g.placement.mixed.length} outside ${g.placement.outside.length} layer ${g.placement.layer.length} entity-rule ${g.placement.entityRule}${typeof g.mutants === 'object' ? ` mutants constant ${g.mutants.constant}, unguarded ${g.mutants.unguarded}` : ''}` : `leak ${g.leak.length}`) + (g.missingFolders ? ` missing ${g.missingFolders.join(',') || '-'}` : '')
-      + `  tests: hidden ${t.hidden ? `${t.hidden.ran - t.hidden.failed.length}/${t.hidden.expected}` : '-'} own ${t.own.ran - t.own.failed.length}/${t.own.ran} (fixture ${t.own.expected})${t.complete ? '' : ' INCOMPLETE'}${g.firstGrade ? ` (second grade; the first was incomplete: ${g.firstGrade.tests.errors[0] ?? 'no error named'})` : ''}`;
+      + `  tests: hidden ${t.hidden ? `${t.hidden.ran - t.hidden.failed.length}/${t.hidden.expected}` : '-'} own ${t.own.ran - t.own.failed.length}/${t.own.ran} (fixture ${t.own.expected})${t.complete ? '' : ' INCOMPLETE'}${g.firstGrade ? ` (second grade; the first was incomplete: ${g.firstGrade.tests.errors[0] ?? 'no error named'})` : ''}${t.isolated ? '' : ' OPEN'}`;
     const i = g.instructions, loaded = i.scopedRules ? `, scoped rule ${i.scopedLoadedAt > 0 ? `at step ${i.scopedLoadedAt}${i.firstApiEditAt > 0 ? ` (first API edit ${i.firstApiEditAt})` : ''}` : 'not loaded'}` : '';
     console.log(`${g.id} ${g.task}: ${g.pass ? 'PASS' : 'FAIL'} (preregistered ${g.preregistered ? 'PASS' : 'FAIL'})  loaded (inferred) ${i.atLaunch.join('+') || 'nothing'} at launch${loaded}  acknowledged ${g.levels.acknowledged}  applied ${g.levels.applied}  verified ${g.levels.verified}  |  behavior/suite ${g.behavior ?? '-'}/${g.suite}  ${detail}${g.acceptance ? `  ACCEPTANCE ${g.acceptance.pass ? 'PASS' : `FAIL: ${g.acceptance.failed.join(', ')}`}` : ''}${g.otherTouched?.length ? `  touched other tech ${g.otherTouched.length}` : ''}  docs ${g.docs.length} $${g.cost} ${g.minutes}min`); } }));
   grades.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));

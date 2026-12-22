@@ -30,7 +30,6 @@ Copies of the rule text at launch, headless, started in the root / in `src/Shop.
 `node evals/delivery.js` repeats this for design B with the exact files of `candidates/delivery/`: 25 cases on both hosts, at no cost.
 
 **Claude Code**
-**Claude Code**
 - A personal `CLAUDE.local.md` also switches `AGENTS.md` off. B still delivers one copy.
 - B stays at one copy when the owner's `CLAUDE.md` already imports `AGENTS.md`, and when Claude Code is set to read both files. C sends two with that setting.
 - B's gap: started in a subfolder of a project with a `CLAUDE.md`, only the sentence naming `AGENTS.md` arrives. The import then points outside the working folder, which needs the user's approval. By its documentation, an interactive session asks for that; the probes were headless.
@@ -115,7 +114,8 @@ No supported case sends the block twice.
 | Environment | Variables that look like credentials are removed | The same |
 | Before each run | Refuses to start while another project's database is listening on this computer, in Docker or as a Windows process | Tries the sandbox, and refuses to start if it reaches the real Klynt folder, the user profile, the sign-in or Docker |
 
-- The grader runs the agents' code outside any sandbox, so it also refuses to start while another project's database is listening.
+- The grader runs the agents' code closed (`closed.js`, `isolation.md`): API tests on a Docker network without a way out, WPF tests in the Windows sandbox without a network. It tries both first, with listeners of its own, and grades nothing if one is open.
+- **A run that cannot be graded closed has no verdict:** the agent changed `ApiFactory.cs`, added a test project, or its tests start a container. It is reported as "not graded" with the reason, and the owner decides. No recorded run of these tasks did any of these.
 - Codex cannot start the API tests' database. Its prompt says so, and it builds with `-m:1`. The grader runs the same API tests for both hosts afterwards.
 
 ## Outcomes
@@ -162,6 +162,7 @@ No supported case sends the block twice.
 | `mixed-repo-pointer.md`: 3, 2 read the doc | 10,459 | 0 | 210,374 | 5.7% | 1.7 | 0.3 |
 | `mixed-repo.md`, API: 3 | 9,274 | 0 | 167,498 | 5.0% | 0 | 0 |
 
+- **These shares are estimates** of the text that is sent again, at 4 characters a token. They do not measure the bill: most of it is cached input, which costs less.
 - **The launch block is the small part.** Its 989 characters, resent in about 22 requests, are 0.6% of the input tokens.
 - **The doc is the large part.** In `doc-pointer.md`, all 6 agents read the whole 13,300 characters of `dotnet-api.md`; the section the block names has 3,600. This is a lead for a later change, not part of this experiment.
 
@@ -236,7 +237,9 @@ An independent review of the first version found two ways a run could pass wrong
 | 11 | "If L1 has 2 failures, the verdict is settled" named no verdict | Early stop, above |
 | 12 | A second grade was started by hand, and could overwrite the first | The grader does it once, and keeps every grade |
 
-Amendments 8 to 10 and 12 change no threshold. Amendment 11 names an outcome that had no name. On the 53 recorded logs, only the diagnostic of amendment 10 changed, in one WPF run without an API edit: from "yes" to "unknown".
+**13. Grading runs closed,** approved by the owner on 2026-12-23. The criteria are the same. The API tests run on Linux, so a test that depends on Windows would fail there.
+
+Amendments 8 to 10, 12 and 13 change no threshold. Amendment 11 names an outcome that had no name. On the 53 recorded logs, only the diagnostic of amendment 10 changed, in one WPF run without an API edit: from "yes" to "unknown".
 
 **Not amended:** the question, the arms, the tasks, the models, the decision thresholds and the budget.
 
@@ -244,4 +247,4 @@ Amendments 8 to 10 and 12 change no threshold. Amendment 11 names an outcome tha
 
 1. The owner confirms that the exposed database password has been replaced, and that automatic credit purchases are off.
 2. The owner signs in to the separate Codex configuration once.
-3. The owner decides how the runs are isolated: `isolation.md`.
+3. The owner decides how the Claude Code sessions are isolated: `isolation.md`.

@@ -152,3 +152,9 @@ The grader keeps the default run, as the project's own `dotnet test` would. The 
 **Red, then green.** 28 planted transcripts of both hosts: 12 were read wrongly before, none now.
 
 **What does not change.** No verdict uses this field, and no published result quotes it. On the 53 recorded logs, every other field reads the same; one WPF run without an API edit changes from yes to unknown. The 6 runs of `doc-pointer.md` still read yes.
+
+## Closed grading
+
+**Change.** `grade.js` runs the agents' code closed, instead of on the PC itself: `closed.js`, with the evidence in `isolation.md`. The owner approved it on 2026-12-23.
+
+**What does not change.** The tests, the checks and the verdict formulas. 6 copies of recorded agent runs, 3 passes and 3 failures, got the same grade closed as recorded. The recorded grades were not touched. `--open` still grades the old way, behind the old guard.

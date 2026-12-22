@@ -4,3 +4,5 @@ _archive/
 # Build output if the starter is opened in place
 starter/**/bin/
 starter/**/obj/
+evals/**/bin/
+evals/**/obj/

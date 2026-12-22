@@ -16,6 +16,7 @@ Experiments on Klynt's own instructions: does a change to the skill or a doc cha
 | `delivery.js` | What each installed host really sends to its model at launch, for a project with and without owner instructions. Free: no model runs. |
 | `standin.js` | A local stand-in for both model APIs. With its address in `EVAL_STANDIN_URL`, `run.js` rehearses a whole run with scripted tool calls. |
 | `grade.js` | Grades behavior (hidden tests), the project's own suite (complete runs only: every test project reported, nothing skipped, the exit code explained), placement (static checks and the entity-rule test) and leaks between technologies. Reports `preregistered`, the outcomes the experiments registered, beside the strict `pass`, and whether the agent's own tests catch two wrong versions of its change (measured, not gated). Keeps four levels apart: loaded (inferred), acknowledged, applied, verified. Lists the docs each agent opened, what Klynt's text cost over the whole run, repeated reads, corrective work, cost and tokens. |
+| `closed.js` | Where the graded tests run: API tests on a closed Docker network with their own PostgreSQL, WPF tests in Codex's Windows sandbox without a network. It checks both before a grade, and what cannot run closed is not graded. |
 | `budget.js` | The runner's budget arithmetic, in whole micro-dollars, with its own checks. |
 | `tasks.json` | Task prompts: `usecase` changes an order's quantity; `usecase-bare` does it as the API's first endpoint; `desktop-mixed` does it in the WPF app of the mixed project; `desktop` builds a WPF notes app from an empty folder. |
 | `candidates/` | Texts under test: skill variants, and the delivery files of `results/host-delivery.md`. |
@@ -36,8 +37,8 @@ Experiments on Klynt's own instructions: does a change to the skill or a doc cha
    The criteria say what Klynt's block must deliver (`candidates/delivery/accept-n.json`), or that the folder is a control without one (`accept-control.json`).
 3. Run it: `$env:BUDGET = '5'; node evals/run.js C:\KlyntRuns\<name>-a`. To compare with recorded runs, set `CLAUDE_EXE` to the Claude Code version they used. Run it again after a usage-limit stop; finished jobs are kept. Under a tight budget, keep it to one job at a time: jobs side by side share the budget unevenly.
    - Codex: add `--host codex` in step 2, and sign in once to its separate configuration: `$env:CODEX_HOME = 'C:\KlyntRuns\codex-home'; codex login`. It has no spending limit per run, so its jobs go one at a time.
-   - Claude Code runs and grading do not start while another project's database is listening on this computer.
-4. Grade it: `node evals/grade.js C:\KlyntRuns\<name>-a`. Read every diff the grader passes or fails before you rely on the grade.
+   - Claude Code runs do not start while another project's database is listening on this computer.
+4. Grade it: `node evals/grade.js C:\KlyntRuns\<name>-a`. The tests run closed, so other projects' databases can stay up. The `desktop` task and `--open` run on the PC itself, and then the grader refuses while one is listening. Read every diff the grader passes or fails before you rely on the grade.
 5. Add the results under the preregistration, failed runs included.
 
 ## Rules

@@ -6,9 +6,12 @@
 # a constant stored for every accepted value fails the hidden tests, and the mutant check tells covering tests from none and gives no credit to hidden tests or to the fixture's own tests.
 # the runner gives an agent no credential, keeps its budget over restarts and refuses a wrong delivery setup, the lock refuses databases of other projects, and a broken owner instruction fails its check.
 # What each installed host sends to its model is checked by delivery.js, which needs both hosts.
+# The API tests run on a closed Docker network and the WPF tests in Codex's Windows sandbox, as in a real grade (closed.js); without Codex, as in CI, the WPF tests of these references run openly.
 # Needs the .NET 10 SDK and Node. Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
 $failed = 0
+$codex = if ($env:CODEX_EXE) { $env:CODEX_EXE } else { Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin\codex.exe' }
+$sandbox = Test-Path -LiteralPath $codex
 function Check([string]$name, [bool]$ok, $output) {
     if ($ok) { Write-Output "PASS: $name" } else { Write-Output "FAIL: $name"; $output | Write-Output; $script:failed++ }
 }
@@ -23,7 +26,7 @@ function Invoke-GradeTest([string]$fixture, [string]$copy, [string]$project, [st
     $testDir = Join-Path $copy $(if ($project -eq '-') { 'tests\Shop.Api.Tests' } else { $project })
     foreach ($h in $hidden) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot "hidden\$h") -Destination $testDir }
     try {
-        $gradeArgs = @('--test', $fixture, $copy, $project) + @($hidden | ForEach-Object { Join-Path $PSScriptRoot "hidden\$_" })
+        $gradeArgs = @('--test', $fixture, $copy, $project) + @($hidden | ForEach-Object { Join-Path $PSScriptRoot "hidden\$_" }) + $(if ($project -ne '-' -and -not $sandbox) { '--open' })
         $json = node (Join-Path $PSScriptRoot 'grade.js') @gradeArgs | Out-String
     } finally {   # the copy stays a reference: a later step, such as the mutant check, must not run the hidden tests as its own
         foreach ($h in $hidden) { Remove-Item -LiteralPath (Join-Path $testDir $h) -Force -ErrorAction SilentlyContinue }
@@ -67,7 +70,7 @@ $output = node (Join-Path $PSScriptRoot 'run-check.js') 2>&1 | ForEach-Object { 
 Check 'the runner holds its budget over limits, kills and restarts, and starts no model on a wrong, missing or undeclared delivery setup, in both hosts' ($LASTEXITCODE -eq 0) $output
 
 $output = node (Join-Path $PSScriptRoot 'grade-check.js') 2>&1 | ForEach-Object { "$_" }
-Check 'the grader grades an incomplete run once more, lets a completed grade stand, and never overwrites a grade' ($LASTEXITCODE -eq 0) $output
+Check 'the grader grades an incomplete run once more, lets a completed grade stand, never overwrites a grade, and runs nothing when it cannot run closed' ($LASTEXITCODE -eq 0) $output
 
 $output = node (Join-Path $PSScriptRoot 'order.js') 2>&1 | ForEach-Object { "$_" }
 Check 'a doc read counts as before the first edit only when its text came back first; a shell command that may have edited makes it unknown' ($LASTEXITCODE -eq 0) $output
@@ -231,6 +234,8 @@ try {
     Check 'a crashed test host fails the run, whatever partial output it left' (-not $t.R.complete -and -not $t.R.suite -and -not $t.R.behavior) $t.Json
 
     if (Test-Docker) {
+        $output = node (Join-Path $PSScriptRoot 'closed.js') $(if ($sandbox) { $mixed } else { $weak }) 2>&1 | ForEach-Object { "$_" }
+        Check 'graded tests reach no other container, port of this PC, Docker VM or internet; an open network is noticed, a changed ApiFactory.cs is refused, and a stopped run leaves nothing behind' ($LASTEXITCODE -eq 0) $output
         Copy-Project $weak (Join-Path $root 'weak-run')
         $t = Invoke-GradeTest $weak (Join-Path $root 'weak-run') '-' 'HiddenQuantity.cs'
         Check 'the hidden test fails 6 of 8 checks on the weak project, and the project''s own tests pass' ($t.R.hidden.ran -eq 8 -and $t.R.hidden.failed.Count -eq 6 -and $t.R.suite) $t.Json

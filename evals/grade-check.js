@@ -1,12 +1,13 @@
-// Does grade.js keep every grade, and grade an incomplete test run once more, never a completed one?
+// Does grade.js keep every grade, grade an incomplete test run once more, never a completed one, and run no agent's code when it cannot run closed?
 // The real grader on throwaway folders, with a fake `dotnet test` that reports planned results. No Docker, no build.
 // Usage: node evals/grade-check.js   Test-KlyntEvals.ps1 calls it.
 const cp = require('child_process'), fs = require('fs'), path = require('path');
 
 if (require.main !== module) {   // loaded into grade.js before it starts
   const real = { ...cp }, plan = path.join(process.env.GRADE_CHECK, 'plan.json');
-  cp.spawnSync = (exe, args, o) => ['docker', 'tasklist'].includes(exe) ? { status: 0, stdout: '' } : real.spawnSync(exe, args, o);
+  cp.spawnSync = (exe, args, o) => ['docker', 'tasklist'].includes(exe) ? { status: 0, stdout: args[0] === 'ps' && fs.existsSync(path.join(process.env.GRADE_CHECK, 'database')) ? 'other-db|postgres:17|0.0.0.0:5433->5432/tcp|' : '' } : exe === 'fake-codex' ? { status: 1, stdout: '', stderr: '' } : real.spawnSync(exe, args, o);
   cp.spawn = (exe, args, o) => {
+    if (exe === 'fake-codex') return real.spawn(process.execPath, ['-e', 'process.exit(1)'], { ...o, cwd: undefined });   // a sandbox that does not start
     if (exe !== 'dotnet') return real.spawn(exe, args, o);
     const steps = JSON.parse(fs.readFileSync(plan, 'utf8')), outcome = steps.shift(), dir = args[args.indexOf('--results-directory') + 1]; fs.writeFileSync(plan, JSON.stringify(steps));
     if (outcome !== 'none') { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.trx'), `<UnitTest storage="c:\\shop.desktop.tests.dll" /><UnitTestResult testName="Shop.Desktop.Tests.OldTests.Works" outcome="${outcome}" />`); }
@@ -22,9 +23,9 @@ if (require.main !== module) {   // loaded into grade.js before it starts
     if (accept) put(path.join(work, 'accept.json'), '{"delivery":"none","owner":null}');
     return work;
   }
+  const start = (work, plan, ...options) => { put(path.join(work, 'plan.json'), JSON.stringify(plan)); return cp.spawnSync(process.execPath, ['--require', __filename, path.join(__dirname, 'grade.js'), work, '1', ...options], { encoding: 'utf8', env: { ...process.env, GRADE_CHECK: work, CODEX_EXE: 'fake-codex' } }); };
   function grade(work, plan) {   // the grades, and how many planned test runs were left unused
-    put(path.join(work, 'plan.json'), JSON.stringify(plan));
-    const r = cp.spawnSync(process.execPath, ['--require', __filename, path.join(__dirname, 'grade.js'), work, '1'], { encoding: 'utf8', env: { ...process.env, GRADE_CHECK: work } });
+    const r = start(work, plan, '--open');
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
     return { grade: JSON.parse(fs.readFileSync(path.join(work, 'grades.json'), 'utf8'))[0], left: JSON.parse(fs.readFileSync(path.join(work, 'plan.json'), 'utf8')).length, out: r.stdout };
   }
@@ -39,6 +40,11 @@ if (require.main !== module) {   // loaded into grade.js before it starts
     assert(kept.length === 1 && JSON.parse(fs.readFileSync(path.join(work, kept[0]), 'utf8'))[0].tests.own.failed.length === 1, 'grading again keeps the earlier grade in its own file');
     r = grade(folder(false), ['none', 'Passed']);
     assert(r.left === 1 && !r.grade.firstGrade && !r.grade.acceptance, 'folders of earlier experiments are graded once, as before');
+    for (const [why, options, database] of [['the tests would not run closed', [], false], ['Stop these first', ['--open'], true]]) {
+      const work = folder(true); if (database) put(path.join(work, 'database'), '');
+      const r = start(work, ['Passed'], ...options);
+      assert(r.status === 1 && r.stderr.includes(why) && !fs.existsSync(path.join(work, 'grades.json')) && JSON.parse(fs.readFileSync(path.join(work, 'plan.json'), 'utf8')).length === 1, `nothing runs and nothing is graded: ${why}\n${r.stdout}${r.stderr}`);
+    }
     console.log('grade checks passed');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
