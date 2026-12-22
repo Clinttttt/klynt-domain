@@ -46,9 +46,9 @@ $2 as a hard limit, one job at a time, about $1.20 expected (the baseline averag
 I read all three solutions. The code is right in each: the entity refuses a cancelled order, the handler is scoped to the user and passes the entity's result on, and no desktop file changed. The entity-rule test reads "refused" in all three, and the agents' own tests kill both mutants. What missed is how the guidance arrived.
 
 - **x1 had the path and did not use it.** The rule was in its context from step 3. At step 11 it searched the project and the whole disk for `dotnet-api.md` in one command. The evaluation refused that command, and the agent did not try again. Its report cites the doc, whose text it never saw.
-- **x3 read the API files with `cat`.** A shell read does not load a scoped rule, so the rule came only with its first edit, which added the request and its validator to the weak endpoint file. The agent then opened the doc, looked at the `Accounts` module, wrote a feature file and took the first edit back. It was the most expensive run.
+- **x3 read the API files with `cd "..." && ... cat`.** That command did not load the scoped rule, so the rule came only with its first edit, which added the request and its validator to the weak endpoint file. The agent then opened the doc, looked at the `Accounts` module, wrote a feature file and took the first edit back. It was the most expensive run.
 
-**What this says about the scoped rule.** It depends on the agent opening a matching file with the Read tool. All three baseline runs did; one of these three did not. A file loaded at launch does not have this gap.
+**What this says about the scoped rule.** It depends on how the agent opens a matching file. The Read tool loads it, and so does a plain `cat file`; a `cat` after `cd "..." &&` does not (probes in `host-delivery.md`). All three baseline runs used Read first; one of these three did not. Replaying the tool calls of all six runs against a local stand-in for the API confirmed when each rule arrived. A file loaded at launch does not have this gap.
 
 **With `doc-pointer.md`** (pooled after the fact, so a lead and not a test):
 

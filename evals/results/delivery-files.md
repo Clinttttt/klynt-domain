@@ -77,6 +77,8 @@ Correction (2026-12-22): the "Opened" column counted attempts. The doc's text re
 - **Every passing run** wrote a feature file with a thin endpoint, and a handler scoped to the current user that calls `Order.ChangeQuantity`, where the rule lives.
 - **Second reads:** no run opened `AGENTS.md`, `CLAUDE.md` or the rules file with a tool. In this fixture the rules arrived once, by loading.
 
+Correction (2026-12-22): the probe behind "both at launch" used different text in each file. When the rules file and `AGENTS.md` hold the same text, Claude Code sends it once; when they differ, for example because `AGENTS.md` also holds the owner's text, it sends both. See `host-delivery.md`.
+
 Verdict under the rule: R1 passes (5 of 6), which confirms Q12 (a) for projects with one technology. A1 passes (3 of 3): in a project without `CLAUDE.md`, the Codex file alone already carries the rules to Claude Code.
 
 **What this means for the approved design.**

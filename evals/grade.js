@@ -192,7 +192,7 @@ function ruleGlobs() {
 }
 // Four levels, kept apart. Loaded is inferred, never observed: the stream-json log does not show injected instructions.
 // Claude Code 2.1.353 loads CLAUDE.md, else AGENTS.md, and rules files without paths: at launch (probes in results/delivery-files.md);
-// a scoped rule loads when the agent reads, writes or edits a matching file, and a shell read does not load it.
+// a scoped rule loads when the agent reads, writes or edits a matching file. A plain `cat file` loads it too, which this inference misses (probes in results/host-delivery.md).
 // Acknowledged: the agent names the rules in its own text. Applied: the rule-specific code checks. Verified: every independent check.
 const ruleMention = /AGENTS\.md|CLAUDE\.md|klynt-dotnet-api|\.claude[\\/]rules|Code placement|Code under `?src\/Shop\.Api|data access belongs to the handler|project('s)? (rules|instructions)|Klynt\W{0,3}\.NET API|endpoint\/handler\/entity/i;
 function launchFiles() {
