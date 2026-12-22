@@ -1,6 +1,6 @@
 # A pointer that says where the doc is
 
-Proposed 2026-12-22. **Not approved and not run.** Sonnet 5 at medium effort, Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), headless runs confined to their own folders. Graded by the grader in `grader-changes.md`.
+Preregistered 2026-12-22, before any run, and approved by the owner the same day in place of the wording test in `g1-wording.md`. Sonnet 5 at medium effort, Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), headless runs confined to their own folders. Graded by the grader in `grader-changes.md`.
 
 **Question.** The short form ends with "More .NET placement rules: Klynt's `docs/architecture/backend/dotnet-api.md`". In the 18 runs with the rules in a project file, that doc's text reached the agent in 7. Does the agent reach it when the line also says where Klynt lives?
 
