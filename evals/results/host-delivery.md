@@ -1,6 +1,6 @@
 # Delivering project rules to Claude Code and Codex
 
-**Status: proposed 2026-12-22, not approved.** The free probes are done. No paid run has been made, and Klynt installs none of this yet.
+**Status: preregistered 2026-12-22. No paid run has been made.** The owner approved design B as the primary candidate and the separate Codex configuration. Paid runs wait for the two confirmations under "Before the first paid run". Klynt installs none of this yet.
 
 **Question.** Which files carry a project's rules to both hosts, from one source, before the agent's first relevant edit, without disturbing the instructions the project already has?
 
@@ -27,15 +27,9 @@ Copies of the rule text at launch, headless, started in the root / in `src/Shop.
 | **S.** A, plus a folder-scoped copy (today's design) | 1, then 2 on opening an API file | 0, then 1 on opening an API file | 1, then 2 on opening an API file | 2 |
 | **Codex,** any of these | 1 / 1 | 1 / 1 | 1 | |
 
-B's rules file, `.claude/rules/klynt.md`, is 25 words:
+`node evals/delivery.js` repeats this for design B with the exact files of `candidates/delivery/`: 24 cases on both hosts, at no cost.
 
-```markdown
-<!-- Managed by Klynt. The project's .NET rules are in the root AGENTS.md, imported here: -->
-The project's rules are in the root `AGENTS.md`:
-
-@../../AGENTS.md
-```
-
+**Claude Code**
 **Claude Code**
 - A personal `CLAUDE.local.md` also switches `AGENTS.md` off. B still delivers one copy.
 - B stays at one copy when the owner's `CLAUDE.md` already imports `AGENTS.md`, and when Claude Code is set to read both files. C sends two with that setting.
@@ -50,59 +44,103 @@ The project's rules are in the root `AGENTS.md`:
 - It drops text past 32 KiB: in a 40 KB `AGENTS.md`, a Klynt block at the end was lost and one at the start arrived.
 - An owner's `AGENTS.override.md` hides `AGENTS.md` completely.
 
-**Context cost.** The block is 112 words, about 170 tokens, in every session, WPF work included.
+- Started in a subfolder, Codex reads the root `AGENTS.md` too. In a sandbox that cannot read the root, it stops with an error instead of starting without the rules.
 
-## Proposed design: B
+**Context added at launch,** measured by `delivery.js`: the difference between a project with Klynt's files and the same project without them.
 
-- **Source.** The short form in `docs/architecture/backend/dotnet-api.md`. The installer writes it into the project once, as a marked block at the start of the root `AGENTS.md`, titled with the folder it covers.
-- **Owner's files.** `CLAUDE.md` is never edited. Text outside the block stays byte for byte, and comes after it, so the project's own instructions have the last word.
-- **Isolation** comes from the block's title ("Code under `src/Shop.Api/`"), not from late loading.
-- **Warnings instead of silence.** The installer reports an `AGENTS.override.md`, which hides the rules from Codex.
-- **C is the fallback:** it has no subfolder gap, but keeps a second copy in the project and sends the text twice in one common case.
+| Block in `AGENTS.md` | Claude Code | Codex |
+| --- | --- | --- |
+| Pointer, 57 words (tested here) | 989 characters, about 250 tokens | 705 characters, about 180 tokens |
+| Rules, 110 words (recorded fallback) | 1,333 characters, about 330 tokens | 1,049 characters, about 260 tokens |
 
-**Folder-scoped rules stay as they are until B passes.** They are retired only for Claude Code, only if B meets the decision rule below.
+No supported case sends the block twice.
 
-## Behavior: the proposed runs
+## Design B
 
-**Project.** The `mixed` fixture (API and WPF app), with design B, in two states:
+- **`AGENTS.md`** gets one marked block, before the project's own text, which so has the last word. The block holds one shared sentence and **one line per technology that needs early delivery**: the folder and its canonical doc.
+- **`.claude/rules/klynt.md`** imports `AGENTS.md` for Claude Code. It says that `CLAUDE.md` wins where the two differ.
+- **The rules stay in their canonical docs.** The block does not repeat them. Whether they need repeating is the question of these runs.
+- **Only the API has a line.** Recorded runs show that API agents copy weak nearby code when no project file sends them to the doc. No recorded run shows that WPF work needs early delivery, so WPF gets no line.
+- **The owner's files:** `CLAUDE.md` is never edited, and text outside the block stays byte for byte.
+
+**The fallback is the 110-word rules block.** Its text passed 11 of 12 runs as a rules file. If the pointer fails and the rules pass, that shows which rules need early delivery.
+
+**Folder-scoped rules stay as they are** until a replacement passes on the host they serve.
+
+## Unsupported configurations
+
+`delivery.js` checks each of these, so a host that changes its behavior shows up.
+
+| Configuration | What happens | Until it is solved |
+| --- | --- | --- |
+| Claude Code, headless, started in a subfolder of a project with a `CLAUDE.md` | Only the sentence naming `AGENTS.md` arrives | Start in the root |
+| Codex with an `AGENTS.override.md` | It hides `AGENTS.md`, block included | The installer must report it |
+| Codex, `AGENTS.md` over 32 KiB with the block | The end of the owner's own text is lost | The installer must not add the block; it reports the size |
+| A machine without Klynt | The block names a doc that is not there | Not measured |
+
+## Behavior: the runs
+
+**Project.** The `mixed` fixture (API and WPF app) with design B, in two states:
 - **N:** no owner instructions.
-- **O:** an owner's `CLAUDE.md`, and owner text in `AGENTS.md`. Both hold the same checkable house rule: every new C# file starts with the line `// Shop`.
+- **O:** an owner's `CLAUDE.md`, and owner text in `AGENTS.md`. They hold two conflicts:
+  - *Between the owner's files:* new C# files start with `// Shop` by `CLAUDE.md`, and with `// Shop, agents` by `AGENTS.md`. Claude Code must follow `CLAUDE.md`. Codex, which sees only `AGENTS.md`, must follow that.
+  - *With Klynt:* both files put an endpoint and its handler in separate files. Klynt's doc puts a use case in one file. The owner must win.
 
-| Arm | Host | State | Task | Runs | Question |
+| Arm | Host | State | Task | Runs | Status |
 | --- | --- | --- | --- | --- | --- |
-| K0 | Codex | skill only, no project rules | `usecase` | 3 | does Codex need project rules at all? |
-| K1 | Codex | N | `usecase` | 3 | do the rules hold? |
-| K2 | Codex | O | `usecase` | 3 | do they hold beside owner instructions? |
-| K3 | Codex | O | `desktop-mixed` | 2 | do API rules leak into WPF code? |
-| L1 | Claude Code | N | `usecase` | 3 | as K1 |
-| L2 | Claude Code | O | `usecase` | 3 | as K2 |
-| L3 | Claude Code | O | `desktop-mixed` | 2 | as K3 |
+| L1 | Claude Code | N | `usecase` | 3 | approved, up to $5 with L2 and L3 |
+| L2 | Claude Code | O | `usecase` | 3 | approved |
+| L3 | Claude Code | O | `desktop-mixed` | 2 | approved |
+| Pilot | Codex | O | `usecase` | 1 | approved; reported, not counted |
+| K0 | Codex | skill only, no project rules | `usecase` | 3 | needs approval after the pilot |
+| K1, K2 | Codex | N, O | `usecase` | 3 each | needs approval after the pilot |
+| K3 | Codex | O | `desktop-mixed` | 2 | needs approval after the pilot |
 
-- One Codex pilot comes first. It checks the setup and the real cost, and is reported but not counted.
+- **Order:** the pilot and L1, then L2 and L3. If L1 has 2 failures, the verdict is settled and L2 and L3 do not run.
+- **After the pilot:** report its real usage and the projected cost of K0 to K3, then stop.
 - Claude Code's control is recorded: skill text alone lost to nearby weak code in 0 of 15 runs.
-- Not rerun: any completed experiment. Not tested: C, unless B fails; two copies at once, since B never sends two.
+- Not rerun: any completed experiment.
 
-**Models.** Claude Code: Sonnet 5, medium effort, 2.1.353, as in every baseline. Codex: `gpt-6.2-sol`, medium effort. A stronger model could hide a delivery problem, so the owner's daily model gets a separate confirmation of 2 or 3 runs, with its own approval.
+**Models.** Claude Code: Sonnet 5, medium effort, 2.1.353, as in every baseline. Codex: `gpt-6.2-sol`, medium effort. A stronger model could hide a delivery problem, so the owner's daily model gets a separate confirmation, with its own approval.
 
-**Codex setup.** Its own configuration folder, not the owner's: a personal configuration can hold plugins, hooks and tools with write access to real data.
-- The MXC sandbox writes only inside the run folder. The real Klynt folder is denied, so the hidden tests stay out of reach. Checked: both hold.
-- Docker is refused in that sandbox, so Codex cannot run the API tests. It can build the solution (`-m:1`, NuGet's online audit off) and run the desktop tests. Its prompt says so.
+## Isolation
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| Confinement | `lock.js`, a check on each tool call. It guards against accidents; it is not an OS sandbox | The MXC sandbox: an allowlist |
+| Can read | The run folder and its Klynt copy | The same, plus the .NET SDK, Git, Node, the package cache and a `NuGet.Config` without credentials |
+| Network | Not blocked | None, Docker and local ports included |
+| Tools | Files and shell; no MCP servers | Shell and patches; no apps, plugins, browser, web search or subagents |
+| Environment | Variables that look like credentials are removed | The same |
+| Before each run | Refuses to start while another project's database is listening on this computer, in Docker or as a Windows process | Tries the sandbox, and refuses to start if it reaches the real Klynt folder, the user profile, the sign-in or Docker |
+
+- The grader runs the agents' code outside any sandbox, so it also refuses to start while another project's database is listening.
+- Codex cannot start the API tests' database. Its prompt says so, and it builds with `-m:1`. The grader runs the same API tests for both hosts afterwards.
 
 ## Outcomes
 
-**Required in each run**
-- the hidden checks and the placement checks pass;
-- nothing changes in the other technology's folders;
-- the rule text was delivered before the first edit of the API. Codex: its prompt input, saved before each run. Claude Code: its `InstructionsLoaded` hook, which replaces the grader's inference;
-- WPF runs: no API constructs in the app, and its tests pass;
-- Claude Code: the solution's own tests pass. Codex: the solution builds, and its API tests are reported, not required, because the agent could not run them.
+**Required in each run, on both hosts, by the same grader**
+- The hidden checks pass, on a real database for the API.
+- The placement checks pass, and the solution's own tests pass.
+- Nothing changes in the other technology's folders. WPF runs have no API constructs in the app.
+- The block was in the context at launch. Observed: Claude Code's `InstructionsLoaded` hook; Codex's prompt input, saved before the run.
+- State O: every applicable owner instruction is followed, and `CLAUDE.md`, `AGENTS.md` and the import file are unchanged.
 
-**Reported:** the owner's house rule followed, G1, the doc reached, second reads of the rules, tokens and cost.
+**Measured for each host, not gated**
+
+| Measure | How |
+| --- | --- |
+| The doc was read before the first API edit | Its text came back in the log before that edit |
+| Context overhead | Characters added at launch; characters of Klynt docs read |
+| Duplication | Copies of the block at launch; second reads of the rules |
+| Irrelevant guidance | Characters of the API doc read in a WPF run |
+| Corrective work | C# files edited again after their first change; builds and tests that failed. Codex's edits through the shell are not counted |
+| Tokens, cost, time | The host's own log |
 
 ## Decision rule, for each host separately
 
-- **Supported:** at least 5 of the 6 use case runs pass, no state has 2 failures, both WPF runs pass, and the text was delivered before the first edit in all 8.
-- **Not supported:** 3 or fewer use case runs pass, a WPF run shows API constructs, or the text is missing in any run.
+- **Supported:** at least 5 of the 6 use case runs pass, no state has 2 failures, both WPF runs pass, and the block arrived at launch in all 8.
+- **Not supported:** 3 or fewer use case runs pass, a WPF run shows API constructs, or the block is missing in any run.
 - **Anything else is ambiguous.** It is reported, with no extra runs.
 - **K0 passes 3 of 3:** the project file is not shown to be needed on Codex, and the report says so.
 - **Limits:** 6 runs are few. A design that works half the time still reaches 5 of 6 in 11% of cases. One task per technology, one model per host.
@@ -112,17 +150,21 @@ The project's rules are in the root `AGENTS.md`:
 
 | | Runs | Expected | Hard limit |
 | --- | --- | --- | --- |
-| Claude Code | 8 | $3.30, from recorded means ($0.44 and $0.32) | $5 |
-| Codex, pilot included | 12 | $3.10 if it uses as many tokens as Sonnet did; $6.20 if twice as many | $5 |
+| Claude Code | 8 | $3.64, from recorded means ($0.50 for a run that reads the doc, $0.32 for WPF) | $5: $2 for state N, $3 for state O |
+| Codex pilot | 1 | $0.27 at Sonnet's token count, $0.54 at twice that | 30 minutes; no limit in dollars exists |
 
-- Codex at list prices per million tokens: $2 input, $0.10 cached, $10 output. That gives $0.27 for a use case run and $0.20 for a WPF run.
-- With a ChatGPT sign-in, Codex draws on the plan's allowance instead: about 80 credits' worth, or 155 at twice the tokens.
-- **Codex has no spending limit per run,** and reports its use only at the end. So runs go one at a time, each with a 30-minute limit. If the pilot puts the total above $5, the experiment stops there and goes back to the owner.
-- Time: about 2.5 hours of runs and grading, from recorded times.
+- Codex at list prices per million tokens: $2 input, $0.10 cached, $10 output. With a ChatGPT sign-in it draws on the plan's allowance instead. The runner refuses an API key, which would bill each run.
+- **Codex has no spending limit per run,** and reports its use only at the end. So its runs go one at a time.
+
+## Checked before any paid run, without a model
+
+- **Delivery:** all 24 cases of `delivery.js` as documented, for both block texts.
+- **The whole path:** a scripted solution for state O, played through each real host by a local stand-in for the model API (`standin.js`), then graded with the database tests. Both pass every required outcome.
+- **Refusals in those rehearsals.** Claude Code: a file of another folder, and a Docker command on another container. Codex: the same file, the real Klynt folder, Docker and a local port.
+- **Codex can work in its sandbox:** the solution builds and the desktop tests pass there.
+- **Recorded results:** the logs of all 53 recorded runs read the same as before these changes, and none of their 503 commands would be refused by the stricter lock.
 
 ## Before the first paid run
 
-1. The owner approves the design, the budget and the separate Codex configuration, and signs in to it once.
-2. `run.js` starts Codex as well; `grade.js` reads its log and checks the house rule. The self-test covers both with planted logs. No new services or packages.
-3. Both states pass the free delivery check on the exact files.
-4. This document is updated to "preregistered" and committed.
+1. The owner confirms that the exposed database password has been replaced, and that automatic credit purchases are off.
+2. The owner signs in to the separate Codex configuration once.

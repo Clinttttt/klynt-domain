@@ -1,5 +1,6 @@
 // Sets up one experiment folder: a copy of Klynt for the agents to read (optionally with a variant skill), the fixture project and the job list.
-// Usage: node evals/prepare.js <new work folder> --fixture <starter-api|weak-api> --jobs usecase:3,desktop:1 [--skill <SKILL.md>] [--file <source>=<path in the project>]...
+// Usage: node evals/prepare.js <new work folder> --fixture <starter-api|weak-api> --jobs usecase:3,desktop:1 [--skill <SKILL.md>] [--file <source>=<path in the project>]... [--host codex] [--owner <checks.json>]
+// A file's default Klynt path is replaced by this folder's Klynt copy. --owner: the owner's instructions grade.js checks, as JSON.
 // The copy leaves out evals/, so no agent can read the hidden tests or the reference solutions.
 const fs = require('fs'), path = require('path');
 const { build } = require('./fixtures');
@@ -20,7 +21,7 @@ const jobs = [];
 for (const spec of opt.jobs.split(',')) {
   const [task, count] = spec.split(':');
   if (!tasks[task]) throw new Error('Unknown task: ' + task);
-  for (let r = 0; r < (+count || 1); r++) jobs.push({ id: 'x' + (jobs.length + 1), task });
+  for (let r = 0; r < (+count || 1); r++) jobs.push({ id: 'x' + (jobs.length + 1), task, ...(opt.host ? { host: opt.host } : {}) });
 }
 
 const klynt = path.join(work, 'klynt');
@@ -31,7 +32,8 @@ build(opt.fixture, path.join(work, 'base'));
 for (const pair of opt.file) {
   const [source, target] = pair.split('=');
   fs.mkdirSync(path.dirname(path.join(work, 'base', target)), { recursive: true });   // e.g. .claude/rules/
-  fs.copyFileSync(path.resolve(source), path.join(work, 'base', target));
+  fs.writeFileSync(path.join(work, 'base', target), fs.readFileSync(path.resolve(source), 'utf8').replaceAll('C:\\Klynt Domain', () => klynt));
 }
+if (opt.owner) fs.copyFileSync(path.resolve(opt.owner), path.join(work, 'owner.json'));
 fs.writeFileSync(path.join(work, 'mapping.json'), JSON.stringify(jobs, null, 2));
 console.log(`Prepared ${work}: ${opt.fixture}, ${jobs.length} jobs (${opt.jobs})${opt.skill ? ', variant skill ' + opt.skill : ''}${opt.file.length ? ', files ' + opt.file.join(' ') : ''}`);

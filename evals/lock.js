@@ -18,6 +18,7 @@ try {
     if (/(^|[\s"'=(:\/\\])\.\.([\/\\\s"';)]|$)/m.test(cmd)) refuse('".." leaves the folder');
     if (/(^|[\s"'=(])~|\$\{?(HOME|USERPROFILE|APPDATA|LOCALAPPDATA|OLDPWD)\b|%\w+%|\bcd\s*(-|$|[;&|])/im.test(cmd)) refuse('home-folder shortcut');
     if (/\b(powershell|pwsh|cmd)(\.exe)?\b|user-secrets|\bdatabase\s+(update|drop)\b|\btool\s+install\b|\bdocker\s+(exec|rm|stop|kill|compose|volume|system|run)\b|\bgit\s+(push|remote)\b/i.test(cmd)) refuse('that command reaches outside the folder');
+    if (/\b(psql|pg_dump|pg_restore|createdb|dropdb|sqlcmd)\b|\bdocker\s+(?!(ps|info|version)\b)[a-z]|(:|\bport\s*=\s*)(543\d|1433|3306|27017)\b/i.test(cmd)) refuse('databases on this computer belong to other projects; the tests start their own');
     for (const m of cmd.matchAll(/(?<![\w.])(?:[a-z]:[\\/]|\/[a-z](?=\/|\s|["';&|)]|$))/gi)) {
       const rest = norm(cmd.slice(m.index).replace(/\\\\/g, '\\').replace(/^\/([a-z])$/i, '/$1/'));
       const ok = dir => dir && rest.startsWith(dir) && /^($|[\/\s"';&|)])/.test(rest.slice(dir.length));

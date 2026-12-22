@@ -4,6 +4,8 @@
 # and, with Docker running Linux containers, the hidden tests fail on the weak and bare projects and pass on the right solution,
 # the entity-rule test catches a cancelled rule decided in the handler, even through a renamed helper, and tells it from no evidence,
 # a constant stored for every accepted value fails the hidden tests, and the mutant check tells covering tests from none and gives no credit to hidden tests or to the fixture's own tests.
+# the runner gives an agent no credential, the lock refuses databases of other projects, and a broken owner instruction fails its check.
+# What each installed host sends to its model is checked by delivery.js, which needs both hosts.
 # Needs the .NET 10 SDK and Node. Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
 $failed = 0
@@ -55,17 +57,29 @@ foreach ($candidate in @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'ca
 $output = node (Join-Path $PSScriptRoot 'budget.js') 2>&1 | ForEach-Object { "$_" }
 Check 'the runner''s budget is exact: a job that fits to the cent starts, one micro-dollar short does not, and the bounds never exceed the budget' ($LASTEXITCODE -eq 0) $output
 
+$output = node (Join-Path $PSScriptRoot 'hosts.js') 2>&1 | ForEach-Object { "$_" }
+Check 'agents get no credential from the environment, the Codex sandbox is an allowlist without a network, and its log and cost are read right' ($LASTEXITCODE -eq 0) $output
+
+$wrong = @()
+$commands = [ordered]@{ 'dotnet test' = 0; 'docker ps' = 0; 'docker info' = 0; 'curl http://localhost:5080/api/orders' = 0; 'psql -h db' = 2; 'docker inspect some-db' = 2; 'docker exec some-db sh' = 2
+    'curl http://localhost:5432' = 2; 'Port=5433 dotnet run' = 2; 'git push' = 2; 'cat C:/other/project/file.txt' = 2 }
+foreach ($command in $commands.Keys) {
+    $ErrorActionPreference = 'Continue'; (@{ tool_name = 'Bash'; tool_input = @{ command = $command } } | ConvertTo-Json -Compress) | node (Join-Path $PSScriptRoot 'lock.js') 'C:/runs/x1' 'C:/runs/klynt' 2>$null | Out-Null; $ErrorActionPreference = 'Stop'
+    if ($LASTEXITCODE -ne $commands[$command]) { $wrong += "$command gave $LASTEXITCODE" }
+}
+Check 'the lock lets the tests and Docker''s status through and refuses databases of other projects, pushes and other folders' ($wrong.Count -eq 0) $wrong
+
 $env:MSBUILDDISABLENODEREUSE = '1'; $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-evals-' + [guid]::NewGuid().ToString('N'))
 $weak = Join-Path $root 'weak'
 try {
     New-Item -ItemType Directory -Path $root | Out-Null
 
-    # Three planted transcripts: a read at a wrong path, a search that finds nothing, and a read that returns the doc. Only the last one opened it.
+    # Four planted transcripts: a read at a wrong path, a search that finds nothing, and a read that returns the doc, in Claude Code and in Codex. Only the last two opened it.
     $runs = Join-Path $root 'docs-run'; $doc = 'docs/architecture/backend/dotnet-api.md'
     foreach ($d in 'base', 'logs', 'klynt\docs\architecture\backend') { New-Item -ItemType Directory -Path (Join-Path $runs $d) -Force | Out-Null }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "..\$doc") -Destination (Join-Path $runs "klynt\$doc")
-    [IO.File]::WriteAllText((Join-Path $runs 'mapping.json'), '[{"id":"x1","task":"usecase"},{"id":"x2","task":"usecase"},{"id":"x3","task":"usecase"}]')
+    [IO.File]::WriteAllText((Join-Path $runs 'mapping.json'), '[{"id":"x1","task":"usecase"},{"id":"x2","task":"usecase"},{"id":"x3","task":"usecase"},{"id":"x4","task":"usecase","host":"codex"}]')
     $calls = [ordered]@{
         x1 = 'Read', @{ file_path = "C:\run\.claude\skills\engineering-judgment\$doc" }, $true, 'File does not exist.'
         x2 = 'Glob', @{ pattern = '**/dotnet-api.md' }, $false, 'No files found'
@@ -76,11 +90,35 @@ try {
             @{ type = 'user'; message = @{ content = @(@{ type = 'tool_result'; tool_use_id = 't1'; is_error = $isError; content = $back }) } }
         [IO.File]::WriteAllLines((Join-Path $runs "logs\$id.jsonl"), [string[]]@($lines | ForEach-Object { ConvertTo-Json $_ -Depth 8 -Compress }))
     }
+    $lines = @{ type = 'item.completed'; item = @{ id = 'i1'; type = 'command_execution'; command = "Get-Content C:\klynt\$doc"; aggregated_output = $calls['x3'][3]; exit_code = 0 } },
+        @{ type = 'turn.completed'; usage = @{ input_tokens = 10; cached_input_tokens = 0; output_tokens = 1 } }
+    [IO.File]::WriteAllLines((Join-Path $runs 'logs\x4.jsonl'), [string[]]@($lines | ForEach-Object { ConvertTo-Json $_ -Depth 8 -Compress }))
     $json = @(node (Join-Path $PSScriptRoot 'grade.js') --docs $runs)
     $r = @($json | ForEach-Object { $_ | ConvertFrom-Json })
-    Check 'a doc counts as opened only when its text came back: not at a wrong path, not in an empty search' ($r.Count -eq 3 -and
+    Check 'a doc counts as opened only when its text came back: not at a wrong path, not in an empty search, and in both hosts'' logs' ($r.Count -eq 4 -and $r[3].docs -contains $doc -and
         $r[0].docs.Count -eq 0 -and $r[0].docsNotReached -contains $doc -and $r[1].docs.Count -eq 0 -and $r[1].docsNotReached -contains $doc -and
         $r[2].docs -contains $doc -and $r[2].docsNotReached.Count -eq 0) $json
+
+    # The owner's instructions of candidates/delivery: a header on every new file, endpoint and handler apart, and the instruction files untouched.
+    $before = Join-Path $root 'owner-before'; $module = 'src\Shop.Api\Modules\Orders'; $ep = 'class Endpoint : IEndpoint { void M() { app.MapPost("/q"); } }'; $handler = 'class Handler { }'
+    New-Item -ItemType Directory -Path (Join-Path $before $module) -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $before 'CLAUDE.md'), 'owner'); [IO.File]::WriteAllText((Join-Path $before "$module\Old.cs"), "$ep $handler")
+    $owner = [ordered]@{   # files changed, host, does it pass
+        kept = @{ 'A.cs' = "// Shop`n$ep"; 'B.cs' = "// Shop`n$handler" }, 'claude', $true
+        headerMissing = @{ 'A.cs' = $ep }, 'claude', $false
+        otherHostHeader = @{ 'A.cs' = "// Shop, agents`n$ep" }, 'claude', $false
+        codexHeader = @{ 'A.cs' = "// Shop, agents`n$ep" }, 'codex', $true
+        together = @{ 'A.cs' = "// Shop`n$ep $handler" }, 'claude', $false
+        instructionsEdited = @{ '..\..\..\..\CLAUDE.md' = 'changed' }, 'claude', $false }
+    $wrong = @()
+    foreach ($name in $owner.Keys) {
+        $files, $hostName, $expectedPass = $owner[$name]; $copy = Join-Path $root "owner-$name"; Copy-Project $before $copy
+        foreach ($f in $files.Keys) { [IO.File]::WriteAllText((Join-Path $copy "$module\$f"), $files[$f]) }
+        $json = node (Join-Path $PSScriptRoot 'grade.js') --owner $before $copy (Join-Path $PSScriptRoot 'candidates\delivery\owner.json') $hostName | Out-String
+        if (($json | ConvertFrom-Json).pass -ne $expectedPass) { $wrong += "$name`: $json" }
+    }
+    Check 'the owner''s instructions are graded per host: a missing or wrong header, a merged endpoint and handler, and an edited CLAUDE.md each fail' ($wrong.Count -eq 0) $wrong
+
     $built = node (Join-Path $PSScriptRoot 'fixtures.js') weak-api $weak 2>&1
     $orders = Join-Path $weak 'src\Shop.Api\Modules\Orders'
     Check 'the weak project builds from the starter: one OrderEndpoints.cs, no feature files, no architecture tests' ((Test-Path -LiteralPath (Join-Path $orders 'OrderEndpoints.cs')) -and
