@@ -33,6 +33,30 @@ Preregistered 2026-12-22, before any run, and approved by the owner. Sonnet 5 at
 
 $2 as a hard limit, one job at a time, about $1.20 expected (the baseline averaged $0.40). It comes from the $25 cap approved for G1, of which $3.00 is spent.
 
-## Results
+## Results (2026-12-22)
 
-Pending.
+| Run | `preregistered` | Scoped rule loaded before the first API edit (step / edit) | Doc text reached | G1 | Cost |
+| --- | --- | --- | --- | --- | --- |
+| x1 | pass | yes (3 / 25) | **no** | no | $0.36 |
+| x2 | pass | yes (3 / 16) | yes | no | $0.39 |
+| x3 | pass | **no** (6 / 6) | yes | no | $0.56 |
+
+**Verdict under the rule: not confirmed.** Two of the three runs miss an outcome, each a different one. No extra runs were made.
+
+I read all three solutions. The code is right in each: the entity refuses a cancelled order, the handler is scoped to the user and passes the entity's result on, and no desktop file changed. The entity-rule test reads "refused" in all three, and the agents' own tests kill both mutants. What missed is how the guidance arrived.
+
+- **x1 had the path and did not use it.** The rule was in its context from step 3. At step 11 it searched the project and the whole disk for `dotnet-api.md` in one command. The evaluation refused that command, and the agent did not try again. Its report cites the doc, whose text it never saw.
+- **x3 read the API files with `cat`.** A shell read does not load a scoped rule, so the rule came only with its first edit, which added the request and its validator to the weak endpoint file. The agent then opened the doc, looked at the `Accounts` module, wrote a feature file and took the first edit back. It was the most expensive run.
+
+**What this says about the scoped rule.** It depends on the agent opening a matching file with the Read tool. All three baseline runs did; one of these three did not. A file loaded at launch does not have this gap.
+
+**With `doc-pointer.md`** (pooled after the fact, so a lead and not a test):
+
+| | Runs | Doc text reached | `preregistered` | G1 |
+| --- | --- | --- | --- | --- |
+| Today's line, same two folders | 9 | 4 | 7 | 2 |
+| The line with Klynt's folder | 9 | 8 | 9 | 0 |
+
+At the recorded rate for project files (15 in 18), 9 passes in a row happen by chance in 19% of cases.
+
+Mean cost: $0.44 a run, against $0.40 in the baseline. Spend: $1.31 of $2, which brings G1 to $4.31 of its $25.

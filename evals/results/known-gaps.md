@@ -26,7 +26,11 @@ It never happened on the starter, whose `Order.Cancel` returns a `Result`. In al
   - `hidden/HiddenEntityRule.cs` rejects a decision in the handler alone, even through a renamed helper such as `order.IsCancelled`.
   - The self-test proves both with the `handler-decides`, `decision-twice` and `check-renamed` references.
 
-**Tested (2026-12-22).** `doc-pointer.md`: with Klynt's folder in the last line of the short form, 6 of 6 agents reached the doc (3 of 6 before), and none showed G1. The gap stays open until the owner adopts the line and the mixed repository confirms it.
+**Tested (2026-12-22).** `doc-pointer.md`: with Klynt's folder in the last line of the short form, 6 of 6 agents reached the doc (3 of 6 before), and none showed G1.
+
+`mixed-repo-pointer.md` then tried the line in the scoped rules file. All 3 runs passed without G1, but the result is "not confirmed": one agent did not reach the doc, and in another the scoped rule loaded only with the first edit. Over all 33 runs, G1 appeared in 4 of the 13 where the doc's text never reached the agent, and in none of the 20 where it did.
+
+The gap stays open until the owner decides on the line.
 
 **Next check, if G1 comes back.** The wording below is preregistered in `g1-wording.md`, on hold.
 - Change one thing in the short form and test it alone against today's text, on the weak project, with the rules in a project file.
