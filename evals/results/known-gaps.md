@@ -26,7 +26,9 @@ It never happened on the starter, whose `Order.Cancel` returns a `Result`. In al
   - `hidden/HiddenEntityRule.cs` rejects a decision in the handler alone, even through a renamed helper such as `order.IsCancelled`.
   - The self-test proves both with the `handler-decides`, `decision-twice` and `check-renamed` references.
 
-**Next check.** `doc-pointer.md` first: it tests the cheaper cause with fewer runs. The wording below is preregistered in `g1-wording.md`, on hold until then.
+**Tested (2026-12-22).** `doc-pointer.md`: with Klynt's folder in the last line of the short form, 6 of 6 agents reached the doc (3 of 6 before), and none showed G1. The gap stays open until the owner adopts the line and the mixed repository confirms it.
+
+**Next check, if G1 comes back.** The wording below is preregistered in `g1-wording.md`, on hold.
 - Change one thing in the short form and test it alone against today's text, on the weak project, with the rules in a project file.
 - Proposed text:
   - Handler: "... calls entity methods, saves, and returns their result."

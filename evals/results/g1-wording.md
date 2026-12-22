@@ -51,7 +51,7 @@ The weak project's baseline is larger. The bare project is chosen only if G1 is 
 
 A new decision, approved by the owner on 2026-12-22: $25 cap, of which this experiment may spend $5.
 - **$5 for the folder, as a hard limit.**
-- `run.js` bounds each job by the budget left after the jobs still to start are reserved at $0.45, and never more than $1; the first bound is $0.95.
+- `run.js` bounds each job by the budget left after the jobs still to start are reserved at $0.40, the task's typical cost, and never more than $3; the first bound is $1.40. (Corrected 2026-12-22, before any run: it said $0.45, $1 and $0.95, the values of `usecase-bare`.)
 - A job that the budget skips is reported as skipped. A run stopped at its bound counts.
 
 ## On hold before any run (2026-12-22)

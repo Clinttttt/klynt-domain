@@ -52,6 +52,9 @@ foreach ($candidate in @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'ca
     Check "the candidate $name keeps every obligation of the shipped skill and names only existing files" ($lost.Count -eq 0) $lost
 }
 
+$output = node (Join-Path $PSScriptRoot 'budget.js') 2>&1 | ForEach-Object { "$_" }
+Check 'the runner''s budget is exact: a job that fits to the cent starts, one micro-dollar short does not, and the bounds never exceed the budget' ($LASTEXITCODE -eq 0) $output
+
 $env:MSBUILDDISABLENODEREUSE = '1'; $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-evals-' + [guid]::NewGuid().ToString('N'))
 $weak = Join-Path $root 'weak'

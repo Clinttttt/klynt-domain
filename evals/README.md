@@ -9,6 +9,7 @@ Experiments on Klynt's own instructions: does a change to the skill or a doc cha
 | `prepare.js` | Sets up one experiment folder: a Klynt copy with an optional variant skill, the fixture, and the job list. The copy leaves out `evals/`, so agents never see the hidden tests or the references. |
 | `run.js` | Runs the jobs headless: Sonnet 5 at medium effort, confined by `lock.js`, stopping at `BUDGET`. |
 | `grade.js` | Grades behavior (hidden tests), the project's own suite (complete runs only: every test project reported, nothing skipped, the exit code explained), placement (static checks and the entity-rule test) and leaks between technologies. Reports `preregistered`, the outcomes the experiments registered, beside the strict `pass`, and whether the agent's own tests catch two wrong versions of its change (measured, not gated). Keeps four levels apart: loaded (inferred), acknowledged, applied, verified. Lists the docs each agent opened, its cost and its tokens. |
+| `budget.js` | The runner's budget arithmetic, in whole micro-dollars, with its own checks. |
 | `tasks.json` | Task prompts: `usecase` changes an order's quantity; `usecase-bare` does it as the API's first endpoint; `desktop-mixed` does it in the WPF app of the mixed project; `desktop` builds a WPF notes app from an empty folder. |
 | `hidden/`, `references/` | The hidden test and the reference solutions the self-test grades. |
 | `results/` | One file per experiment: its preregistration, then its results. Grader changes and regrades go in their own file; `known-gaps.md` lists open gaps. |
@@ -24,7 +25,7 @@ Experiments on Klynt's own instructions: does a change to the skill or a doc cha
    - the budget.
 2. Make one folder per variant, outside your home folder:
    `node evals/prepare.js C:\KlyntRuns\<name>-a --fixture weak-api --jobs usecase:3 --skill <variant SKILL.md> [--file <source>=CLAUDE.md]`.
-3. Run it: `$env:BUDGET = '5'; node evals/run.js C:\KlyntRuns\<name>-a`. To compare with recorded runs, set `CLAUDE_EXE` to the Claude Code version they used. Run it again after a usage-limit stop; finished jobs are kept.
+3. Run it: `$env:BUDGET = '5'; node evals/run.js C:\KlyntRuns\<name>-a`. To compare with recorded runs, set `CLAUDE_EXE` to the Claude Code version they used. Run it again after a usage-limit stop; finished jobs are kept. Under a tight budget, keep it to one job at a time: jobs side by side share the budget unevenly.
 4. Grade it: `node evals/grade.js C:\KlyntRuns\<name>-a`. Read every diff the grader passes or fails before you rely on the grade.
 5. Add the results under the preregistration, failed runs included.
 

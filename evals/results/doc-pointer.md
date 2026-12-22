@@ -36,6 +36,21 @@ The skill already names Klynt's folder this way, so the line works on any machin
 
 $3.50 as a hard limit, about $2.90 expected (R1's runs averaged $0.48), from the $25 cap approved for G1 on 2026-12-22.
 
-## Results
+## Results (2026-12-22)
 
-Not run.
+| | Runs | Doc text reached | `preregistered` | G1 | Mean cost |
+| --- | --- | --- | --- | --- | --- |
+| Today's line (the rules-file runs of `delivery-files.md`) | 6 | 3 | 5 | 1 | $0.48 |
+| The line with Klynt's folder | 6 | **6** | **6** | 0 | $0.50 |
+
+**Verdict under the rule: supported.** I read all six solutions, and every verdict matched.
+
+- **Every agent opened the doc before its first edit,** in full.
+- **The code is nearly the same in all six:** a feature file, a handler scoped to the current user that passes on the entity's result, and `Order.ChangeQuantity`, which refuses a cancelled order.
+- **The entity-rule test** reads "refused" in all six, and the agents' own tests kill both mutants.
+- **G1 did not appear,** which by itself proves little: at its recorded rate that happens by chance a third of the time. Over all 30 runs, it appeared in 0 of the 18 that got the doc's text and in 4 of the 12 that did not.
+- **Limits:** one task, one project and one model. A refused search outside the project explains part of the baseline's misses, so the gain on a real machine may be smaller.
+
+**x2 ran last.** The runner skipped it at first because of a rounding error (`grader-changes.md`, Budget arithmetic). Nothing had started or been spent. It ran after the fix and after the other five results were known, in the same folder, with the same version, prompt and limit. The five finished runs were not touched; their files match the checksums taken before.
+
+Spend: $3.00 of $3.50, the first of the $25 approved for G1.

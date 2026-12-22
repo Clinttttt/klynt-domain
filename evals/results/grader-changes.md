@@ -19,6 +19,7 @@ Changes to `grade.js`, the hidden tests and the self-test since the evaluations 
 | The mutant check mutates added lines by position, not by text. | See Mutants of unchanged lines. | `endpoint-db` |
 | A doc counts as opened only when its text came back to the agent. Docs that were only named or searched for are listed apart. `--docs` prints both for a folder, without running tests. | See Docs opened. | three planted transcripts: a wrong path, an empty search, a real read |
 | `run.js` can pin the Claude Code version (`CLAUDE_EXE`) and turns off auto-update in the runs. | Claude Code updated itself twice on 2026-12-22, and a recorded baseline holds only for the version it ran on. | none |
+| `run.js` counts money in whole micro-dollars (`budget.js`). | See Budget arithmetic. | `node evals/budget.js`, in CI |
 
 ## Reconciliation with the preregistrations
 
@@ -99,6 +100,20 @@ Graded again with today's grader. Experiment names follow their result files.
 - **21 of the 24 tried, and 9 of those never found it.** Most searched inside the project: the short form says "Klynt's `docs/...`" and gives no location. In 6 of the 9, the lock or a permission rule also refused a search, so part of this comes from the evaluation itself.
 - **This is a lead, not a result.** It was found after the fact, and the runs were not assigned to read or not to read (Fisher's exact test, two-sided: p = 0.09). `doc-pointer.md` proposes the test.
 - **No verdict changes.** Only the WPF control's verdict uses this field, and its one failing run did receive text from the API doc.
+
+## Budget arithmetic
+
+**Finding (an independent review).** In `doc-pointer.md`, two jobs at a time, the runner skipped x2 although it fit exactly. Its bound, 3.5 − 1.5 − 4 × 0.4, came out as 0.3999999999999999, below the $0.40 a job needs.
+
+**Fix.** Budgets, costs and bounds are whole micro-dollars. A bound is rounded down to a cent, the precision Claude Code gets, where it used to round to the nearest: bounds could add up to slightly more than the budget.
+
+**Red, then green.** The real runner on the same six jobs, with a harmless program in place of Claude Code:
+- before: x2 skipped, with the same message as in the experiment;
+- after: all six start, and their bounds add up to exactly $3.50.
+
+**What the fix does not change.** Jobs that run side by side share the budget unevenly: the first takes all the slack. Here x2 would have started with $0.40, less than most of these runs cost, and could have been stopped before it finished. Under a tight budget, run one job at a time.
+
+**Other experiments are not affected.** Every other assigned job has a run, except the two WPF controls of C2, which were left out on purpose (`placement-ablation.md`).
 
 ## UI Automation in the WPF tests
 
