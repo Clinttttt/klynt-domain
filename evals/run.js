@@ -10,7 +10,7 @@ const work = path.resolve(process.argv[2] || ''), parallel = +(process.argv[3] |
 if (!process.argv[2] || !fs.existsSync(path.join(work, 'mapping.json'))) { console.error('Usage: BUDGET=<dollars> node evals/run.js <work folder made by evals/prepare.js> [parallel]'); process.exit(1); }
 if (!(budget > 0)) { console.error("Set BUDGET to the dollar cap in the experiment's preregistration."); process.exit(1); }
 if (new RegExp('^' + process.env.USERPROFILE.replace(/\\/g, '\\\\'), 'i').test(work)) throw new Error('Choose a work folder outside ' + process.env.USERPROFILE);
-const H = require('./hosts'), tasks = require('./tasks.json'), klynt = path.join(work, 'klynt'), base = path.join(work, 'base');
+const H = require('./hosts'), A = require('./accept'), tasks = require('./tasks.json'), klynt = path.join(work, 'klynt'), base = path.join(work, 'base');
 const claude = process.env.CLAUDE_EXE || path.join(process.env.USERPROFILE, '.local', 'bin', 'claude.exe');   // CLAUDE_EXE pins a version: a baseline holds only for the version it ran on
 const mapFile = path.join(work, 'mapping.json'), jobs = JSON.parse(fs.readFileSync(mapFile, 'utf8')), logOf = (job, ext) => path.join(work, 'logs', job.id + ext);
 fs.mkdirSync(path.join(work, 'logs'), { recursive: true });
@@ -48,7 +48,7 @@ function prepare(job, cwd) {
     if (spawnSync('git', a, { cwd }).status) throw new Error('git ' + a);
 }
 
-const run = job => new Promise(done => {
+const run = job => new Promise(async done => {
   if (job.done) return done();
   const codex = job.host === 'codex', standIn = process.env.EVAL_STANDIN_URL;   // a local stand-in for the model API: a dry run of this whole path, without a model
   if (codex && parallel > 1) throw new Error('Run Codex jobs one at a time: they have no spending limit');
@@ -65,22 +65,27 @@ const run = job => new Promise(done => {
   const cwd = path.join(work, job.id);
   fs.rmSync(cwd, { recursive: true, force: true });   // leftovers of an interrupted attempt
   prepare(job, cwd);
-  if (codex) {   // what the session starts with, and proof that the sandbox holds, before anything is spent
-    H.prepareCodex({ klynt, standIn, cwd });
-    const prompt = H.codexPrompt(cwd, klynt), reach = H.codexReach(cwd, klynt); fs.writeFileSync(logOf(job, '.prompt.json'), prompt);
-    if (!prompt || reach.length) { stopped = prompt ? 'the Codex sandbox reaches ' + reach.join(', ') : 'Codex cannot load the project'; reserved -= bound; job.started = false; fs.rmSync(logOf(job, '.started')); console.log(`${job.id} ${job.task} not started (${stopped})`); return done(); }
-  }
   const version = spawnSync(codex ? H.codexExe() : claude, ['--version'], { encoding: 'utf8', env: codex ? H.codexEnv(klynt, cwd) : H.cleanEnv(process.env) }).stdout?.trim();
   const settings = logOf(job, '.settings.json');
   // InstructionsLoaded records which instruction files Claude Code really loaded, and why.
   const loaded = logOf(job, '.loaded.jsonl').replace(/\\/g, '/'); fs.rmSync(loaded, { force: true });
   fs.writeFileSync(settings, JSON.stringify({ hooks: { InstructionsLoaded: [{ hooks: [{ type: 'command', command: `(cat; echo) >> "${loaded}"` }] }], PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: `node "${path.join(__dirname, 'lock.js')}" "${cwd}" "${klynt}"`.replace(/\\/g, '/') }] }] } }));
-  const started = Date.now(), log = logOf(job, '.jsonl');
-  const child = codex ? spawn(H.codexExe(), H.codexArgs(H.codexTask(tasks[job.task].prompt)), { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: H.codexEnv(klynt, cwd) }) : spawn(claude, ['-p', tasks[job.task].prompt, '--model', 'claude-sonnet-5', '--effort', 'medium', '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'acceptEdits', '--settings', settings,
+  const log = logOf(job, '.jsonl');
+  if (codex) H.prepareCodex({ klynt, standIn, cwd });
+  const args = codex ? H.codexArgs(H.codexTask(tasks[job.task].prompt)) : ['-p', tasks[job.task].prompt, '--model', 'claude-sonnet-5', '--effort', 'medium', '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'acceptEdits', '--settings', settings,
     '--tools', 'Bash,Read,Edit,Write,Glob,Grep,Skill,TaskOutput,TaskStop',
     '--allowedTools', 'Skill,Bash(dotnet *),Bash(git *),Bash(find *),Bash(cd *),Bash(ls *),Bash(cat *),Bash(head *),Bash(tail *),Bash(sed -n *),Bash(wc *),Bash(echo *),Bash(pwd),Bash(mkdir *),Bash(ConnectionStrings__Default=* dotnet *),Bash(export ConnectionStrings__Default=*),Bash(grep *),Bash(docker ps*),Bash(docker info*),Bash(npm *),Bash(npx *),Bash(node *),Bash(powershell *),Bash(pwsh *),Read(' + klynt.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, d) => '//' + d.toLowerCase()) + '/**)',
-    '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--max-budget-usd', usd(bound)],
-    { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...H.cleanEnv(process.env), ...(standIn ? { ANTHROPIC_BASE_URL: standIn, ANTHROPIC_API_KEY: 'stand-in', CLAUDE_CONFIG_DIR: path.join(work, 'claude-config') } : {}), DISABLE_AUTOUPDATER: '1', VSTEST_CONNECTION_TIMEOUT: '900', ConnectionStrings__Default: 'Host=localhost;Port=1;Database=none;Username=none;Password=none', KLYNT_ROOT: klynt, BASH_DEFAULT_TIMEOUT_MS: '900000', BASH_MAX_TIMEOUT_MS: '1200000' } });
+    '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--max-budget-usd', usd(bound)];
+  const env = codex ? H.codexEnv(klynt, cwd) : { ...H.cleanEnv(process.env), ...(standIn ? { ANTHROPIC_BASE_URL: standIn, ANTHROPIC_API_KEY: 'stand-in', CLAUDE_CONFIG_DIR: path.join(work, 'claude-config') } : {}), DISABLE_AUTOUPDATER: '1', VSTEST_CONNECTION_TIMEOUT: '900', ConnectionStrings__Default: 'Host=localhost;Port=1;Database=none;Username=none;Password=none', KLYNT_ROOT: klynt, BASH_DEFAULT_TIMEOUT_MS: '900000', BASH_MAX_TIMEOUT_MS: '1200000' };
+  // Before anything is spent: what the session starts with, whether the Klynt block is whole in it, and for Codex whether the sandbox holds.
+  const prompt = codex ? H.codexPrompt(cwd, klynt) : await H.claudePrompt(claude, args, cwd, env, path.join(work, 'claude-config')), block = A.parseBlock(fs.existsSync(path.join(base, 'AGENTS.md')) ? fs.readFileSync(path.join(base, 'AGENTS.md'), 'utf8') : '');
+  const got = block && A.seen(prompt, block), reach = codex ? H.codexReach(cwd, klynt) : [];
+  fs.writeFileSync(logOf(job, '.prompt.json'), prompt); fs.rmSync(loaded, { force: true });   // the hook records of this rehearsal are not the run's
+  if (!prompt || (block && !got?.copies) || reach.length) {
+    stopped = !prompt ? `${codex ? 'Codex' : 'Claude Code'} does not start in the project` : reach.length ? 'the Codex sandbox reaches ' + reach.join(', ') : 'the Klynt block does not arrive whole, missing: ' + (got?.missing.join(' | ') || 'its order');
+    reserved -= bound; job.started = false; fs.rmSync(logOf(job, '.started')); console.log(`${job.id} ${job.task} not started (${stopped})`); return done();
+  }
+  const started = Date.now(), child = spawn(codex ? H.codexExe() : claude, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env });
   const timer = setTimeout(() => spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)]), (codex ? 30 : 75) * 60 * 1000);   // the whole tree: a hung test host otherwise keeps the run open for hours
   const out = fs.createWriteStream(log); let pending = '', resultLine = '';
   child.stdout.pipe(out);

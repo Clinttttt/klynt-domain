@@ -1,0 +1,1 @@
+{ "state": "O", "owner": { "header": { "claude": "// Shop", "codex": "// Shop, agents" }, "separateHandlers": "src/Shop.Api" } }

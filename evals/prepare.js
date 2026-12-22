@@ -1,6 +1,6 @@
 // Sets up one experiment folder: a copy of Klynt for the agents to read (optionally with a variant skill), the fixture project and the job list.
-// Usage: node evals/prepare.js <new work folder> --fixture <starter-api|weak-api> --jobs usecase:3,desktop:1 [--skill <SKILL.md>] [--file <source>=<path in the project>]... [--host codex] [--owner <checks.json>]
-// A file's default Klynt path is replaced by this folder's Klynt copy. --owner: the owner's instructions grade.js checks, as JSON.
+// Usage: node evals/prepare.js <new work folder> --fixture <starter-api|weak-api> --jobs usecase:3,desktop:1 [--skill <SKILL.md>] [--file <source>=<path in the project>]... [--host codex] [--accept <criteria.json>]
+// A file's default Klynt path is replaced by this folder's Klynt copy. --accept: grade.js judges the runs by accept.js, with these owner instructions.
 // The copy leaves out evals/, so no agent can read the hidden tests or the reference solutions.
 const fs = require('fs'), path = require('path');
 const { build } = require('./fixtures');
@@ -34,6 +34,6 @@ for (const pair of opt.file) {
   fs.mkdirSync(path.dirname(path.join(work, 'base', target)), { recursive: true });   // e.g. .claude/rules/
   fs.writeFileSync(path.join(work, 'base', target), fs.readFileSync(path.resolve(source), 'utf8').replaceAll('C:\\Klynt Domain', () => klynt));
 }
-if (opt.owner) fs.copyFileSync(path.resolve(opt.owner), path.join(work, 'owner.json'));
+if (opt.accept) fs.copyFileSync(path.resolve(opt.accept), path.join(work, 'accept.json'));
 fs.writeFileSync(path.join(work, 'mapping.json'), JSON.stringify(jobs, null, 2));
 console.log(`Prepared ${work}: ${opt.fixture}, ${jobs.length} jobs (${opt.jobs})${opt.skill ? ', variant skill ' + opt.skill : ''}${opt.file.length ? ', files ' + opt.file.join(' ') : ''}`);

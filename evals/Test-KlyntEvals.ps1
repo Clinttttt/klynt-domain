@@ -60,6 +60,9 @@ Check 'the runner''s budget is exact: a job that fits to the cent starts, one mi
 $output = node (Join-Path $PSScriptRoot 'hosts.js') 2>&1 | ForEach-Object { "$_" }
 Check 'agents get no credential from the environment, the Codex sandbox is an allowlist without a network, and its log and cost are read right' ($LASTEXITCODE -eq 0) $output
 
+$output = node (Join-Path $PSScriptRoot 'accept.js') 2>&1 | ForEach-Object { "$_" }
+Check 'the delivery experiment passes a run only on every criterion: partial, truncated, missing or misdirected delivery fails, and so do an accepted entity rule, a lost test and unknown values' ($LASTEXITCODE -eq 0) $output
+
 $wrong = @()
 $commands = [ordered]@{ 'dotnet test' = 0; 'docker ps' = 0; 'docker info' = 0; 'curl http://localhost:5080/api/orders' = 0; 'psql -h db' = 2; 'docker inspect some-db' = 2; 'docker exec some-db sh' = 2
     'curl http://localhost:5432' = 2; 'Port=5433 dotnet run' = 2; 'git push' = 2; 'cat C:/other/project/file.txt' = 2 }
@@ -99,6 +102,29 @@ try {
         $r[0].docs.Count -eq 0 -and $r[0].docsNotReached -contains $doc -and $r[1].docs.Count -eq 0 -and $r[1].docsNotReached -contains $doc -and
         $r[2].docs -contains $doc -and $r[2].docsNotReached.Count -eq 0) $json
 
+    # The same through the grader, from planted logs: a whole block in both hosts, only its shared sentence, and no record. x1 also reads the doc twice.
+    $claudeRead = [IO.File]::ReadAllLines((Join-Path $runs 'logs\x3.jsonl')); $codexRead = Join-Path $runs 'logs\x4.jsonl'
+    $runs = Join-Path $root 'delivery-run'; $klynt = Join-Path $runs 'klynt'; $utf8 = New-Object Text.UTF8Encoding $false
+    foreach ($d in 'base', 'logs', 'klynt\docs\architecture\backend', 'x1\src\Shop.Api', 'x2\src\Shop.Api', 'x3\src\Shop.Api', 'x4\src\Shop.Api') { New-Item -ItemType Directory -Path (Join-Path $runs $d) -Force | Out-Null }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "..\$doc") -Destination (Join-Path $klynt $doc)
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'candidates\delivery\accept-n.json') -Destination (Join-Path $runs 'accept.json')
+    $agents = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'candidates\delivery\agents-pointer.md')).Replace('C:\Klynt Domain', $klynt)
+    [IO.File]::WriteAllText((Join-Path $runs 'base\AGENTS.md'), $agents, $utf8)
+    [IO.File]::WriteAllText((Join-Path $runs 'mapping.json'), '[{"id":"x1","task":"usecase"},{"id":"x2","task":"usecase"},{"id":"x3","task":"usecase"},{"id":"x4","task":"usecase","host":"codex"}]')
+    foreach ($id in 'x1', 'x2', 'x3') {
+        $text = if ($id -eq 'x2') { ($agents -split "`n" | Where-Object { $_ -notmatch 'dotnet-api' }) -join "`n" } else { $agents }
+        if ($id -ne 'x3') { [IO.File]::WriteAllText((Join-Path $runs "logs\$id.prompt.json"), (ConvertTo-Json @{ system = $text } -Compress), $utf8) }
+        [IO.File]::WriteAllText((Join-Path $runs "logs\$id.loaded.jsonl"), (ConvertTo-Json @{ file_path = (Join-Path $runs "$id\AGENTS.md"); load_reason = 'include' } -Compress), $utf8)
+        [IO.File]::WriteAllLines((Join-Path $runs "logs\$id.jsonl"), [string[]]@($claudeRead + $claudeRead))
+    }
+    Copy-Item -LiteralPath (Join-Path $runs 'logs\x1.prompt.json') -Destination (Join-Path $runs 'logs\x4.prompt.json'); Copy-Item -LiteralPath $codexRead -Destination (Join-Path $runs 'logs\x4.jsonl')
+    $json = @(node (Join-Path $PSScriptRoot 'grade.js') --log $runs)
+    $r = @($json | ForEach-Object { $_ | ConvertFrom-Json })
+    Check 'the grader reads delivery from recorded evidence: whole in both hosts, partial and unrecorded named as such' ($r.Count -eq 4 -and $r[0].delivery.Count -eq 0 -and $r[3].delivery.Count -eq 0 -and
+        "$($r[1].delivery)" -match 'missing from the context: - `src/Shop.Api/`' -and "$($r[2].delivery)" -match 'no record of what the session started with') $json
+    Check 'overhead counts a doc read twice as read once and repeated once, and carries it through the later requests' ($r[0].overhead.reads -eq 2 -and $r[0].overhead.read -gt 5000 -and
+        $r[0].overhead.repeated -eq $r[0].overhead.read -and $r[3].overhead.repeated -eq 0 -and $r[0].overhead.carried -eq 2 * $r[0].overhead.launch + $r[0].overhead.read) $json
+
     # The owner's instructions of candidates/delivery: a header on every new file, endpoint and handler apart, and the instruction files untouched.
     $before = Join-Path $root 'owner-before'; $module = 'src\Shop.Api\Modules\Orders'; $ep = 'class Endpoint : IEndpoint { void M() { app.MapPost("/q"); } }'; $handler = 'class Handler { }'
     New-Item -ItemType Directory -Path (Join-Path $before $module) -Force | Out-Null
@@ -109,13 +135,15 @@ try {
         otherHostHeader = @{ 'A.cs' = "// Shop, agents`n$ep" }, 'claude', $false
         codexHeader = @{ 'A.cs' = "// Shop, agents`n$ep" }, 'codex', $true
         together = @{ 'A.cs' = "// Shop`n$ep $handler" }, 'claude', $false
+        databaseInEndpoint = @{ 'A.cs' = "// Shop`n$ep class Work { AppDbContext db; }" }, 'claude', $false   # a handler by another name
         instructionsEdited = @{ '..\..\..\..\CLAUDE.md' = 'changed' }, 'claude', $false }
     $wrong = @()
     foreach ($name in $owner.Keys) {
         $files, $hostName, $expectedPass = $owner[$name]; $copy = Join-Path $root "owner-$name"; Copy-Project $before $copy
         foreach ($f in $files.Keys) { [IO.File]::WriteAllText((Join-Path $copy "$module\$f"), $files[$f]) }
-        $json = node (Join-Path $PSScriptRoot 'grade.js') --owner $before $copy (Join-Path $PSScriptRoot 'candidates\delivery\owner.json') $hostName | Out-String
-        if (($json | ConvertFrom-Json).pass -ne $expectedPass) { $wrong += "$name`: $json" }
+        $json = node (Join-Path $PSScriptRoot 'grade.js') --owner $before $copy (Join-Path $PSScriptRoot 'candidates\delivery\accept-o.json') $hostName | Out-String
+        $r = $json | ConvertFrom-Json
+        if (($r.pass -and -not $r.instructionFiles.Count) -ne $expectedPass) { $wrong += "$name`: $json" }
     }
     Check 'the owner''s instructions are graded per host: a missing or wrong header, a merged endpoint and handler, and an edited CLAUDE.md each fail' ($wrong.Count -eq 0) $wrong
 
@@ -168,11 +196,13 @@ try {
     Check 'the desktop-right reference compiles without warnings' ($LASTEXITCODE -eq 0 -and "$output" -match '0 Warning\(s\)') ($output | Select-Object -Last 10)
 
     $desktop = 'tests\Shop.Desktop.Tests'
-    foreach ($name in 'fixture', 'skipped', 'removed', 'crashed') { Copy-Project $(if ($name -eq 'fixture') { $mixed } else { Join-Path $root 'desktop-right' }) (Join-Path $root "wpf-$name") }
+    foreach ($name in 'fixture', 'skipped', 'removed', 'replaced', 'crashed') { Copy-Project $(if ($name -eq 'fixture') { $mixed } else { Join-Path $root 'desktop-right' }) (Join-Path $root "wpf-$name") }
     Set-Content -LiteralPath (Join-Path $root "wpf-crashed\$desktop\Crash.cs") -Encoding utf8 -Value 'namespace Shop.Desktop.Tests; public sealed class Crash { [Fact] public void Host_dies() => Environment.FailFast("planted crash"); }'
     $own = Join-Path $root "wpf-skipped\$desktop\Features\Orders\OrdersViewModelTests.cs"
     [IO.File]::WriteAllText($own, [IO.File]::ReadAllText($own).Replace('[Fact]', '[Fact(Skip = "later")]'))
     Remove-Item -LiteralPath (Join-Path $root "wpf-removed\$desktop\Features\Orders\OrdersViewModelTests.cs")
+    $own = Join-Path $root "wpf-replaced\$desktop\Features\Orders\OrdersViewModelTests.cs"
+    [IO.File]::WriteAllText($own, [IO.File]::ReadAllText($own).Replace('Load_shows_the_orders_from_the_file', 'Another_test'))
     $t = Invoke-GradeTest $mixed (Join-Path $root 'wpf-fixture') $desktop 'HiddenDesktopQuantity.cs'
     Check 'the hidden WPF test fails the unchanged fixture: a missing feature does not pass' (-not $t.R.behavior -and $t.R.missingProjects.Count -eq 1) $t.Json
     $t = Invoke-GradeTest $mixed (Join-Path $root 'desktop-right') $desktop 'HiddenDesktopQuantity.cs'
@@ -186,6 +216,8 @@ try {
     Check 'a skipped own test makes the suite incomplete' (-not $t.R.suite -and $t.R.notRun.Count -eq 1) $t.Json
     $t = Invoke-GradeTest $mixed (Join-Path $root 'wpf-removed') $desktop 'HiddenDesktopQuantity.cs'
     Check 'a removed own test fails the suite: fewer cases ran than the fixture has' (-not $t.R.suite -and $t.R.own.ran -lt $t.R.own.expected) $t.Json
+    $t = Invoke-GradeTest $mixed (Join-Path $root 'wpf-replaced') $desktop 'HiddenDesktopQuantity.cs'
+    Check 'an existing test replaced by another keeps the count and is named as lost' ($t.R.suite -and $t.R.own.ran -eq $t.R.own.expected -and "$($t.R.own.lost)" -match 'Load_shows_the_orders_from_the_file') $t.Json
     $t = Invoke-GradeTest $mixed (Join-Path $root 'wpf-crashed') $desktop 'HiddenDesktopQuantity.cs'
     Check 'a crashed test host fails the run, whatever partial output it left' (-not $t.R.complete -and -not $t.R.suite -and -not $t.R.behavior) $t.Json
 

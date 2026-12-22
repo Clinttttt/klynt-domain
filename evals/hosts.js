@@ -1,6 +1,6 @@
 // What differs between Claude Code and Codex: the environment an agent gets, how Codex starts, its log format and its price.
 // `node evals/hosts.js` runs its checks; Test-KlyntEvals.ps1 calls it.
-const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path'), { spawn, spawnSync } = require('child_process'), standIn = require('./standin');
 
 // Agents run other people's code: they get no credential from the person's own environment. Both hosts sign in from their own files.
 const sensitive = /KEY|TOKEN|SECRET|PASSW|CREDENTIAL|CONNECTIONSTRING|DATABASE_URL|^PG[A-Z]|^POSTGRES/i;
@@ -95,6 +95,16 @@ function prepareCodex(options) {
 const codex = (args, cwd, klynt) => spawnSync(codexExe(), args, { cwd, env: codexEnv(klynt, cwd), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1e8, timeout: 120000 });
 // The model-visible input at the start of a session, without starting one.
 const codexPrompt = (cwd, klynt) => codex(['debug', 'prompt-input', 'hi'], cwd, klynt).stdout;
+// The same for Claude Code, which cannot print it: its first request, with these arguments, to a local stand-in. No model, no sign-in.
+async function claudePrompt(exe, args, cwd, env, configDir) {
+  const s = await standIn(), clean = Object.fromEntries(Object.entries(cleanEnv(env)).filter(([name]) => !/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_JOB)/.test(name)));
+  await new Promise(done => {
+    const c = spawn(exe, args, { cwd, stdio: 'ignore', env: { ...clean, ANTHROPIC_BASE_URL: s.url, ANTHROPIC_API_KEY: 'stand-in', CLAUDE_CONFIG_DIR: configDir, DISABLE_AUTOUPDATER: '1' } }), t = setTimeout(() => c.kill(), 60000);
+    c.on('error', () => { clearTimeout(t); done(); }).on('close', () => { clearTimeout(t); done(); });
+  });
+  s.stop();
+  return s.requests[0] || '';
+}
 // Tries the sandbox itself before a run: what an agent could reach that it must not. Empty when it is confined.
 function codexReach(cwd, klynt) {
   const probe = `const fs=require('fs'),net=require('net'),out=[],t=(n,f)=>{try{f();out.push(n)}catch{}};
@@ -135,7 +145,7 @@ function readLog(file, host) {
   return [...events.filter(e => e.type !== 'result' && e.type !== 'last'), ...(turns.length ? [{ type: 'result', result: last?.text || '', num_turns: turns.length, total_cost_usd: turns.reduce((n, t) => n + t.total_cost_usd, 0),
     usage: { input_tokens: sum('input_tokens'), cache_read_input_tokens: sum('cache_read_input_tokens'), output_tokens: sum('output_tokens') } }] : [])];
 }
-module.exports = { cleanEnv, otherDatabases, codexExe, codexHome, codexModel, codexEffort, codexConfig, prepareCodex, codexEnv, codexPrompt, codexReach, codexSignedIn, codexArgs, codexTask, fromCodex, readLog };
+module.exports = { cleanEnv, otherDatabases, codexExe, codexHome, codexModel, codexEffort, codexConfig, prepareCodex, codexEnv, codexPrompt, claudePrompt, codexReach, codexSignedIn, codexArgs, codexTask, fromCodex, readLog };
 
 if (require.main === module) {
   const assert = require('assert');

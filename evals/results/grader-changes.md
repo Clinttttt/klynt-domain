@@ -134,3 +134,11 @@ xUnit runs test classes in parallel, and two tests reaching UI Automation at onc
 - `docs/architecture/desktop/wpf.md` tells every other test that starts the app to join it.
 
 The grader keeps the default run, as the project's own `dotnet test` would. The trial's hand grade stays its decision basis.
+
+## Acceptance and delivery evidence
+
+**Finding (an independent review).** In the delivery experiment, a run could pass with an entity that refuses nothing, and with only one sentence of Klynt's block in the context. Both were confirmed with planted runs.
+
+**Fix.** `accept.js` holds that experiment's own criteria, and missing evidence fails. `host-delivery.md`, Amendments, lists every change and the planted runs before and after.
+
+**What does not change.** `pass` and `preregistered` are computed as before. The logs of all 53 recorded runs read the same. The new verdict appears only in folders prepared with `--accept`.

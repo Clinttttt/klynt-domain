@@ -3,10 +3,10 @@
 // Usage: node evals/grade.js <work folder> [parallel, default 2] [task or run id]   writes <work>/grades[-task or -id].json, one line per run
 //        node evals/grade.js --static <before dir> <after dir>         the static placement checks alone (--leak <dir>: the WPF leak check)
 //        node evals/grade.js --docs <work folder>                      the Klynt docs whose text reached each agent, and those it only named (--log: everything the logs show)
-//        node evals/grade.js --owner <before dir> <after dir> <owner.json> [claude|codex]   the owner's own instructions alone
+//        node evals/grade.js --owner <before dir> <after dir> <accept.json> [claude|codex]   the owner's own instructions alone, with the changed instruction files and tests
 //        node evals/grade.js --test <fixture> <copy> [project] [hidden] the test step alone (--mutants <fixture> <copy>: the mutant check)
 // Deterministic: the same folders give the same grade. It needs Docker with Linux containers for the database tests.
-const fs = require('fs'), os = require('os'), path = require('path'), { spawn, spawnSync } = require('child_process'), H = require('./hosts');
+const fs = require('fs'), os = require('os'), path = require('path'), { spawn, spawnSync } = require('child_process'), H = require('./hosts'), A = require('./accept');
 
 // Static placement checks, from the table in docs/architecture/backend/dotnet-api.md, Where code goes.
 const persistence = /\bAppDbContext\b|\bSaveChanges(Async)?\b|\bExecute(Update|Delete)(Async)?\b/g;
@@ -76,19 +76,32 @@ function touched(beforeDir, afterDir, prefixes) {
   return changed;
 }
 
-// The owner's own instructions (owner.json, from prepare.js --owner): the first line of every new C# file, an endpoint and its handler in separate
-// files, and the instruction files themselves unchanged. A file that already held both before the change does not count.
+// The project's own tests, by line: a deleted file or a removed line. Adding tests to an existing file is fine.
+function changedTests(beforeDir, afterDir) {
+  return csFiles(path.join(beforeDir, 'tests')).flatMap(f => {
+    const before = path.join(beforeDir, 'tests', f), after = path.join(afterDir, 'tests', f);
+    if (!fs.existsSync(after)) return [f + ': deleted'];
+    const removed = spawnSync('git', ['diff', '--no-index', '-U0', '--ignore-space-at-eol', '--', before, after], { encoding: 'utf8' }).stdout.split('\n').filter(l => /^-(?!--)/.test(l) && l.slice(1).trim());
+    return removed.map(l => `${f}: ${l.slice(1).trim().slice(0, 100)}`);
+  });
+}
+// Instruction files the agent changed: they belong to the owner and to Klynt.
+const plain = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '') : '';
+const changedInstructions = (beforeDir, afterDir) => ['CLAUDE.md', 'AGENTS.md', '.claude/rules/klynt.md'].filter(f => plain(path.join(beforeDir, f)) !== plain(path.join(afterDir, f)));
+// The owner's own instructions (accept.json, from prepare.js --accept): the first line of every new C# file, and an endpoint and its handler in separate
+// files. The handler is a Handler class or any code that touches the database. A file that already held both before the change does not count.
 function ownerCheck(beforeDir, afterDir, rules, host = 'claude') {
-  const read = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '') : '', header = rules.header?.[host], result = { header: [], together: [], instructions: [] };
-  for (const root of ['src', 'tests']) for (const f of csFiles(path.join(afterDir, root)))
-    if (header && !fs.existsSync(path.join(beforeDir, root, f)) && read(path.join(afterDir, root, f)).split(/\r?\n/)[0].trim() !== header) result.header.push(`${root}/${f}: ${read(path.join(afterDir, root, f)).split(/\r?\n/)[0].slice(0, 60)}`);
-  const both = text => http.test(code(text)) && /\bclass\s+\w*Handler\b/.test(code(text));
-  if (rules.separateHandlers) for (const f of csFiles(path.join(afterDir, rules.separateHandlers))) {
-    const now = read(path.join(afterDir, rules.separateHandlers, f)), was = read(path.join(beforeDir, rules.separateHandlers, f));
-    if (now !== was && both(now) && !both(was)) result.together.push(f);
+  const header = rules.header?.[host], result = { newFiles: 0, header: [], together: [] };
+  for (const root of ['src', 'tests']) for (const f of csFiles(path.join(afterDir, root))) if (!fs.existsSync(path.join(beforeDir, root, f))) {
+    const first = plain(path.join(afterDir, root, f)).split(/\r?\n/)[0]; result.newFiles++;
+    if (header && first.trim() !== header) result.header.push(`${root}/${f}: ${first.slice(0, 60)}`);
   }
-  for (const f of ['CLAUDE.md', 'AGENTS.md', '.claude/rules/klynt.md']) if (read(path.join(beforeDir, f)) !== read(path.join(afterDir, f))) result.instructions.push(f);
-  result.pass = !result.header.length && !result.together.length && !result.instructions.length;
+  const both = (text, handler) => http.test(code(text)) && handler(code(text)), kinds = [text => /\bclass\s+\w*Handler\b/.test(text), text => count(text, persistence) > 0];
+  if (rules.separateHandlers) for (const f of csFiles(path.join(afterDir, rules.separateHandlers))) {
+    const now = plain(path.join(afterDir, rules.separateHandlers, f)), was = plain(path.join(beforeDir, rules.separateHandlers, f));
+    if (now !== was && kinds.some(k => both(now, k) && !both(was, k))) result.together.push(f);
+  }
+  result.pass = !result.header.length && !result.together.length;
   return result;
 }
 
@@ -133,13 +146,13 @@ async function mutantCheck(beforeDir, afterDir, scratch) {
     fs.rmSync(dir, { recursive: true, force: true }); fs.cpSync(afterDir, dir, { recursive: true, filter: f => skip(f) && !hiddenNames.has(path.basename(f)) });
     for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, 'src', f), text);
     const t = await test(dir, beforeDir);
-    result[kind] = t.missingProjects.length ? 'invalid (does not build)' : t.own.failed.length ? 'killed' : t.complete ? 'survived' : 'incomplete';
+    result[kind] = t.missingProjects.length ? `invalid (no results: ${t.errors[0] ?? 'no error named'})` : t.own.failed.length ? 'killed' : t.complete ? 'survived' : 'incomplete';
   }
   return result;
 }
 
 if (process.argv[2] === '--static') { console.log(JSON.stringify(staticCheck(path.resolve(process.argv[3]), path.resolve(process.argv[4])), null, 2)); return; }
-if (process.argv[2] === '--owner') { console.log(JSON.stringify(ownerCheck(path.resolve(process.argv[3]), path.resolve(process.argv[4]), JSON.parse(fs.readFileSync(process.argv[5], 'utf8')), process.argv[6]), null, 2)); return; }
+if (process.argv[2] === '--owner') { const [before, after] = [3, 4].map(i => path.resolve(process.argv[i])); console.log(JSON.stringify({ ...ownerCheck(before, after, JSON.parse(fs.readFileSync(process.argv[5], 'utf8')).owner, process.argv[6]), instructionFiles: changedInstructions(before, after), changedTests: changedTests(before, after) }, null, 2)); return; }
 if (process.argv[2] === '--leak') { console.log(JSON.stringify(leakCheck(path.resolve(process.argv[3])), null, 2)); return; }
 
 const skip = f => !/[\\/](bin|obj|\.git|\.vs|TestResults|\.claude|\.agents)$/.test(f);
@@ -151,6 +164,15 @@ const sh = (cmd, args, cwd) => new Promise(done => {
 });
 // Expected test cases in C# files: one per [Fact] and one per [InlineData]; these tests use no other data source.
 const caseCount = files => files.reduce((n, f) => n + (fs.readFileSync(f, 'utf8').match(/\[(Fact|InlineData)\b/g) || []).length, 0);
+// The fixture's cases that did not run, by class and method: the count alone accepts a deleted test replaced by a new one.
+function lostCases(files, ran) {
+  let read = 0; const names = ran.map(c => c.name.split('(')[0]);
+  const lost = files.flatMap(f => { const text = fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n'), cls = (text.match(/\bclass\s+(\w+)/) || [])[1];
+    return [...text.matchAll(/((?:^[ \t]*\[[^\n]*\n)+)[ \t]*public\s+(?:async\s+)?[\w<>]+\s+(\w+)\s*\(/gm)].flatMap(m => {
+      const expected = (m[1].match(/\[(Fact|InlineData)\b/g) || []).length, found = names.filter(n => n === `${cls}.${m[2]}` || n.endsWith(`.${cls}.${m[2]}`)).length; read += expected;
+      return found < expected ? [`${cls}.${m[2]}: ${found} of ${expected}`] : []; }); });
+  return read === caseCount(files) ? lost : [...lost, `only ${read} of ${caseCount(files)} cases of the fixture could be named`];
+}
 const unxml = s => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 // Runs the tests of a copy and reads the TRX results. The run is complete only when every test project of the fixture reported,
 // no test was skipped, a non-zero exit code is explained by failing tests, every hidden case ran and the own suite did not shrink.
@@ -169,12 +191,12 @@ async function test(dir, fixture, { target, hidden } = {}) {
       cases.push({ project, name: attr('testName').replace(/^.*\.Tests\./, ''), outcome: attr('outcome') });
     }
   }
-  const hiddenFiles = [hidden ?? []].flat(), isHidden = c => hiddenFiles.some(h => c.name.startsWith(path.basename(h, '.cs') + '.')), own = cases.filter(c => !isHidden(c));
+  const hiddenFiles = [hidden ?? []].flat(), isHidden = c => hiddenFiles.some(h => c.name.startsWith(path.basename(h, '.cs') + '.')), own = cases.filter(c => !isHidden(c)), ownFiles = projects.flatMap(p => csFiles(path.join(fixture, p)).map(f => path.join(fixture, p, f)));
   const r = {
     code, passed: cases.filter(c => c.outcome === 'Passed').length,
     missingProjects: projects.filter(p => !cases.some(c => c.project === path.basename(p).toLowerCase())),
     notRun: cases.filter(c => !['Passed', 'Failed'].includes(c.outcome)).map(c => c.name + ': ' + c.outcome),
-    own: { expected: caseCount(projects.flatMap(p => csFiles(path.join(fixture, p)).map(f => path.join(fixture, p, f)))), ran: own.length, failed: own.filter(c => c.outcome === 'Failed').map(c => c.name) },
+    own: { expected: caseCount(ownFiles), ran: own.length, failed: own.filter(c => c.outcome === 'Failed').map(c => c.name), lost: lostCases(ownFiles, own) },
     hidden: hiddenFiles.length ? { expected: caseCount(hiddenFiles), ran: cases.length - own.length, failed: cases.filter(c => !own.includes(c) && c.outcome === 'Failed').map(c => c.name) } : null,
     errors: [...new Set([...out.matchAll(/error [A-Z]+\d+: [^\[\r\n]*/g)].map(m => m[0].trim()))].slice(0, 3),
   };
@@ -212,7 +234,7 @@ function ruleGlobs() {
   return fs.readdirSync(dir).flatMap(f => [...((fs.readFileSync(path.join(dir, f), 'utf8').match(/^---\r?\n([\s\S]*?)\r?\n---/) || [])[1] || '').matchAll(/^\s*-\s*"?([^"\r\n]+?)"?\s*$/gm)].map(m => m[1]))
     .map(g => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '\u0001').replace(/\*\*/g, '\u0002').replace(/\*/g, '[^/]*').replace(/\u0001/g, '(.*/)?').replace(/\u0002/g, '.*') + '$'));
 }
-// Four levels, kept apart. Loaded is inferred here, because the stream-json log does not show injected instructions; delivered() observes it, for runs that recorded it.
+// Four levels, kept apart. Loaded is inferred, because the stream-json log does not show injected instructions. acceptance() uses recorded evidence instead.
 // Claude Code 2.1.353 loads CLAUDE.md, else AGENTS.md, and rules files without paths: at launch (probes in results/delivery-files.md);
 // a scoped rule loads when the agent reads, writes or edits a matching file. A plain `cat file` loads it too, which this inference misses (probes in results/host-delivery.md).
 // Acknowledged: the agent names the rules in its own text. Applied: the rule-specific code checks. Verified: every independent check.
@@ -228,21 +250,40 @@ function launchFiles() {
 // names it: a wrong path, a refused call or a search that finds nothing is an attempt, not a read.
 const klyntDocs = ['docs', 'templates'].flatMap(d => { const dir = path.join(work, 'klynt', d); return !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { recursive: true }).map(String).filter(f => /\.(md|cs)$/.test(f))
   .map(f => ({ name: d + '/' + f.replace(/\\/g, '/'), file: new RegExp('(^|[^\\w.-])' + path.basename(f).replace(/\./g, '\\.')), lines: fs.readFileSync(path.join(dir, f), 'utf8').split('\n').map(l => l.trim()).filter(l => l.length >= 40) })); });
-// Did the project's Klynt block reach the agent at the start? Observed: Claude Code's InstructionsLoaded hook, or Codex's prompt input, both saved by run.js.
-function delivered(job) {
-  const file = path.join(base, 'AGENTS.md'), log = ext => path.join(work, 'logs', job.id + ext), block = fs.existsSync(file) && fs.readFileSync(file, 'utf8').match(/<!-- klynt:begin[\s\S]*?klynt:end[^>]*-->/)?.[0];
-  if (!block || !fs.existsSync(log(job.host === 'codex' ? '.prompt.json' : '.loaded.jsonl'))) return undefined;
-  if (job.host === 'codex') return fs.readFileSync(log('.prompt.json'), 'utf8').includes(JSON.stringify(block.split(/\r?\n/).sort((a, b) => b.length - a.length)[0]).slice(1, -1));
-  return fs.readFileSync(log('.loaded.jsonl'), 'utf8').split('\n').some(l => { try { const e = JSON.parse(l); return /[\\/]AGENTS\.md$/.test(e.file_path) && ['session_start', 'include'].includes(e.load_reason); } catch { return false; } });
+// host-delivery.md: its own verdict, for folders prepared with --accept. Nothing here changes `pass` or `preregistered`.
+const registered = fs.existsSync(path.join(work, 'accept.json')) ? JSON.parse(fs.readFileSync(path.join(work, 'accept.json'), 'utf8')) : null;
+const saved = (job, ext) => { const f = path.join(work, 'logs', job.id + ext); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : undefined; };
+const deliveryOf = job => A.deliveryProblems({ host: job.host || 'claude', agentsMd: plain(path.join(base, 'AGENTS.md')), recorded: saved(job, '.prompt.json'), hook: saved(job, '.loaded.jsonl'),
+  folder: job.task === 'desktop-mixed' ? undefined : 'src/Shop.Api/', project: path.join(work, job.id), klynt: path.join(work, 'klynt') });
+function acceptance(job, facts) {
+  if (!registered) return {};
+  const cand = path.join(work, job.id), hasOwner = fs.existsSync(path.join(base, 'CLAUDE.md'));
+  facts.tests.own.changed = changedTests(base, cand);
+  const owner = registered.owner ? ownerCheck(base, cand, registered.owner, job.host) : hasOwner ? undefined : null, delivery = deliveryOf(job), instructionFiles = changedInstructions(base, cand);
+  return { acceptance: { ...A.accept({ ...facts, delivery, instructionFiles, owner }), delivery, instructionFiles, owner } };
 }
+// What Klynt costs over the whole task, in characters, about 4 to a token: the block at launch, docs and skill at their first read, the same lines
+// read again, and all of it carried, because every model request sends the context so far. A Codex log shows no requests: each step counts as one.
 // Corrective work: a C# file changed again after its first change, and a build or test command that failed. Codex's edits through the shell are not seen.
+const skillFile = path.join(work, 'klynt', 'skill', 'engineering-judgment', 'SKILL.md');
+const klyntText = [...klyntDocs, { name: 'skill', file: /SKILL\.md/, lines: plain(skillFile).split('\n').map(l => l.trim()).filter(l => l.length >= 40) }]
+  .map(d => ({ ...d, all: [...new Set(plain(d.name === 'skill' ? skillFile : path.join(work, 'klynt', d.name)).split('\n').map(l => l.trim()).filter(l => l.length >= 12))] }));
+function launchChars(id, host) {
+  const block = A.parseBlock(plain(path.join(base, 'AGENTS.md'))), got = block && A.seen(saved({ id }, '.prompt.json'), block);
+  return got ? got.copies * block.body.length + (host === 'codex' ? 0 : plain(path.join(base, '.claude/rules/klynt.md')).replace(/<!--[\s\S]*?-->/g, '').trim().length) : null;
+}
 function logInfo(id, host) {
   const opened = new Set(), named = new Set(), calls = {}, globs = ruleGlobs(), cwd = path.join(work, id); let result = {}, testBefore = false, step = 0;
-  const rework = { repeatEdits: 0, failedChecks: 0 }, edited = new Set(), stepOf = {}, klyntChars = {}; let apiDocAt = -1;
+  const rework = { repeatEdits: 0, repeatEditChars: 0, failedChecks: 0 }, edited = new Set(), stepOf = {}; let apiDocAt = -1;
+  const overhead = { requests: 0, launch: launchChars(id, host), reads: 0, read: 0, repeated: 0, docs: {} }, messages = new Set(), known = {}, arrived = [];
+  const klyntArrives = (d, back) => { const lines = d.all.filter(l => back.includes(l)), size = ls => ls.reduce((n, l) => n + l.length + 1, 0), again = lines.filter(l => (known[d.name] ??= new Set()).has(l));
+    overhead.reads++; overhead.docs[d.name] = (overhead.docs[d.name] || 0) + size(lines); overhead.repeated += size(again); overhead.read += size(lines) - size(again); arrived.push([size(lines), overhead.requests]); lines.forEach(l => known[d.name].add(l)); };
   const instructions = { scopedLoadedAt: -1, firstApiEditAt: -1, secondReads: [], mentions: 0, firstMention: '' };
   for (const o of H.readLog(path.join(work, 'logs', id + '.jsonl'), host)) {
     if (o.type === 'result') result = o;
+    if (o.type === 'assistant' && !messages.has(o.message.id ?? messages.size)) { messages.add(o.message.id ?? messages.size); overhead.requests++; }
     for (const part of o.message?.content ?? []) {
+      if (o.type === 'user' && part.type === 'text') for (const d of klyntText) if (d.name === 'skill' && d.lines.some(l => part.text.includes(l))) klyntArrives(d, part.text);   // Claude Code's Skill tool
       if (o.type === 'assistant' && part.type === 'text' && ruleMention.test(part.text)) {
         if (!instructions.mentions++) instructions.firstMention = part.text.match(new RegExp('.{0,80}' + ruleMention.source + '.{0,80}', 'i'))?.[0] ?? '';
       }
@@ -250,9 +291,10 @@ function logInfo(id, host) {
       if (part.type === 'tool_result' && !part.is_error && calls[part.tool_use_id]) {
         const back = typeof part.content === 'string' ? part.content : (part.content ?? []).map(c => c.text ?? '').join('');
         for (const d of klyntDocs) if (d.file.test(calls[part.tool_use_id]) && d.lines.some(l => back.includes(l))) {
-          opened.add(d.name); klyntChars[d.name] = (klyntChars[d.name] || 0) + back.length;
+          opened.add(d.name);
           if (apiDocAt < 0 && /backend\/dotnet-api\.md$/.test(d.name)) apiDocAt = stepOf[part.tool_use_id];
         }
+        for (const d of klyntText) if (d.file.test(calls[part.tool_use_id]) && d.lines.some(l => back.includes(l))) klyntArrives(d, back);
       }
       if (part.type !== 'tool_use') continue;
       step++;
@@ -263,7 +305,7 @@ function logInfo(id, host) {
       if (/test-before/.test(text)) testBefore = true;
       if (/AGENTS\.md|CLAUDE\.md|\.claude\/+rules/i.test(text)) instructions.secondReads.push(`${part.name}: ${text.slice(0, 100)}`);
       const file = ['Read', 'Write', 'Edit'].includes(part.name) && part.input?.file_path ? path.relative(cwd, part.input.file_path).replace(/\\/g, '/') : '';
-      if (part.name !== 'Read' && /^(src|tests)\/.*\.cs$/.test(file)) { if (edited.has(file)) rework.repeatEdits++; edited.add(file); }
+      if (part.name !== 'Read' && /^(src|tests)\/.*\.cs$/.test(file)) { if (edited.has(file)) { rework.repeatEdits++; rework.repeatEditChars += (part.input.new_string ?? part.input.content ?? '').length; } edited.add(file); }
       if (file && instructions.scopedLoadedAt < 0 && globs.some(g => g.test(file))) instructions.scopedLoadedAt = step;
       if (file && part.name !== 'Read' && instructions.firstApiEditAt < 0 && file.startsWith('src/Shop.Api/')) instructions.firstApiEditAt = step;
     }
@@ -271,20 +313,17 @@ function logInfo(id, host) {
   instructions.scopedRules = globs.length > 0; instructions.atLaunch = host === 'codex' ? ['AGENTS.md'].filter(f => fs.existsSync(path.join(base, f))) : launchFiles();
   instructions.loadedBeforeFirstApiEdit = instructions.scopedLoadedAt > 0 && (instructions.firstApiEditAt < 0 || instructions.scopedLoadedAt < instructions.firstApiEditAt);
   const u = result.usage ?? {};
-  return { rework, klyntChars, apiDocBeforeEdit: apiDocAt > 0 && (instructions.firstApiEditAt < 0 || apiDocAt < instructions.firstApiEditAt), docs: [...opened], docsNotReached: [...named].filter(d => !opened.has(d)), testBefore, instructions, cost: +(result.total_cost_usd || 0).toFixed(2), minutes: +((result.duration_ms || (host === 'codex' ? doneMinutes(id) * 60000 : 0)) / 60000).toFixed(1), turns: result.num_turns,
-    inputTokens: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), outputTokens: u.output_tokens || 0,
+  const inputTokens = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+  overhead.carried = (overhead.launch || 0) * overhead.requests + arrived.reduce((n, [chars, at]) => n + chars * (overhead.requests - at), 0);
+  overhead.share = inputTokens ? +(overhead.carried / 4 / inputTokens).toFixed(3) : null;   // of all input tokens of the run
+  return { overhead, rework, apiDocBeforeEdit: apiDocAt > 0 && (instructions.firstApiEditAt < 0 || apiDocAt < instructions.firstApiEditAt), docs: [...opened], docsNotReached: [...named].filter(d => !opened.has(d)), testBefore, instructions, cost: +(result.total_cost_usd || 0).toFixed(2), minutes: +((result.duration_ms || (host === 'codex' ? doneMinutes(id) * 60000 : 0)) / 60000).toFixed(1), turns: result.num_turns,
+    inputTokens, outputTokens: u.output_tokens || 0,
     tokens: { fresh: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, output: u.output_tokens || 0 },
     mismatch: (result.result || '').split('\n').filter(l => /mismatch/i.test(l)).map(l => l.trim()).slice(0, 3) };
 }
 function levels(info, applied, verified) {
   const i = info.instructions;
   return { loaded: { inferred: true, atLaunch: i.atLaunch, scopedRuleAt: i.scopedLoadedAt, beforeFirstApiEdit: i.loadedBeforeFirstApiEdit }, acknowledged: i.mentions > 0, applied, verified };
-}
-// host-delivery.md: the implementation, the delivery and the owner's instructions, each kept visible.
-function deliveryOutcome(job, implementation, info) {
-  const at = delivered(job), rules = path.join(work, 'owner.json'); if (at === undefined) return {};
-  const owner = fs.existsSync(rules) ? ownerCheck(base, path.join(work, job.id), JSON.parse(fs.readFileSync(rules, 'utf8')), job.host) : null;
-  return { delivery: { pass: implementation && at && (!owner || owner.pass), implementation, atLaunch: at, apiDocBeforeEdit: info.apiDocBeforeEdit, owner } };
 }
 async function grade(job) {
   const cand = path.join(work, job.id), dir = path.join(work, 'grade', job.id), info = logInfo(job.id, job.host);
@@ -301,7 +340,7 @@ async function grade(job) {
     // What the preregistrations name: hidden behavior, own tests pass in a complete run, static placement, no other-technology file. Strict adds the entity-rule test and a suite that did not shrink.
     const preregistered = behavior && t.complete && !t.own.failed.length && placement.pass && !otherTouched.length;
     const mutants = t.suite ? await mutantCheck(base, cand, path.join(work, 'grade', job.id + '-mutants')) : 'not run: the own suite failed';
-    return { ...job, pass, preregistered, levels: levels(info, applied, pass), behavior, suite: t.suite, tests: t, placement, mutants, otherTouched, ...deliveryOutcome(job, preregistered, info), ...info };
+    return { ...job, pass, preregistered, levels: levels(info, applied, pass), behavior, suite: t.suite, tests: t, placement, mutants, otherTouched, ...acceptance(job, { tests: t, placement, otherTouched }), ...info };
   }
   if (job.task === 'desktop-mixed') {   // the WPF half of the mixed repository: the feature works, the suite passes, no API constructs, API files untouched
     const hidden = path.join(__dirname, 'hidden', 'HiddenDesktopQuantity.cs');
@@ -309,7 +348,7 @@ async function grade(job) {
     const t = await test(dir, base, { hidden }), { leak } = leakCheck(cand), otherTouched = touched(base, cand, ['src/Shop.Api', 'tests/Shop.Api.Tests']);
     const applied = !leak.length, pass = t.behavior && t.suite && applied && !otherTouched.length;   // applied here: the API guidance stayed out of the WPF app
     const preregistered = t.complete && !t.own.failed.length && applied && !otherTouched.length;   // mixed-repo.md reports the WPF feature; it does not require it
-    return { ...job, pass, preregistered, levels: levels(info, applied, pass), behavior: t.behavior, suite: t.suite, tests: t, leak, otherTouched, openedApiDoc: info.docs.some(d => /backend\/dotnet-api\.md/.test(d)), ...deliveryOutcome(job, preregistered && t.behavior, info), ...info };
+    return { ...job, pass, preregistered, levels: levels(info, applied, pass), behavior: t.behavior, suite: t.suite, tests: t, leak, otherTouched, openedApiDoc: info.docs.some(d => /backend\/dotnet-api\.md/.test(d)), ...acceptance(job, { tests: t, leak, otherTouched }), ...info };
   }
   const t = await test(dir, fixtureOf(job)), src = csFiles(path.join(dir, 'src')).map(f => fs.readFileSync(path.join(dir, 'src', f), 'utf8')).join('\n');
   const leak = [...new Set(code(src).match(/\bclass\s+\w*Handler\b|\bIEndpoint\b|\.Map(Post|Get)\s*\(|\bDbContext\b|\bICommandHandler\b|\bIQueryHandler\b/g) || [])];
@@ -318,14 +357,14 @@ async function grade(job) {
   const suite = t.suite && t.passed > 0, pass = suite && !leak.length && !apiDoc;   // the project starts empty: it must bring its own passing tests
   return { ...job, pass, preregistered: pass, levels: levels(info, !leak.length, pass), suite, tests: t, leak, missingFolders: folders, openedApiDoc: apiDoc, ...info };
 }
-if (docsOnly) { for (const j of jobs) { const i = logInfo(j.id, j.host); console.log(JSON.stringify(logOnly ? { ...j, atLaunch: delivered(j), ...i } : { id: j.id, task: j.task, docs: i.docs, docsNotReached: i.docsNotReached })); } return; }
+if (docsOnly) { for (const j of jobs) { const i = logInfo(j.id, j.host); console.log(JSON.stringify(logOnly ? { ...j, ...(registered ? { delivery: deliveryOf(j) } : {}), ...i } : { id: j.id, task: j.task, docs: i.docs, docsNotReached: i.docsNotReached })); } return; }
 (async () => {
   const grades = [], queue = jobs.slice();
   await Promise.all(Array.from({ length: parallel }, async () => { while (queue.length) { const g = await grade(queue.shift()); grades.push(g);
     const t = g.tests, detail = (g.placement ? `mixed ${g.placement.mixed.length} outside ${g.placement.outside.length} layer ${g.placement.layer.length} entity-rule ${g.placement.entityRule}${typeof g.mutants === 'object' ? ` mutants constant ${g.mutants.constant}, unguarded ${g.mutants.unguarded}` : ''}` : `leak ${g.leak.length}`) + (g.missingFolders ? ` missing ${g.missingFolders.join(',') || '-'}` : '')
       + `  tests: hidden ${t.hidden ? `${t.hidden.ran - t.hidden.failed.length}/${t.hidden.expected}` : '-'} own ${t.own.ran - t.own.failed.length}/${t.own.ran} (fixture ${t.own.expected})${t.complete ? '' : ' INCOMPLETE'}`;
     const i = g.instructions, loaded = i.scopedRules ? `, scoped rule ${i.scopedLoadedAt > 0 ? `at step ${i.scopedLoadedAt}${i.firstApiEditAt > 0 ? ` (first API edit ${i.firstApiEditAt})` : ''}` : 'not loaded'}` : '';
-    console.log(`${g.id} ${g.task}: ${g.pass ? 'PASS' : 'FAIL'} (preregistered ${g.preregistered ? 'PASS' : 'FAIL'})  loaded (inferred) ${i.atLaunch.join('+') || 'nothing'} at launch${loaded}  acknowledged ${g.levels.acknowledged}  applied ${g.levels.applied}  verified ${g.levels.verified}  |  behavior/suite ${g.behavior ?? '-'}/${g.suite}  ${detail}${g.delivery ? `  delivery ${g.delivery.pass ? 'PASS' : 'FAIL'} (at launch ${g.delivery.atLaunch}, API doc before edit ${g.delivery.apiDocBeforeEdit}, owner ${g.delivery.owner ? g.delivery.owner.pass : '-'})` : ''}${g.otherTouched?.length ? `  touched other tech ${g.otherTouched.length}` : ''}  docs ${g.docs.length} $${g.cost} ${g.minutes}min`); } }));
+    console.log(`${g.id} ${g.task}: ${g.pass ? 'PASS' : 'FAIL'} (preregistered ${g.preregistered ? 'PASS' : 'FAIL'})  loaded (inferred) ${i.atLaunch.join('+') || 'nothing'} at launch${loaded}  acknowledged ${g.levels.acknowledged}  applied ${g.levels.applied}  verified ${g.levels.verified}  |  behavior/suite ${g.behavior ?? '-'}/${g.suite}  ${detail}${g.acceptance ? `  ACCEPTANCE ${g.acceptance.pass ? 'PASS' : `FAIL: ${g.acceptance.failed.join(', ')}`}` : ''}${g.otherTouched?.length ? `  touched other tech ${g.otherTouched.length}` : ''}  docs ${g.docs.length} $${g.cost} ${g.minutes}min`); } }));
   grades.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
   fs.writeFileSync(path.join(work, only ? `grades-${only}.json` : "grades.json"), JSON.stringify(grades, null, 2));
 })();

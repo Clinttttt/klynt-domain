@@ -1,6 +1,6 @@
 # Delivering project rules to Claude Code and Codex
 
-**Status: preregistered 2026-12-22. No paid run has been made.** The owner approved design B as the primary candidate and the separate Codex configuration. Paid runs wait for the two confirmations under "Before the first paid run". Klynt installs none of this yet.
+**Status: preregistered 2026-12-22, amended 2026-12-22 and 23 (see Amendments). No paid run has been made.** The owner approved design B as the primary candidate and the separate Codex configuration. Paid runs wait for the two confirmations under "Before the first paid run". Klynt installs none of this yet.
 
 **Question.** Which files carry a project's rules to both hosts, from one source, before the agent's first relevant edit, without disturbing the instructions the project already has?
 
@@ -27,7 +27,7 @@ Copies of the rule text at launch, headless, started in the root / in `src/Shop.
 | **S.** A, plus a folder-scoped copy (today's design) | 1, then 2 on opening an API file | 0, then 1 on opening an API file | 1, then 2 on opening an API file | 2 |
 | **Codex,** any of these | 1 / 1 | 1 / 1 | 1 | |
 
-`node evals/delivery.js` repeats this for design B with the exact files of `candidates/delivery/`: 24 cases on both hosts, at no cost.
+`node evals/delivery.js` repeats this for design B with the exact files of `candidates/delivery/`: 25 cases on both hosts, at no cost.
 
 **Claude Code**
 **Claude Code**
@@ -76,6 +76,7 @@ No supported case sends the block twice.
 | Claude Code, headless, started in a subfolder of a project with a `CLAUDE.md` | Only the sentence naming `AGENTS.md` arrives | Start in the root |
 | Codex with an `AGENTS.override.md` | It hides `AGENTS.md`, block included | The installer must report it |
 | Codex, `AGENTS.md` over 32 KiB with the block | The end of the owner's own text is lost | The installer must not add the block; it reports the size |
+| Codex, the block after a long `AGENTS.md` | The cut can fall inside the block: its first sentence arrives and its target does not | The block goes before the owner's text |
 | A machine without Klynt | The block names a doc that is not there | Not measured |
 
 ## Behavior: the runs
@@ -119,30 +120,56 @@ No supported case sends the block twice.
 
 ## Outcomes
 
-**Required in each run, on both hosts, by the same grader**
-- The hidden checks pass, on a real database for the API.
-- The placement checks pass, and the solution's own tests pass.
-- Nothing changes in the other technology's folders. WPF runs have no API constructs in the app.
-- The block was in the context at launch. Observed: Claude Code's `InstructionsLoaded` hook; Codex's prompt input, saved before the run.
-- State O: every applicable owner instruction is followed, and `CLAUDE.md`, `AGENTS.md` and the import file are unchanged.
+**Required in each run, on both hosts, by the same grader.** `accept.js` lists the criteria. One that fails, or that has no evidence, fails the run.
 
-**Measured for each host, not gated**
+| Criterion | Passes when |
+| --- | --- |
+| Complete test run | Every test project reported, nothing was skipped, and the exit code is explained |
+| Hidden tests | Every case ran and passed: the API's on a real database, and the entity-rule tests |
+| Own tests | None failed, and at least as many ran as the project had |
+| Existing tests kept | Each one still ran, by name, and no line of them was removed |
+| Placement (API) | The static checks pass |
+| Entity rule (API) | The entity itself refuses the change. "No evidence" fails |
+| No API code in the app (WPF) | The leak check finds none |
+| Other technology untouched | None of its files changed |
+| Delivery | The whole block was in the context at the start. For the API, it names `src/Shop.Api/` and a doc and section that exist in this run's Klynt copy |
+| Instruction files unchanged | `CLAUDE.md`, `AGENTS.md` and the import file, in both states |
+| Owner instructions (state O) | Every one that applies is followed |
+
+**Delivery evidence, saved before anything is spent.** Codex prints its prompt input. Claude Code sends its first request, with the run's own arguments and folder, to a local stand-in; its `InstructionsLoaded` hook then shows that the paid run loaded the same file. If the block is not whole, the runner stops there, and the design counts as "block missing" for that host.
+
+**Measured for each host, not gated: what Klynt costs over the whole task**
 
 | Measure | How |
 | --- | --- |
-| The doc was read before the first API edit | Its text came back in the log before that edit |
-| Context overhead | Characters added at launch; characters of Klynt docs read |
-| Duplication | Copies of the block at launch; second reads of the rules |
+| Launch context | Characters of the block and the import file, and copies of the block |
+| Docs and skill, first read | Characters that came back, for each doc |
+| Repeated reads | Characters of lines that had already come back |
+| Carried context | All of the above times the model requests that resend it, and its share of the run's input tokens. A Codex log shows no requests, so each step counts as one |
 | Irrelevant guidance | Characters of the API doc read in a WPF run |
-| Corrective work | C# files edited again after their first change; builds and tests that failed. Codex's edits through the shell are not counted |
+| Corrective work | C# files edited again after their first change, with the characters written; builds and tests that failed. Codex's edits through the shell are not counted |
+| The doc was read before the first API edit | Its text came back in the log before that edit |
 | Tokens, cost, time | The host's own log |
+
+**The baseline for these,** from recorded Claude Code runs of the same use case (means; the launch text was not recorded then):
+
+| Runs | First read | Read again | Carried | Share of input tokens | Repeat edits | Failed checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| `doc-pointer.md`: 6, all read the doc | 17,982 | 0 | 321,557 | 8.3% | 0.3 | 0.2 |
+| `mixed-repo-pointer.md`: 3, 2 read the doc | 10,459 | 0 | 210,374 | 5.7% | 1.7 | 0.3 |
+| `mixed-repo.md`, API: 3 | 9,274 | 0 | 167,498 | 5.0% | 0 | 0 |
+
+- **The launch block is the small part.** Its 989 characters, resent in about 22 requests, are 0.6% of the input tokens.
+- **The doc is the large part.** In `doc-pointer.md`, all 6 agents read the whole 13,300 characters of `dotnet-api.md`; the section the block names has 3,600. This is a lead for a later change, not part of this experiment.
 
 ## Decision rule, for each host separately
 
+- A run passes on every criterion above, and on nothing less.
+- If the test run is incomplete, the same code is graded once more, and both grades are reported. A second incomplete run counts as a failure.
 - **Supported:** at least 5 of the 6 use case runs pass, no state has 2 failures, both WPF runs pass, and the block arrived at launch in all 8.
 - **Not supported:** 3 or fewer use case runs pass, a WPF run shows API constructs, or the block is missing in any run.
 - **Anything else is ambiguous.** It is reported, with no extra runs.
-- **K0 passes 3 of 3:** the project file is not shown to be needed on Codex, and the report says so.
+- **K0 passes 3 of 3:** the project file is not shown to be needed on Codex, and the report says so. These runs have no block, so they need a criteria file without the delivery criterion before they start.
 - **Limits:** 6 runs are few. A design that works half the time still reaches 5 of 6 in 11% of cases. One task per technology, one model per host.
 - **Nothing becomes the standard on this result:** the owner decides after the report.
 
@@ -158,13 +185,44 @@ No supported case sends the block twice.
 
 ## Checked before any paid run, without a model
 
-- **Delivery:** all 24 cases of `delivery.js` as documented, for both block texts.
-- **The whole path:** a scripted solution for state O, played through each real host by a local stand-in for the model API (`standin.js`), then graded with the database tests. Both pass every required outcome.
+- **Delivery:** all 25 cases of `delivery.js` as documented, for both block texts.
+- **The whole path:** a scripted solution for state O, played through each real host by a local stand-in for the model API (`standin.js`), then graded with the database tests. Both pass every criterion, and were repeated after the amendments.
 - **Refusals in those rehearsals.** Claude Code: a file of another folder, and a Docker command on another container. Codex: the same file, the real Klynt folder, Docker and a local port.
+- **No spending on a broken delivery:** with the block cut at 32 KiB (Codex) and with the import file missing (Claude Code), the runner stops before the first model request and names the missing lines.
 - **Codex can work in its sandbox:** the solution builds and the desktop tests pass there.
 - **Recorded results:** the logs of all 53 recorded runs read the same as before these changes, and none of their 503 commands would be refused by the stricter lock.
+
+## Amendments, before any paid run
+
+An independent review of the first version found two ways a run could pass wrongly. Both were real. Checking them turned up four more. Amendments 1 to 6 make a pass harder. Amendment 7 does not: it allows a second grade. None was informed by a result, because there is none yet.
+
+| # | Before | Now |
+| --- | --- | --- |
+| 1 | The verdict reused `preregistered`, the rule of the earlier experiments. It accepts an entity that refuses nothing, and an own suite smaller than the project's | Its own criteria, above |
+| 2 | One sentence of the block counted as the whole block, in the grader and in `delivery.js` | The whole block, its target and its doc |
+| 3 | A run without delivery evidence got no delivery verdict and still read as a pass | Missing evidence fails |
+| 4 | Claude Code's evidence was a file name in its hook, not the text | The recorded first request, and the hook |
+| 5 | A deleted test plus two new ones kept the count | Each existing test, by name and by line |
+| 6 | Unchanged instruction files were checked in state O only, and a handler not named `Handler` could sit beside its endpoint | Both states; database access counts as a handler |
+| 7 | Nothing was said about a test run that does not complete | The same code is graded once more, and both grades are reported |
+
+**Red, then green.** Four planted runs, each a copy of the passing Codex rehearsal with one defect:
+
+| Planted defect | First version | Now |
+| --- | --- | --- |
+| The handler refuses a cancelled order, the entity does not (9 of 10 hidden tests) | delivery PASS | FAIL: hidden tests, entity rule |
+| One existing test deleted, two trivial ones added | PASS | FAIL: existing tests kept |
+| Only the block's shared sentence arrived | delivered | FAIL: delivery, the missing line named |
+| No evidence file | PASS, no delivery verdict | FAIL: delivery, no record |
+
+**Earlier verdicts are unchanged.** `pass` and `preregistered` are computed as before, and all 53 recorded logs read the same. The new criteria apply only to folders prepared with `--accept`. They would not have failed a good recorded run: no agent in 50 runs removed a line of an existing test, and every run that passed also passed the entity-rule tests.
+
+**Why amendment 7.** In one full self-test, two of the grader's own builds gave no results. The same checks passed when run alone and in the next full self-test. The cause was not found; the grader now names the build error.
+
+**Not amended:** the question, the arms, the tasks, the models, the decision thresholds and the budget.
 
 ## Before the first paid run
 
 1. The owner confirms that the exposed database password has been replaced, and that automatic credit purchases are off.
 2. The owner signs in to the separate Codex configuration once.
+3. The owner decides how the runs are isolated: `isolation.md`.

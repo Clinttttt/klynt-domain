@@ -9,14 +9,15 @@ Experiments on Klynt's own instructions: does a change to the skill or a doc cha
 | `prepare.js` | Sets up one experiment folder: a Klynt copy with an optional variant skill, the fixture, and the job list. The copy leaves out `evals/`, so agents never see the hidden tests or the references. |
 | `run.js` | Runs the jobs headless at medium effort, stopping at `BUDGET`: Claude Code with Sonnet 5, confined by `lock.js`, or Codex in its own OS sandbox. |
 | `hosts.js` | What differs between the two: the Codex configuration and sandbox, its log format and its price. Also removes credentials from every agent's environment, and finds databases of other projects. |
+| `accept.js` | The pass criteria of `results/host-delivery.md`, for folders prepared with `--accept`. Missing evidence fails. The verdicts of earlier experiments do not use it. |
 | `delivery.js` | What each installed host really sends to its model at launch, for a project with and without owner instructions. Free: no model runs. |
 | `standin.js` | A local stand-in for both model APIs. With its address in `EVAL_STANDIN_URL`, `run.js` rehearses a whole run with scripted tool calls. |
-| `grade.js` | Grades behavior (hidden tests), the project's own suite (complete runs only: every test project reported, nothing skipped, the exit code explained), placement (static checks and the entity-rule test) and leaks between technologies. Reports `preregistered`, the outcomes the experiments registered, beside the strict `pass`, and whether the agent's own tests catch two wrong versions of its change (measured, not gated). Keeps four levels apart: loaded (inferred), acknowledged, applied, verified. Lists the docs each agent opened, its cost and its tokens. |
+| `grade.js` | Grades behavior (hidden tests), the project's own suite (complete runs only: every test project reported, nothing skipped, the exit code explained), placement (static checks and the entity-rule test) and leaks between technologies. Reports `preregistered`, the outcomes the experiments registered, beside the strict `pass`, and whether the agent's own tests catch two wrong versions of its change (measured, not gated). Keeps four levels apart: loaded (inferred), acknowledged, applied, verified. Lists the docs each agent opened, what Klynt's text cost over the whole run, repeated reads, corrective work, cost and tokens. |
 | `budget.js` | The runner's budget arithmetic, in whole micro-dollars, with its own checks. |
 | `tasks.json` | Task prompts: `usecase` changes an order's quantity; `usecase-bare` does it as the API's first endpoint; `desktop-mixed` does it in the WPF app of the mixed project; `desktop` builds a WPF notes app from an empty folder. |
 | `candidates/` | Texts under test: skill variants, and the delivery files of `results/host-delivery.md`. |
 | `hidden/`, `references/` | The hidden test and the reference solutions the self-test grades. |
-| `results/` | One file per experiment: its preregistration, then its results. Grader changes and regrades go in their own file; `known-gaps.md` lists open gaps. |
+| `results/` | One file per experiment: its preregistration, then its results. `isolation.md` compares ways to keep runs away from other projects' databases. Grader changes and regrades go in their own file; `known-gaps.md` lists open gaps. |
 
 ## Run an experiment
 
