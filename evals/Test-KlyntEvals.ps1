@@ -4,7 +4,7 @@
 # and, with Docker running Linux containers, the hidden tests fail on the weak and bare projects and pass on the right solution,
 # the entity-rule test catches a cancelled rule decided in the handler, even through a renamed helper, and tells it from no evidence,
 # a constant stored for every accepted value fails the hidden tests, and the mutant check tells covering tests from none and gives no credit to hidden tests or to the fixture's own tests.
-# the runner gives an agent no credential, the lock refuses databases of other projects, and a broken owner instruction fails its check.
+# the runner gives an agent no credential, keeps its budget over restarts and refuses a wrong delivery setup, the lock refuses databases of other projects, and a broken owner instruction fails its check.
 # What each installed host sends to its model is checked by delivery.js, which needs both hosts.
 # Needs the .NET 10 SDK and Node. Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
@@ -62,6 +62,15 @@ Check 'agents get no credential from the environment, the Codex sandbox is an al
 
 $output = node (Join-Path $PSScriptRoot 'accept.js') 2>&1 | ForEach-Object { "$_" }
 Check 'the delivery experiment passes a run only on every criterion: partial, truncated, missing or misdirected delivery fails, and so do an accepted entity rule, a lost test and unknown values' ($LASTEXITCODE -eq 0) $output
+
+$output = node (Join-Path $PSScriptRoot 'run-check.js') 2>&1 | ForEach-Object { "$_" }
+Check 'the runner holds its budget over limits, kills and restarts, and starts no model on a wrong, missing or undeclared delivery setup, in both hosts' ($LASTEXITCODE -eq 0) $output
+
+$output = node (Join-Path $PSScriptRoot 'grade-check.js') 2>&1 | ForEach-Object { "$_" }
+Check 'the grader grades an incomplete run once more, lets a completed grade stand, and never overwrites a grade' ($LASTEXITCODE -eq 0) $output
+
+$output = node (Join-Path $PSScriptRoot 'order.js') 2>&1 | ForEach-Object { "$_" }
+Check 'a doc read counts as before the first edit only when its text came back first; a shell command that may have edited makes it unknown' ($LASTEXITCODE -eq 0) $output
 
 $wrong = @()
 $commands = [ordered]@{ 'dotnet test' = 0; 'docker ps' = 0; 'docker info' = 0; 'curl http://localhost:5080/api/orders' = 0; 'psql -h db' = 2; 'docker inspect some-db' = 2; 'docker exec some-db sh' = 2

@@ -19,29 +19,30 @@ function seen(recorded, block) {
   const text = strings.join('\n\0\n'), lines = new Set(text.split('\n').map(l => l.trim()));
   return { copies: text.split(block.body).length - 1, missing: block.body.split('\n').map(l => l.trim()).filter(l => l && !lines.has(l)) };
 }
-// What is wrong with the delivery of one run. folder: the code the task changes, when the block must have a target for it.
-// recorded: what the session started with. hook: Claude Code's InstructionsLoaded records of the run itself.
-function deliveryProblems({ host, agentsMd, recorded, hook, folder, project, klynt }) {
-  const block = parseBlock(agentsMd), problems = [];
-  if (!block) return ['the project has no Klynt block'];
-  const got = seen(recorded, block);
+// What is wrong with the delivery of one run. run.js asks before it starts a model, with the records of a free rehearsal; grade.js asks again with those of the run.
+// delivery: what accept.json registers, the folder, doc and section the block must name, or "none" for a control. Never guessed from the project.
+// recorded: what the session started with. hook: Claude Code's InstructionsLoaded records.
+function deliveryProblems({ host, agentsMd, recorded, hook, delivery, project, klynt }) {
+  const control = delivery === 'none', block = parseBlock(agentsMd), problems = [];
+  if (!control && !(delivery?.folder && delivery.doc && delivery.section)) return ['accept.json must register the folder, doc and section that Klynt\'s block delivers, or "none" for a control'];
+  if (control && /klynt:begin/.test(agentsMd)) problems.push('this control has a Klynt block');
+  if (!control && !block) return ['the project has no Klynt block'];
+  const got = seen(recorded, control ? { body: '' } : block);
   if (!got) problems.push('no record of what the session started with');
   else if (!got.copies) problems.push(got.missing.length ? 'missing from the context: ' + got.missing.join(' | ') : 'the block did not arrive in one piece');
-  if (!block.body.includes(path.resolve(klynt))) problems.push('the block names another Klynt folder than this run\'s');
-  if (folder) {
-    const target = block.targets.find(t => t.folder === folder);
+  if (!control) {
+    const { folder, doc, section } = delivery, target = block.targets.find(t => t.folder === folder);
+    if (!block.body.includes(path.resolve(klynt))) problems.push('the block names another Klynt folder than this run\'s');
     if (!target) problems.push('the block has no target for ' + folder);
-    else if (!target.doc) problems.push(`the target ${folder} names no doc`);
-    else {
-      const file = path.join(klynt, target.doc), text = fs.existsSync(file) ? lf(fs.readFileSync(file, 'utf8')) : null;
-      if (!fs.existsSync(path.join(project, folder))) problems.push(`the project has no ${folder}`);
-      if (text === null) problems.push(`${target.doc} does not exist in this run's Klynt folder`);
-      else if (target.section && !text.split('\n').some(l => l.replace(/^#+ /, '') === target.section && l !== target.section)) problems.push(`${target.doc} has no section "${target.section}"`);
-    }
+    else if (target.doc !== doc || target.section !== section) problems.push(`the target ${folder} names ${target.doc ?? 'no doc'}, ${target.section ?? 'no section'}, not ${doc}, ${section}`);
+    const file = path.join(klynt, doc), text = fs.existsSync(file) ? lf(fs.readFileSync(file, 'utf8')) : null;
+    if (!fs.existsSync(path.join(project, folder))) problems.push(`the project has no ${folder}`);
+    if (text === null) problems.push(`${doc} does not exist in this run's Klynt folder`);
+    else if (!text.split('\n').some(l => l.replace(/^#+ /, '') === section && l !== section)) problems.push(`${doc} has no section "${section}"`);
   }
   if (host !== 'codex') {
     const loads = lf(hook || '').split('\n').flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } });
-    if (!loads.some(e => /[\\/]AGENTS\.md$/.test(e.file_path) && ['session_start', 'include'].includes(e.load_reason))) problems.push('no record that the run itself loaded AGENTS.md at the start');
+    if (!control && !loads.some(e => /[\\/]AGENTS\.md$/.test(e.file_path) && ['session_start', 'include'].includes(e.load_reason))) problems.push('no record that the session loaded AGENTS.md at the start');
     const outside = loads.filter(e => path.relative(project, e.file_path).startsWith('..')).map(e => e.file_path);
     if (outside.length) problems.push('instructions from outside the run were loaded: ' + outside.join(', '));
   }
@@ -69,14 +70,14 @@ module.exports = { parseBlock, seen, deliveryProblems, accept };
 
 if (require.main === module) {
   const assert = require('assert'), os = require('os');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'klynt-accept-')), project = path.join(root, 'x1'), klynt = path.join(root, 'klynt'), folder = 'src/Shop.Api/';
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'klynt-accept-')), project = path.join(root, 'x1'), klynt = path.join(root, 'klynt'), folder = 'src/Shop.Api/', delivery = require('./candidates/delivery/accept-n.json').delivery;
   try {
     fs.mkdirSync(path.join(project, folder), { recursive: true }); fs.mkdirSync(path.join(klynt, 'docs/architecture/backend'), { recursive: true });
     fs.writeFileSync(path.join(klynt, 'docs/architecture/backend/dotnet-api.md'), '# .NET API\n\n## Where code goes\n');
     for (const file of ['agents-pointer.md', 'agents-rules.md']) {   // both block texts under test
       const agentsMd = fs.readFileSync(path.join(__dirname, 'candidates/delivery', file), 'utf8').replace('C:\\Klynt Domain', () => klynt), body = parseBlock(agentsMd).body;
       const record = text => JSON.stringify({ messages: [{ content: [{ text: 'Contents of AGENTS.md:\n\n' + text + '\n# Shop\n' }] }] }), hook = (reason = 'include', where = project) => JSON.stringify({ file_path: path.join(where, 'AGENTS.md'), load_reason: reason });
-      const problems = (change = {}) => deliveryProblems({ host: 'claude', agentsMd, recorded: record(body), hook: hook(), folder, project, klynt, ...change }).join('; ');
+      const problems = (change = {}) => deliveryProblems({ host: 'claude', agentsMd, recorded: record(body), hook: hook(), delivery, project, klynt, ...change }).join('; ');
       const lines = body.split('\n'), last = lines.length - 1;
       assert.deepStrictEqual(parseBlock(agentsMd).targets, [{ folder, doc: 'docs/architecture/backend/dotnet-api.md', section: 'Where code goes' }], file + ': its target');
       assert.strictEqual(problems(), '', file + ': a whole block is delivered');
@@ -87,15 +88,20 @@ if (require.main === module) {
       assert.match(problems({ recorded: record([...lines].reverse().join('\n')) }), /one piece/, 'every line, in another order');
       assert.match(problems({ recorded: record(body.replaceAll('dotnet-api.md', 'other.md')) }), /missing from the context/, 'another doc');
       for (const recorded of [undefined, '', record(body).slice(0, -5)]) assert.match(problems({ recorded }), /no record of what the session started with/, 'missing, empty or cut-off evidence');
-      for (const h of [undefined, '', hook('path_glob_match')]) assert.match(problems({ hook: h }), /no record that the run itself loaded/, 'Claude Code: no load at the start');
+      for (const h of [undefined, '', hook('path_glob_match')]) assert.match(problems({ hook: h }), /no record that the session loaded/, 'Claude Code: no load at the start');
       assert.strictEqual(problems({ host: 'codex', hook: undefined }), '', 'Codex has no such hook');
       assert.match(problems({ hook: hook() + '\n' + hook('session_start', root) }), /outside the run/, 'instructions from elsewhere');
-      assert.match(problems({ folder: 'src/Shop.Desktop/' }), /no target for/, 'the block does not cover this task');
+      assert.match(problems({ delivery: { ...delivery, folder: 'src/Shop.Desktop/' } }), /no target for/, 'the block does not cover the registered folder');
+      assert.match(problems({ delivery: { ...delivery, doc: 'docs/architecture/desktop/wpf.md' } }), /names .*dotnet-api\.md.*not docs\/architecture\/desktop\/wpf\.md/, 'the block names another doc than the registered one');
+      for (const nothing of [undefined, null, {}, { folder }, 'None']) assert.match(problems({ delivery: nothing }), /accept\.json must register/, 'criteria that do not say what is delivered never mean a control');
+      assert.match(problems({ delivery: 'none' }), /control has a Klynt block/, 'a control with a block'); assert.strictEqual(problems({ delivery: 'none', agentsMd: '# Shop\n', hook: '' }), '', 'a declared control needs no block');
+      assert.match(problems({ delivery: 'none', agentsMd: '# Shop\n', recorded: '' }), /no record of what/, 'a control needs its record too');
       assert.match(problems({ klynt: path.join(root, 'elsewhere') }), /another Klynt folder.*does not exist/, 'a pointer to nothing');
+      assert.match(problems({ project: root }), /project has no src/, 'the project lacks the folder');
       assert.match(problems({ agentsMd: '# Shop\n' }), /no Klynt block/);
     }
     fs.writeFileSync(path.join(klynt, 'docs/architecture/backend/dotnet-api.md'), '# .NET API\n\nWhere code goes\n');
-    assert.match(deliveryProblems({ host: 'codex', agentsMd: fs.readFileSync(path.join(__dirname, 'candidates/delivery/agents-pointer.md'), 'utf8').replace('C:\\Klynt Domain', () => klynt), recorded: '{}', folder, project, klynt }).join(), /no section/, 'the section is gone');
+    assert.match(deliveryProblems({ host: 'codex', agentsMd: fs.readFileSync(path.join(__dirname, 'candidates/delivery/agents-pointer.md'), 'utf8').replace('C:\\Klynt Domain', () => klynt), recorded: '{}', delivery, project, klynt }).join(), /has no section/, 'the section is gone');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 
   const good = { tests: { complete: true, own: { expected: 18, ran: 20, failed: [], lost: [], changed: [] }, hidden: { expected: 10, ran: 10, failed: [] } }, placement: { pass: true, entityRule: 'refused' }, otherTouched: [], delivery: [], instructionFiles: [], owner: null };

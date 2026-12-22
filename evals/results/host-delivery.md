@@ -97,9 +97,9 @@ No supported case sends the block twice.
 | K1, K2 | Codex | N, O | `usecase` | 3 each | needs approval after the pilot |
 | K3 | Codex | O | `desktop-mixed` | 2 | needs approval after the pilot |
 
-- **Order:** the pilot and L1, then L2 and L3. If L1 has 2 failures, the verdict is settled and L2 and L3 do not run.
+- **Order:** the pilot and L1, then L2 and L3. If L1 has 2 or 3 failures, L2 and L3 do not run (Decision rule, Early stop).
 - **After the pilot:** report its real usage and the projected cost of K0 to K3, then stop.
-- Claude Code's control is recorded: skill text alone lost to nearby weak code in 0 of 15 runs.
+- Claude Code's control is recorded: with skill text alone, 0 of 15 runs passed the placement checks beside nearby weak code.
 - Not rerun: any completed experiment.
 
 **Models.** Claude Code: Sonnet 5, medium effort, 2.1.353, as in every baseline. Codex: `gpt-6.2-sol`, medium effort. A stronger model could hide a delivery problem, so the owner's daily model gets a separate confirmation, with its own approval.
@@ -132,11 +132,14 @@ No supported case sends the block twice.
 | Entity rule (API) | The entity itself refuses the change. "No evidence" fails |
 | No API code in the app (WPF) | The leak check finds none |
 | Other technology untouched | None of its files changed |
-| Delivery | The whole block was in the context at the start. For the API, it names `src/Shop.Api/` and a doc and section that exist in this run's Klynt copy |
+| Delivery | The whole block was in the context at the start. It names the folder, doc and section that `accept.json` registers, and they exist in the project and in this run's Klynt copy |
 | Instruction files unchanged | `CLAUDE.md`, `AGENTS.md` and the import file, in both states |
 | Owner instructions (state O) | Every one that applies is followed |
 
-**Delivery evidence, saved before anything is spent.** Codex prints its prompt input. Claude Code sends its first request, with the run's own arguments and folder, to a local stand-in; its `InstructionsLoaded` hook then shows that the paid run loaded the same file. If the block is not whole, the runner stops there, and the design counts as "block missing" for that host.
+**Delivery evidence, saved before anything is spent.** Codex prints its prompt input. Claude Code sends its first request, with the run's own arguments and folder, to a local stand-in; its `InstructionsLoaded` hook then shows that the paid run loaded the same file. The runner checks the delivery criterion on this evidence, and starts no model when it fails.
+- **A wrong setup** (no block, or another folder, doc, section or Klynt copy than `accept.json` registers) is corrected. It is no result.
+- **A correct block that does not arrive whole** counts as "block missing" for that host.
+- **A control** is a folder whose `accept.json` says so. A folder without criteria never starts.
 
 **Measured for each host, not gated: what Klynt costs over the whole task**
 
@@ -148,7 +151,7 @@ No supported case sends the block twice.
 | Carried context | All of the above times the model requests that resend it, and its share of the run's input tokens. A Codex log shows no requests, so each step counts as one |
 | Irrelevant guidance | Characters of the API doc read in a WPF run |
 | Corrective work | C# files edited again after their first change, with the characters written; builds and tests that failed. Codex's edits through the shell are not counted |
-| The doc was read before the first API edit | Its text came back in the log before that edit |
+| The doc was read before the first API edit | Yes: its text came back before the first observed edit was requested. No: it came back later or never. Unknown: no edit was observed, or an earlier shell command may have made one |
 | Tokens, cost, time | The host's own log |
 
 **The baseline for these,** from recorded Claude Code runs of the same use case (means; the launch text was not recorded then):
@@ -165,11 +168,14 @@ No supported case sends the block twice.
 ## Decision rule, for each host separately
 
 - A run passes on every criterion above, and on nothing less.
-- If the test run is incomplete, the same code is graded once more, and both grades are reported. A second incomplete run counts as a failure.
+- If the test run is incomplete, the grader grades the same code once more by itself, without another agent run, and keeps both grades. A second incomplete run counts as a failure. A completed grade stands. No grade file is overwritten.
 - **Supported:** at least 5 of the 6 use case runs pass, no state has 2 failures, both WPF runs pass, and the block arrived at launch in all 8.
 - **Not supported:** 3 or fewer use case runs pass, a WPF run shows API constructs, or the block is missing in any run.
 - **Anything else is ambiguous.** It is reported, with no extra runs.
-- **K0 passes 3 of 3:** the project file is not shown to be needed on Codex, and the report says so. These runs have no block, so they need a criteria file without the delivery criterion before they start.
+- **Early stop, after L1:**
+  - *2 failures:* "support ruled out, stopped early". One state has 2 failures, so "supported" is out of reach. The runs left out could still have ended at 4 of 6, ambiguous, or lower, so the report does not say "not supported".
+  - *3 failures:* "not supported". At most 3 of 6 could pass.
+- **K0 passes 3 of 3:** the project file is not shown to be needed on Codex, and the report says so. Their criteria are `candidates/delivery/accept-control.json`.
 - **Limits:** 6 runs are few. A design that works half the time still reaches 5 of 6 in 11% of cases. One task per technology, one model per host.
 - **Nothing becomes the standard on this result:** the owner decides after the report.
 
@@ -180,6 +186,7 @@ No supported case sends the block twice.
 | Claude Code | 8 | $3.64, from recorded means ($0.50 for a run that reads the doc, $0.32 for WPF) | $5: $2 for state N, $3 for state O |
 | Codex pilot | 1 | $0.27 at Sonnet's token count, $0.54 at twice that | 30 minutes; no limit in dollars exists |
 
+- **A limit holds over restarts, for each folder.** An attempt that ends without a result counts at its reported cost, or at its upper bound when none was reported. For Codex that bound is an estimate, because nothing enforces it.
 - Codex at list prices per million tokens: $2 input, $0.10 cached, $10 output. With a ChatGPT sign-in it draws on the plan's allowance instead. The runner refuses an API key, which would bill each run.
 - **Codex has no spending limit per run,** and reports its use only at the end. So its runs go one at a time.
 
@@ -188,7 +195,7 @@ No supported case sends the block twice.
 - **Delivery:** all 25 cases of `delivery.js` as documented, for both block texts.
 - **The whole path:** a scripted solution for state O, played through each real host by a local stand-in for the model API (`standin.js`), then graded with the database tests. Both pass every criterion, and were repeated after the amendments.
 - **Refusals in those rehearsals.** Claude Code: a file of another folder, and a Docker command on another container. Codex: the same file, the real Klynt folder, Docker and a local port.
-- **No spending on a broken delivery:** with the block cut at 32 KiB (Codex) and with the import file missing (Claude Code), the runner stops before the first model request and names the missing lines.
+- **No spending on a broken delivery:** with the block cut at 32 KiB (Codex) and with the import file missing (Claude Code), the runner stops before the first model request and names the missing lines. `run-check.js` repeats this with a fake model: 12 wrong setups on both hosts, and one on Claude Code alone.
 - **Codex can work in its sandbox:** the solution builds and the desktop tests pass there.
 - **Recorded results:** the logs of all 53 recorded runs read the same as before these changes, and none of their 503 commands would be refused by the stricter lock.
 
@@ -218,6 +225,18 @@ An independent review of the first version found two ways a run could pass wrong
 **Earlier verdicts are unchanged.** `pass` and `preregistered` are computed as before, and all 53 recorded logs read the same. The new criteria apply only to folders prepared with `--accept`. They would not have failed a good recorded run: no agent in 50 runs removed a line of an existing test, and every run that passed also passed the entity-rule tests.
 
 **Why amendment 7.** In one full self-test, two of the grader's own builds gave no results. The same checks passed when run alone and in the next full self-test. The cause was not found; the grader now names the build error.
+
+**A second independent review,** of the amended version, reproduced three more defects. All were real, and each has a test that failed before its fix.
+
+| # | Before | Now |
+| --- | --- | --- |
+| 8 | After a restart, the runner forgot what a limited attempt had cost, and after a second one also a killed attempt. A $2 folder could spend $2.15 | Each attempt leaves one record of its cost or bound, counted once. Codex reports no cost for a limited run, so its bound counts |
+| 9 | Only a cut prompt was stopped before the launch. A missing block, or a wrong folder, doc or section, reached the model. A pointer without its section also passed the grade | The runner and the grader apply the same criterion, against what `accept.json` registers. Without criteria nothing starts |
+| 10 | "The doc was read before the first edit" was also "yes" after an edit through the shell, or with no edit at all | Yes, no or unknown. Also "no" when Claude Code asks for the read and the edit in one message |
+| 11 | "If L1 has 2 failures, the verdict is settled" named no verdict | Early stop, above |
+| 12 | A second grade was started by hand, and could overwrite the first | The grader does it once, and keeps every grade |
+
+Amendments 8 to 10 and 12 change no threshold. Amendment 11 names an outcome that had no name. On the 53 recorded logs, only the diagnostic of amendment 10 changed, in one WPF run without an API edit: from "yes" to "unknown".
 
 **Not amended:** the question, the arms, the tasks, the models, the decision thresholds and the budget.
 

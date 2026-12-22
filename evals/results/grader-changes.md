@@ -142,3 +142,13 @@ The grader keeps the default run, as the project's own `dotnet test` would. The 
 **Fix.** `accept.js` holds that experiment's own criteria, and missing evidence fails. `host-delivery.md`, Amendments, lists every change and the planted runs before and after.
 
 **What does not change.** `pass` and `preregistered` are computed as before. The logs of all 53 recorded runs read the same. The new verdict appears only in folders prepared with `--accept`.
+
+## Read before the edit
+
+**Finding (an independent review).** `apiDocBeforeEdit` was also true when a shell command had already written the file, and when no edit was observed.
+
+**Fix.** `order.js` compares the moment the doc's text came back with the first observed edit, and answers yes, no or unknown.
+
+**Red, then green.** 28 planted transcripts of both hosts: 12 were read wrongly before, none now.
+
+**What does not change.** No verdict uses this field, and no published result quotes it. On the 53 recorded logs, every other field reads the same; one WPF run without an API edit changes from yes to unknown. The 6 runs of `doc-pointer.md` still read yes.

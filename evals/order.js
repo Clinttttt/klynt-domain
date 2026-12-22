@@ -1,0 +1,58 @@
+// Did the API doc's text reach the agent before its first API edit? true, false, or null when the log cannot tell. A diagnostic: no verdict uses it.
+// `node evals/order.js` checks it on planted transcripts, through grade.js; Test-KlyntEvals.ps1 calls it.
+const path = require('path');
+
+// Commands that change no source file. Everything else a shell can run may edit one, and a log does not show whether it did.
+const reads = /^(cd|pushd|popd|ls|dir|cat|type|head|tail|wc|pwd|printenv|echo|printf|grep|rg|which|where|sort|uniq|cut|tr|file|stat|tree|sleep|test|true|mkdir|Get-\w+|Select-\w+|Where-Object|ForEach-Object|Sort-Object|Measure-Object|Format-\w+|Out-String|Test-Path|Resolve-Path|Set-Location|Write-Output|Write-Host|git (status|diff|log|show|ls-files|rev-parse)|docker (ps|info|version)|dotnet (build|test|restore|--\w[\w-]*))(\s|$)|^sed -n(?!.*\s-i)\s|^find(?!.*\s-(exec|ok|delete|fprint))|^(export )?\w+=\S*$|^\$_[\w.]*$|^[\w.]+$/i;
+function mayEdit(command) {
+  const inner = /^"?[^"]*\b(?:powershell|pwsh|bash|sh)(?:\.exe)?"?\s+(?:-\w+\s+)*?-(?:Command|c|lc)\s+(['"])([\s\S]*)\1$/i.exec(command.trim())?.[2].replace(/\\"/g, '"') ?? command;
+  if (/\$\(|`/.test(inner)) return true;   // a command inside a command
+  const bare = inner.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, 'Q').replace(/[\d*]?>+\s*(?:&\d|\/dev\/null|\$null)/g, '');
+  return bare.includes('>') || bare.split(/[;|&{}()\n]+/).some(part => { const p = part.trim().replace(/^(\w+=\S*\s+)+(?=\S)/, ''); return p && !reads.test(p); });
+}
+// events: H.readLog. isDoc(call, text): this text is the doc's. An edit counts from its call, a read from the moment its text came back.
+function readBeforeEdit(events, { cwd, folder, isDoc }) {
+  const calls = {}; let step = 0, doc = 0, edit = 0, maybe = 0;
+  for (const part of events.flatMap(e => e.message?.content ?? [])) {
+    step++;
+    if (part.type === 'tool_use') { calls[part.id] = { ...part, step }; if (part.name === 'Bash' && mayEdit(part.input?.command ?? '')) maybe ||= step; }
+    const call = part.type === 'tool_result' && !part.is_error && calls[part.tool_use_id]; if (!call) continue;
+    const text = typeof part.content === 'string' ? part.content : (part.content ?? []).map(c => c.text ?? '').join('');
+    if (['Write', 'Edit'].includes(call.name) && path.relative(cwd, path.resolve(cwd, call.input?.file_path ?? '')).replace(/\\/g, '/').startsWith(folder)) edit = Math.min(edit || call.step, call.step);
+    if (!doc && isDoc(call, text)) doc = step;
+  }
+  if (!doc || (edit && edit < doc)) return false;
+  return (maybe && maybe < doc) || !edit ? null : true;
+}
+module.exports = { readBeforeEdit };
+
+if (require.main === module) {
+  const assert = require('assert'), fs = require('fs'), os = require('os'), { spawnSync } = require('child_process');
+  for (const [command, expected] of [['cat a.md | head -40', false], ['cd "C:/x" && grep -rn "a > b; rm" src 2>/dev/null', false], ['dotnet build -m:1 2>&1 | tail -5', false], ["sed -n '1,20p' a.cs", false], ['find . -name "*.cs"', false],
+    ['"C:\\Windows\\powershell.exe" -Command \'Get-Content a.md\'', false], ['"C:\\Windows\\powershell.exe" -Command "Get-ChildItem src | ForEach-Object { $_.Name }"', false], ['ConnectionStrings__Default=x dotnet test', false],
+    ['"C:\\Windows\\powershell.exe" -Command \'Set-Content src/Shop.Api/A.cs "x"\'', true], ['cat > a.cs <<EOF\nx\nEOF', true], ["sed -i 's/a/b/' a.cs", true], ["sed -n -i 's/a/b/' a.cs", true], ['find . -name a.cs -delete', true], ['ls && python fix.py', true], ['echo "$(rm a.cs)"', true], ['git checkout a.cs', true], ['dotnet format', true], ['Get-ChildItem | ForEach-Object { Remove-Item $_ }', true]])
+    assert.strictEqual(mayEdit(command), expected, command);
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'klynt-order-')), name = 'docs/architecture/backend/dotnet-api.md', body = fs.readFileSync(path.join(__dirname, '..', name), 'utf8'), api = 'src/Shop.Api/Program.cs', wpf = 'src/Shop.Desktop/App.xaml.cs';
+  // Each step is one event per host. together: Claude Code sends both calls in one message, so neither saw the other's result.
+  const steps = {
+    claude: { read: id => [use(id, 'Read', { file_path: 'C:/klynt/' + name }), back(id, body)], fail: id => [use(id, 'Read', { file_path: 'C:/klynt/' + name }), back(id, 'File does not exist.', true)], edit: (id, dir) => [use(id, 'Edit', { file_path: path.join(dir, api) }), back(id, 'ok')], refused: (id, dir) => [use(id, 'Edit', { file_path: path.join(dir, api) }), back(id, 'refused', true)],
+      wpf: (id, dir) => [use(id, 'Edit', { file_path: path.join(dir, wpf) }), back(id, 'ok')], shell: id => [use(id, 'Bash', { command: `cat > ${api} <<E\nx\nE` }), back(id, '')], look: id => [use(id, 'Bash', { command: 'ls src 2>/dev/null' }), back(id, 'x')],
+      together: (id, dir) => [{ type: 'assistant', message: { content: [use(id + 'a', 'Read', { file_path: 'C:/klynt/' + name }), use(id + 'b', 'Edit', { file_path: path.join(dir, api) })].map(e => e.message.content[0]) } }, back(id + 'a', body), back(id + 'b', 'ok')] },
+    codex: { read: id => [command(id, `Get-Content C:/klynt/${name}`, body)], edit: (id, dir) => [patch(id, path.join(dir, api))], wpf: (id, dir) => [patch(id, path.join(dir, wpf))], shell: id => [command(id, `Set-Content ${api} "x"`, '')], look: id => [command(id, 'Get-ChildItem src', 'x')] } };
+  function use(id, tool, input) { return { type: 'assistant', message: { content: [{ type: 'tool_use', id, name: tool, input }] } }; }
+  function back(id, content, is_error = false) { return { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error }] } }; }
+  function command(id, text, output) { return { type: 'item.completed', item: { id, type: 'command_execution', command: `"C:\\Windows\\powershell.exe" -Command '${text}'`, aggregated_output: output, exit_code: 0 } }; }
+  function patch(id, file) { return { type: 'item.completed', item: { id, type: 'file_change', changes: [{ path: file, kind: 'update' }], status: 'completed' } }; }
+  const cases = [['edit read', false], ['read edit', true], ['look read edit', true], ['shell read', null], ['shell read edit', null], ['read shell', null], ['read', null], ['wpf read', null], ['edit', false], ['look', false], ['read shell edit', true], ['edit shell read', false], ['together', false, 'claude'], ['fail edit', false, 'claude'], ['fail edit read', false, 'claude'], ['refused read edit', true, 'claude']];
+  try {
+    const jobs = cases.flatMap(([plan, expected, only]) => Object.keys(steps).filter(h => !only || h === only).map(host => ({ plan, expected, host }))).map((j, i) => ({ id: 'x' + (i + 1), task: 'usecase', ...j }));
+    for (const d of ['logs', 'base', 'klynt/' + path.dirname(name)]) fs.mkdirSync(path.join(root, d), { recursive: true });
+    fs.writeFileSync(path.join(root, 'klynt', name), body); fs.writeFileSync(path.join(root, 'mapping.json'), JSON.stringify(jobs));
+    for (const j of jobs) fs.writeFileSync(path.join(root, 'logs', j.id + '.jsonl'), j.plan.split(' ').flatMap((s, i) => steps[j.host][s]('t' + i, path.join(root, j.id))).map(e => JSON.stringify(e)).join('\n'));
+    const read = spawnSync(process.execPath, [path.join(__dirname, 'grade.js'), '--log', root], { encoding: 'utf8', maxBuffer: 1e8 }).stdout.trim().split('\n').map(l => JSON.parse(l));
+    const wrong = jobs.filter((j, i) => read[i].apiDocBeforeEdit !== j.expected).map(j => `${j.host}, ${j.plan}: expected ${j.expected}, got ${read[jobs.indexOf(j)].apiDocBeforeEdit}`);
+    assert.strictEqual(wrong.length, 0, '\n' + wrong.join('\n'));
+    console.log(`order checks passed, ${jobs.length} transcripts`);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+}

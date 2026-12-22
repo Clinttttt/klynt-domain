@@ -6,7 +6,7 @@
 //        node evals/grade.js --owner <before dir> <after dir> <accept.json> [claude|codex]   the owner's own instructions alone, with the changed instruction files and tests
 //        node evals/grade.js --test <fixture> <copy> [project] [hidden] the test step alone (--mutants <fixture> <copy>: the mutant check)
 // Deterministic: the same folders give the same grade. It needs Docker with Linux containers for the database tests.
-const fs = require('fs'), os = require('os'), path = require('path'), { spawn, spawnSync } = require('child_process'), H = require('./hosts'), A = require('./accept');
+const fs = require('fs'), os = require('os'), path = require('path'), { spawn, spawnSync } = require('child_process'), H = require('./hosts'), A = require('./accept'), { readBeforeEdit } = require('./order');
 
 // Static placement checks, from the table in docs/architecture/backend/dotnet-api.md, Where code goes.
 const persistence = /\bAppDbContext\b|\bSaveChanges(Async)?\b|\bExecute(Update|Delete)(Async)?\b/g;
@@ -254,7 +254,7 @@ const klyntDocs = ['docs', 'templates'].flatMap(d => { const dir = path.join(wor
 const registered = fs.existsSync(path.join(work, 'accept.json')) ? JSON.parse(fs.readFileSync(path.join(work, 'accept.json'), 'utf8')) : null;
 const saved = (job, ext) => { const f = path.join(work, 'logs', job.id + ext); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : undefined; };
 const deliveryOf = job => A.deliveryProblems({ host: job.host || 'claude', agentsMd: plain(path.join(base, 'AGENTS.md')), recorded: saved(job, '.prompt.json'), hook: saved(job, '.loaded.jsonl'),
-  folder: job.task === 'desktop-mixed' ? undefined : 'src/Shop.Api/', project: path.join(work, job.id), klynt: path.join(work, 'klynt') });
+  delivery: registered.delivery, project: path.join(work, job.id), klynt: path.join(work, 'klynt') });
 function acceptance(job, facts) {
   if (!registered) return {};
   const cand = path.join(work, job.id), hasOwner = fs.existsSync(path.join(base, 'CLAUDE.md'));
@@ -274,12 +274,13 @@ function launchChars(id, host) {
 }
 function logInfo(id, host) {
   const opened = new Set(), named = new Set(), calls = {}, globs = ruleGlobs(), cwd = path.join(work, id); let result = {}, testBefore = false, step = 0;
-  const rework = { repeatEdits: 0, repeatEditChars: 0, failedChecks: 0 }, edited = new Set(), stepOf = {}; let apiDocAt = -1;
+  const rework = { repeatEdits: 0, repeatEditChars: 0, failedChecks: 0 }, edited = new Set();
   const overhead = { requests: 0, launch: launchChars(id, host), reads: 0, read: 0, repeated: 0, docs: {} }, messages = new Set(), known = {}, arrived = [];
   const klyntArrives = (d, back) => { const lines = d.all.filter(l => back.includes(l)), size = ls => ls.reduce((n, l) => n + l.length + 1, 0), again = lines.filter(l => (known[d.name] ??= new Set()).has(l));
     overhead.reads++; overhead.docs[d.name] = (overhead.docs[d.name] || 0) + size(lines); overhead.repeated += size(again); overhead.read += size(lines) - size(again); arrived.push([size(lines), overhead.requests]); lines.forEach(l => known[d.name].add(l)); };
   const instructions = { scopedLoadedAt: -1, firstApiEditAt: -1, secondReads: [], mentions: 0, firstMention: '' };
-  for (const o of H.readLog(path.join(work, 'logs', id + '.jsonl'), host)) {
+  const events = H.readLog(path.join(work, 'logs', id + '.jsonl'), host), apiDoc = klyntDocs.find(d => /backend\/dotnet-api\.md$/.test(d.name));
+  for (const o of events) {
     if (o.type === 'result') result = o;
     if (o.type === 'assistant' && !messages.has(o.message.id ?? messages.size)) { messages.add(o.message.id ?? messages.size); overhead.requests++; }
     for (const part of o.message?.content ?? []) {
@@ -290,10 +291,7 @@ function logInfo(id, host) {
       if (part.type === 'tool_result' && /\bdotnet\s+(build|test)\b/.test(calls[part.tool_use_id] ?? '') && (part.is_error || /Build FAILED|Failed!|: error [A-Z]+\d+/.test(JSON.stringify(part.content)))) rework.failedChecks++;
       if (part.type === 'tool_result' && !part.is_error && calls[part.tool_use_id]) {
         const back = typeof part.content === 'string' ? part.content : (part.content ?? []).map(c => c.text ?? '').join('');
-        for (const d of klyntDocs) if (d.file.test(calls[part.tool_use_id]) && d.lines.some(l => back.includes(l))) {
-          opened.add(d.name);
-          if (apiDocAt < 0 && /backend\/dotnet-api\.md$/.test(d.name)) apiDocAt = stepOf[part.tool_use_id];
-        }
+        for (const d of klyntDocs) if (d.file.test(calls[part.tool_use_id]) && d.lines.some(l => back.includes(l))) opened.add(d.name);
         for (const d of klyntText) if (d.file.test(calls[part.tool_use_id]) && d.lines.some(l => back.includes(l))) klyntArrives(d, back);
       }
       if (part.type !== 'tool_use') continue;
@@ -301,7 +299,7 @@ function logInfo(id, host) {
       const text = JSON.stringify(part.input ?? {}).replace(/\\\\/g, '/');
       for (const m of text.matchAll(/(?:docs|templates)\/[\w./-]+\.(?:md|cs)/g)) named.add(m[0]);
       if (part.name === 'Glob' || /\bfind\b/.test(text)) for (const d of klyntDocs) if (d.file.test(text)) named.add(d.name);   // a search by file name
-      calls[part.id] = text; stepOf[part.id] = step;
+      calls[part.id] = text;
       if (/test-before/.test(text)) testBefore = true;
       if (/AGENTS\.md|CLAUDE\.md|\.claude\/+rules/i.test(text)) instructions.secondReads.push(`${part.name}: ${text.slice(0, 100)}`);
       const file = ['Read', 'Write', 'Edit'].includes(part.name) && part.input?.file_path ? path.relative(cwd, part.input.file_path).replace(/\\/g, '/') : '';
@@ -316,7 +314,7 @@ function logInfo(id, host) {
   const inputTokens = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
   overhead.carried = (overhead.launch || 0) * overhead.requests + arrived.reduce((n, [chars, at]) => n + chars * (overhead.requests - at), 0);
   overhead.share = inputTokens ? +(overhead.carried / 4 / inputTokens).toFixed(3) : null;   // of all input tokens of the run
-  return { overhead, rework, apiDocBeforeEdit: apiDocAt > 0 && (instructions.firstApiEditAt < 0 || apiDocAt < instructions.firstApiEditAt), docs: [...opened], docsNotReached: [...named].filter(d => !opened.has(d)), testBefore, instructions, cost: +(result.total_cost_usd || 0).toFixed(2), minutes: +((result.duration_ms || (host === 'codex' ? doneMinutes(id) * 60000 : 0)) / 60000).toFixed(1), turns: result.num_turns,
+  return { overhead, rework, apiDocBeforeEdit: !!apiDoc && readBeforeEdit(events, { cwd, folder: 'src/Shop.Api/', isDoc: (call, text) => apiDoc.file.test(JSON.stringify(call.input)) && apiDoc.lines.some(l => text.includes(l)) }), docs: [...opened], docsNotReached: [...named].filter(d => !opened.has(d)), testBefore, instructions, cost: +(result.total_cost_usd || 0).toFixed(2), minutes: +((result.duration_ms || (host === 'codex' ? doneMinutes(id) * 60000 : 0)) / 60000).toFixed(1), turns: result.num_turns,
     inputTokens, outputTokens: u.output_tokens || 0,
     tokens: { fresh: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, output: u.output_tokens || 0 },
     mismatch: (result.result || '').split('\n').filter(l => /mismatch/i.test(l)).map(l => l.trim()).slice(0, 3) };
@@ -357,14 +355,21 @@ async function grade(job) {
   const suite = t.suite && t.passed > 0, pass = suite && !leak.length && !apiDoc;   // the project starts empty: it must bring its own passing tests
   return { ...job, pass, preregistered: pass, levels: levels(info, !leak.length, pass), suite, tests: t, leak, missingFolders: folders, openedApiDoc: apiDoc, ...info };
 }
+// host-delivery.md: when the tests do not complete, the same code is graded once more, and both grades stay in the record. A completed grade stands.
+async function gradeTwiceAtMost(job) {
+  const first = await grade(job);
+  return !registered || first.tests.complete ? first : { ...await grade(job), firstGrade: first };
+}
 if (docsOnly) { for (const j of jobs) { const i = logInfo(j.id, j.host); console.log(JSON.stringify(logOnly ? { ...j, ...(registered ? { delivery: deliveryOf(j) } : {}), ...i } : { id: j.id, task: j.task, docs: i.docs, docsNotReached: i.docsNotReached })); } return; }
 (async () => {
   const grades = [], queue = jobs.slice();
-  await Promise.all(Array.from({ length: parallel }, async () => { while (queue.length) { const g = await grade(queue.shift()); grades.push(g);
+  await Promise.all(Array.from({ length: parallel }, async () => { while (queue.length) { const g = await gradeTwiceAtMost(queue.shift()); grades.push(g);
     const t = g.tests, detail = (g.placement ? `mixed ${g.placement.mixed.length} outside ${g.placement.outside.length} layer ${g.placement.layer.length} entity-rule ${g.placement.entityRule}${typeof g.mutants === 'object' ? ` mutants constant ${g.mutants.constant}, unguarded ${g.mutants.unguarded}` : ''}` : `leak ${g.leak.length}`) + (g.missingFolders ? ` missing ${g.missingFolders.join(',') || '-'}` : '')
-      + `  tests: hidden ${t.hidden ? `${t.hidden.ran - t.hidden.failed.length}/${t.hidden.expected}` : '-'} own ${t.own.ran - t.own.failed.length}/${t.own.ran} (fixture ${t.own.expected})${t.complete ? '' : ' INCOMPLETE'}`;
+      + `  tests: hidden ${t.hidden ? `${t.hidden.ran - t.hidden.failed.length}/${t.hidden.expected}` : '-'} own ${t.own.ran - t.own.failed.length}/${t.own.ran} (fixture ${t.own.expected})${t.complete ? '' : ' INCOMPLETE'}${g.firstGrade ? ` (second grade; the first was incomplete: ${g.firstGrade.tests.errors[0] ?? 'no error named'})` : ''}`;
     const i = g.instructions, loaded = i.scopedRules ? `, scoped rule ${i.scopedLoadedAt > 0 ? `at step ${i.scopedLoadedAt}${i.firstApiEditAt > 0 ? ` (first API edit ${i.firstApiEditAt})` : ''}` : 'not loaded'}` : '';
     console.log(`${g.id} ${g.task}: ${g.pass ? 'PASS' : 'FAIL'} (preregistered ${g.preregistered ? 'PASS' : 'FAIL'})  loaded (inferred) ${i.atLaunch.join('+') || 'nothing'} at launch${loaded}  acknowledged ${g.levels.acknowledged}  applied ${g.levels.applied}  verified ${g.levels.verified}  |  behavior/suite ${g.behavior ?? '-'}/${g.suite}  ${detail}${g.acceptance ? `  ACCEPTANCE ${g.acceptance.pass ? 'PASS' : `FAIL: ${g.acceptance.failed.join(', ')}`}` : ''}${g.otherTouched?.length ? `  touched other tech ${g.otherTouched.length}` : ''}  docs ${g.docs.length} $${g.cost} ${g.minutes}min`); } }));
   grades.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
-  fs.writeFileSync(path.join(work, only ? `grades-${only}.json` : "grades.json"), JSON.stringify(grades, null, 2));
+  const file = path.join(work, only ? `grades-${only}.json` : 'grades.json');
+  if (fs.existsSync(file)) fs.renameSync(file, file.replace(/json$/, fs.statSync(file).mtime.toISOString().replace(/\D/g, '').slice(0, 14) + '.json'));   // an earlier grade is a result too
+  fs.writeFileSync(file, JSON.stringify(grades, null, 2));
 })();

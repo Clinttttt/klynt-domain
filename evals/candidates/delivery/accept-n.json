@@ -1,1 +1,1 @@
-{ "state": "N", "owner": null }
+{ "state": "N", "delivery": { "folder": "src/Shop.Api/", "doc": "docs/architecture/backend/dotnet-api.md", "section": "Where code goes" }, "owner": null }

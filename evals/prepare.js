@@ -1,6 +1,7 @@
 // Sets up one experiment folder: a copy of Klynt for the agents to read (optionally with a variant skill), the fixture project and the job list.
-// Usage: node evals/prepare.js <new work folder> --fixture <starter-api|weak-api> --jobs usecase:3,desktop:1 [--skill <SKILL.md>] [--file <source>=<path in the project>]... [--host codex] [--accept <criteria.json>]
-// A file's default Klynt path is replaced by this folder's Klynt copy. --accept: grade.js judges the runs by accept.js, with these owner instructions.
+// Usage: node evals/prepare.js <new work folder> --fixture <starter-api|weak-api> --jobs usecase:3,desktop:1 --accept <criteria.json> [--skill <SKILL.md>] [--file <source>=<path in the project>]... [--host codex]
+// A file's default Klynt path is replaced by this folder's Klynt copy. --accept: what the block must deliver, or "none" for a control, and the owner's instructions.
+// run.js starts no model without it, and grade.js judges the runs by it (accept.js). candidates/delivery/accept-control.json is the control.
 // The copy leaves out evals/, so no agent can read the hidden tests or the reference solutions.
 const fs = require('fs'), path = require('path');
 const { build } = require('./fixtures');
@@ -11,8 +12,8 @@ for (let i = 1; i < args.length; i += 2) {
   const key = args[i].replace(/^--/, '');
   if (key === 'file') opt.file.push(args[i + 1]); else opt[key] = args[i + 1];
 }
-if (!args[0] || !opt.fixture || !opt.jobs) {
-  console.error('Usage: node evals/prepare.js <new work folder> --fixture <starter-api|weak-api> --jobs usecase:3,desktop:1 [--skill <SKILL.md>] [--file <source>=<path in the project>]');
+if (!args[0] || !opt.fixture || !opt.jobs || !opt.accept) {
+  console.error('Usage: node evals/prepare.js <new work folder> --fixture <starter-api|weak-api> --jobs usecase:3,desktop:1 --accept <criteria.json> [--skill <SKILL.md>] [--file <source>=<path in the project>]');
   process.exit(1);
 }
 if (fs.existsSync(work)) throw new Error(work + ' already exists');
@@ -34,6 +35,6 @@ for (const pair of opt.file) {
   fs.mkdirSync(path.dirname(path.join(work, 'base', target)), { recursive: true });   // e.g. .claude/rules/
   fs.writeFileSync(path.join(work, 'base', target), fs.readFileSync(path.resolve(source), 'utf8').replaceAll('C:\\Klynt Domain', () => klynt));
 }
-if (opt.accept) fs.copyFileSync(path.resolve(opt.accept), path.join(work, 'accept.json'));
+fs.copyFileSync(path.resolve(opt.accept), path.join(work, 'accept.json'));
 fs.writeFileSync(path.join(work, 'mapping.json'), JSON.stringify(jobs, null, 2));
 console.log(`Prepared ${work}: ${opt.fixture}, ${jobs.length} jobs (${opt.jobs})${opt.skill ? ', variant skill ' + opt.skill : ''}${opt.file.length ? ', files ' + opt.file.join(' ') : ''}`);

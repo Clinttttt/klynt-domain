@@ -132,7 +132,7 @@ function fromCodex(line) {
   if (e.type === 'item.completed' && i.type === 'file_change') return (i.changes || []).flatMap((c, n) => [use(`${i.id}.${n}`, c.kind === 'add' ? 'Write' : 'Edit', { file_path: c.path }), back(`${i.id}.${n}`, '', i.status === 'failed')]);
   if (e.type === 'item.completed' && i.type === 'agent_message') return [{ type: 'assistant', message: { content: [{ type: 'text', text: i.text }] } }, { type: 'last', text: i.text }];
   if (e.type === 'turn.completed') { const u = e.usage || {}, cached = u.cached_input_tokens || 0; return [{ type: 'result', usage: { input_tokens: (u.input_tokens || 0) - cached, cache_read_input_tokens: cached, output_tokens: u.output_tokens || 0 }, reasoning: u.reasoning_output_tokens || 0, total_cost_usd: codexCost(u) }]; }
-  if (e.type === 'turn.failed' || e.type === 'error') return [{ type: 'result', is_error: true, result: e.error?.message || e.message || '', total_cost_usd: 0 }];
+  if (e.type === 'turn.failed' || e.type === 'error') return [{ type: 'result', is_error: true, result: e.error?.message || e.message || '' }];   // what it cost is not reported
   return [];
 }
 const codexCost = u => (((u.input_tokens || 0) - (u.cached_input_tokens || 0) - (u.cache_write_input_tokens || 0)) * codexPrice.input + (u.cache_write_input_tokens || 0) * codexPrice.cacheWrite + (u.cached_input_tokens || 0) * codexPrice.cached + (u.output_tokens || 0) * codexPrice.output) / 1e6;
