@@ -74,4 +74,4 @@ An ask rule that a project enforces still applies, whatever the request says.
 
 They show that wrong work is caught and that no rule is lost. They do not show that agents follow the new text, or that it does no harm.
 
-**Next, with the owner's approval:** test one change at a time against the shipped skill, change 6 first, on `usecase-bare`. Change 7 needs two tasks that do not exist yet: a new WPF app, and the first screen of a web app beside an API. Write the runs, decision rule and budget here before the first run.
+**Next, with the owner's approval:** test one change at a time against the shipped skill, change 6 first, on `usecase-bare`. Change 7 needs a new WPF app, which the `desktop` task already is, and the first screen of a web app beside an API, a task still to write. Write the runs, decision rule and budget here before the first run.
