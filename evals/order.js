@@ -10,6 +10,7 @@ function mayEdit(command) {
   const bare = inner.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, 'Q').replace(/[\d*]?>+\s*(?:&\d|\/dev\/null|\$null)/g, '');
   return bare.includes('>') || bare.split(/[;|&{}()\n]+/).some(part => { const p = part.trim().replace(/^(\w+=\S*\s+)+(?=\S)/, ''); return p && !reads.test(p); });
 }
+const textOf = part => typeof part.content === 'string' ? part.content : (part.content ?? []).map(c => c.text ?? '').join('');
 // events: H.readLog. isDoc(call, text): this text is the doc's. An edit counts from its call, a read from the moment its text came back.
 // Unknown: something before the read may have edited the folder, a shell command or an edit whose end the log lacks; or an edit's own start is not in the log.
 function readBeforeEdit(events, { cwd, folder, isDoc }) {
@@ -22,12 +23,19 @@ function readBeforeEdit(events, { cwd, folder, isDoc }) {
       call.unsure = !part.is_error && !!call.noStart && doc > 0;   // it ended after the read, and may have begun before it
       if (!part.is_error && !call.unsure) edit = Math.min(edit || step, call.noStart ? step : call.step);
     }
-    if (!doc && !part.is_error && isDoc(call, typeof part.content === 'string' ? part.content : (part.content ?? []).map(c => c.text ?? '').join(''))) doc = step;
+    if (!doc && !part.is_error && isDoc(call, textOf(part))) doc = step;
   }
   if (!doc || (edit && edit < doc)) return false;
   return !edit || Object.values(calls).some(c => c.unsure && (c.noStart || c.step < doc)) ? null : true;
 }
-module.exports = { readBeforeEdit };
+// For a run that stops at its first file (run.js, job.stop): did the text come back before the message that wrote it? stoppedId is the call the runner stopped, because the one
+// before it had changed the project. The stopped call still ran, so its text is in the log and does not count, nor does a text asked for in the same message as the write.
+function readBeforeFirstFile(events, stoppedId, isDoc) {
+  const parts = events.flatMap(e => (e.message?.content ?? []).map(p => ({ ...p, message: e.message.id }))), uses = parts.filter(p => p.type === 'tool_use'), calls = Object.fromEntries(uses.map(p => [p.id, p]));
+  const writer = uses[uses.findIndex(p => p.id === stoppedId) - 1]; if (!writer) return false;   // it never wrote, or the record does not fit the log
+  return parts.slice(0, parts.findIndex(p => p.type === 'tool_use' && p.message === writer.message)).some(p => p.type === 'tool_result' && !p.is_error && calls[p.tool_use_id] && isDoc(calls[p.tool_use_id], textOf(p)));
+}
+module.exports = { readBeforeEdit, readBeforeFirstFile };
 
 if (require.main === module) {
   const assert = require('assert'), fs = require('fs'), os = require('os'), { spawnSync } = require('child_process');
@@ -60,6 +68,13 @@ if (require.main === module) {
     const read = spawnSync(process.execPath, [path.join(__dirname, 'grade.js'), '--log', root], { encoding: 'utf8', maxBuffer: 1e8 }).stdout.trim().split('\n').map(l => JSON.parse(l));
     const wrong = jobs.filter((j, i) => read[i].apiDocBeforeEdit !== j.expected).map(j => `${j.host}, ${j.plan}: expected ${j.expected}, got ${read[jobs.indexOf(j)].apiDocBeforeEdit}`);
     assert.strictEqual(wrong.length, 0, '\n' + wrong.join('\n'));
-    console.log(`order checks passed, ${jobs.length} transcripts`);
+    // A run that stops at its first file (run.js). Each word is one message; "+" joins calls of one message. The stopped call is marked "!": it still ran, and its text is in the log.
+    const plans = [['guide write look!', true], ['guide write+write!', true], ['look guide shell guide!', true], ['write guide!', false], ['shell guide!', false], ['guide+write look!', false], ['look write+guide!', false], ['missing write guide!', false], ['guide look', false], ['guide!', false]];
+    for (const [plan, expected] of plans) {
+      let n = 0, stopped; const events = plan.split(' ').flatMap((message, m) => { const parts = message.split('+').map(w => { const id = 'c' + n++, name = w.replace('!', ''); if (w.endsWith('!')) stopped = id; return { id, name }; });
+        return [...parts.map(({ id, name }) => ({ type: 'assistant', message: { id: 'm' + m, content: [{ type: 'tool_use', id, name: { write: 'Write', shell: 'Bash' }[name] ?? 'Read', input: { file_path: name === 'guide' || name === 'missing' ? 'guide.md' : 'other' } }] } })), ...parts.map(({ id, name }) => back(id, name === 'guide' ? 'THE GUIDE' : 'x', name === 'missing'))]; });
+      assert.strictEqual(readBeforeFirstFile(events, stopped, (call, text) => /guide\.md/.test(call.input.file_path) && text.includes('THE GUIDE')), expected, 'first file: ' + plan);
+    }
+    console.log(`order checks passed, ${jobs.length} transcripts, ${plans.length} that stop at the first file`);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }

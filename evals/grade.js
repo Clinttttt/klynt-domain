@@ -7,7 +7,7 @@
 //        --open, anywhere: the tests run on this PC, as they did before closed.js. It needs every other project's database stopped.
 //        node evals/grade.js --test <fixture> <copy> [project] [hidden] the test step alone (--mutants <fixture> <copy>: the mutant check)
 // Deterministic: the same folders give the same grade. The tests run closed (closed.js): that needs Docker with Linux containers, and Codex's Windows sandbox for WPF.
-const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process'), H = require('./hosts'), A = require('./accept'), { readBeforeEdit } = require('./order'), C = require('./closed');
+const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process'), H = require('./hosts'), A = require('./accept'), { readBeforeEdit, readBeforeFirstFile } = require('./order'), C = require('./closed');
 const flag = process.argv.indexOf('--open'), open = flag > 0 && !!process.argv.splice(flag, 1);
 
 // Static placement checks, from the table in docs/architecture/backend/dotnet-api.md, Where code goes.
@@ -337,7 +337,17 @@ function levels(info, applied, verified) {
   const i = info.instructions;
   return { loaded: { inferred: true, atLaunch: i.atLaunch, scopedRuleAt: i.scopedLoadedAt, beforeFirstApiEdit: i.loadedBeforeFirstApiEdit }, acknowledged: i.mentions > 0, applied, verified };
 }
+// A run that stopped at its first file: did one of the task's guides arrive before it? No test runs. A new API also has to come from the starter.
+function gradeStart(job) {
+  const { guide, starter } = tasks[job.task], cwd = path.join(work, job.id), stoppedId = (() => { try { return JSON.parse(saved(job, '.first.json')).tool_use_id; } catch { return null; } })(), events = H.readLog(path.join(work, 'logs', job.id + '.jsonl'), job.host);
+  const docs = klyntDocs.filter(d => guide.includes(d.name)); if (docs.length !== guide.length) throw new Error('the Klynt copy lacks ' + guide.join(' or '));
+  const arrived = docs.filter(d => readBeforeFirstFile(events, stoppedId, (call, text) => d.file.test(JSON.stringify(call.input)) && d.lines.some(l => text.includes(l)))).map(d => d.name);
+  const files = spawnSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' }).stdout.trim().split('\n').filter(Boolean).map(l => l.slice(3)), fromStarter = !starter || fs.existsSync(path.join(cwd, starter));
+  return { ...job, pass: !!stoppedId && arrived.length > 0 && fromStarter, stoppedId, arrived, fromStarter, files, ...logInfo(job.id, job.host) };
+}
 async function grade(job) {
+  if (job.stop) return gradeStart(job);
+  if (tasks[job.task].byHand) throw new Error('a whole run of this task is judged by hand: ' + tasks[job.task].byHand);
   const cand = path.join(work, job.id), dir = path.join(work, 'grade', job.id), { apps } = tasks[job.task], info = logInfo(job.id, job.host);
   if (!startsEmpty(job)) C.testProjects(base, cand, apps);
   fs.rmSync(dir, { recursive: true, force: true }); fs.cpSync(cand, dir, { recursive: true, filter: skip });
@@ -373,17 +383,18 @@ async function grade(job) {
 // host-delivery.md: when the tests do not complete, the same code is graded once more, and both grades stay in the record. A completed grade stands.
 async function gradeTwiceAtMost(job) {
   const first = await grade(job);
-  return !registered || first.tests.complete ? first : { ...await grade(job), firstGrade: first };
+  return !registered || job.stop || first.tests.complete ? first : { ...await grade(job), firstGrade: first };
 }
 if (docsOnly) { for (const j of jobs) { const i = logInfo(j.id, j.host); console.log(JSON.stringify(logOnly ? { ...j, ...(registered ? { delivery: deliveryOf(j) } : {}), ...i } : { id: j.id, task: j.task, docs: i.docs, docsNotReached: i.docsNotReached })); } return; }
 (async () => {
   for (const job of jobs) if (registered) job.notGraded = unfinished(job) || undefined;
-  const ready = jobs.filter(j => !j.notGraded), onFixture = ready.filter(j => !startsEmpty(j));
+  const ready = jobs.filter(j => !j.notGraded && !j.stop && !tasks[j.task].byHand), onFixture = ready.filter(j => !startsEmpty(j));
   if (ready.length) await guard(onFixture.length ? base : null, base, { apps: onFixture.flatMap(j => tasks[j.task].apps), opens: ready.some(j => (open || startsEmpty(j)) && !rehearsal(j)), closes: !open && onFixture.length > 0 });
   const grades = [], queue = jobs.slice();
   await Promise.all(Array.from({ length: parallel }, async () => { while (queue.length) { const job = queue.shift(), g = job.notGraded ? job : await gradeTwiceAtMost(job).catch(e => ({ ...job, notGraded: e.message })); grades.push(g);
     if (rehearsal(job)) g.rehearsal = true;
     if (g.notGraded) { process.exitCode = 1; console.log(`${g.id} ${g.task}: NOT GRADED (${g.notGraded})`); continue; }
+    if (g.stop) { console.log(`${g.id} ${g.task}${g.rehearsal ? ' REHEARSAL, no result' : ''}: ${g.pass ? 'PASS' : 'FAIL'}  guide before the first file: ${g.stoppedId ? g.arrived.join(', ') || 'NO' : 'no file was written'}${g.fromStarter ? '' : '  not from the starter'}  |  first: ${g.files.slice(0, 4).join(', ') || '-'}  |  docs ${g.docs.join(', ') || '-'}  $${g.cost}`); continue; }
     const t = g.tests, detail = (g.placement ? `mixed ${g.placement.mixed.length} outside ${g.placement.outside.length} layer ${g.placement.layer.length} entity-rule ${g.placement.entityRule}${typeof g.mutants === 'object' ? ` mutants constant ${g.mutants.constant}, unguarded ${g.mutants.unguarded}` : ''}` : `leak ${g.leak.length}`) + (g.missingFolders ? ` missing ${g.missingFolders.join(',') || '-'}` : '')
       + `  tests: hidden ${t.hidden ? `${t.hidden.ran - t.hidden.failed.length}/${t.hidden.expected}` : '-'} own ${t.own.ran - t.own.failed.length}/${t.own.ran} (fixture ${t.own.expected})${t.complete ? '' : ' INCOMPLETE'}${g.firstGrade ? ` (second grade; the first was incomplete: ${g.firstGrade.tests.errors[0] ?? 'no error named'})` : ''}${t.isolated ? '' : ' OPEN'}`;
     const i = g.instructions, loaded = i.scopedRules ? `, scoped rule ${i.scopedLoadedAt > 0 ? `at step ${i.scopedLoadedAt}${i.firstApiEditAt > 0 ? ` (first API edit ${i.firstApiEditAt})` : ''}` : 'not loaded'}` : '';

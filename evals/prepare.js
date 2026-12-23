@@ -1,5 +1,6 @@
 // Sets up one experiment folder: a copy of Klynt for the agents to read (optionally with a variant skill), the fixture project and the job list.
-// Usage: node evals/prepare.js <new work folder> --fixture <starter-api|weak-api> --jobs usecase:3,desktop:1 --accept <criteria.json> [--skill <SKILL.md>] [--file <source>=<path in the project>]... [--host codex]
+// Usage: node evals/prepare.js <new work folder> --fixture <starter-api|weak-api> --jobs usecase:3,desktop:1 --accept <criteria.json> [--skill <SKILL.md>] [--file <source>=<path in the project>]... [--host codex] [--stop first-file]
+// --stop first-file: each run ends at the first file it writes. Enough to see whether a guide arrived in time, at a fraction of the cost.
 // A file's default Klynt path is replaced by this folder's Klynt copy. --accept: what the block must deliver, or "none" for a control, and the owner's instructions.
 // run.js starts no model without it, and grade.js judges the runs by it (accept.js). candidates/delivery/accept-control.json is the control.
 // The copy leaves out evals/, so no agent can read the hidden tests or the reference solutions.
@@ -18,11 +19,12 @@ if (!args[0] || !opt.fixture || !opt.jobs || !opt.accept) {
 }
 if (fs.existsSync(work)) throw new Error(work + ' already exists');
 if (new RegExp('^' + process.env.USERPROFILE.replace(/\\/g, '\\\\'), 'i').test(work)) throw new Error('Choose a work folder outside ' + process.env.USERPROFILE);
+if (opt.stop && (opt.stop !== 'first-file' || opt.host)) throw new Error('--stop takes first-file, for Claude Code only');
 const jobs = [];
 for (const spec of opt.jobs.split(',')) {
   const [task, count] = spec.split(':');
   if (!tasks[task]) throw new Error('Unknown task: ' + task);
-  for (let r = 0; r < (+count || 1); r++) jobs.push({ id: 'x' + (jobs.length + 1), task, ...(opt.host ? { host: opt.host } : {}) });
+  for (let r = 0; r < (+count || 1); r++) jobs.push({ id: 'x' + (jobs.length + 1), task, ...(opt.host ? { host: opt.host } : {}), ...(opt.stop ? { stop: opt.stop } : {}) });
 }
 
 const klynt = path.join(work, 'klynt');

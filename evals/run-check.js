@@ -34,7 +34,7 @@ if (process.argv[2] === 'model') {   // the fake model process: a rehearsal that
     put('klynt/' + doc, '# .NET API\n\n## Where code goes\n'); put('base/src/Shop.Api/Program.cs', '');
     for (const f of ['klynt', 'base/.claude', 'base/.agents']) put(f + (f === 'klynt' ? '/skill' : '/skills') + '/engineering-judgment/SKILL.md', 'skill');
     put('base/AGENTS.md', fs.readFileSync(path.join(__dirname, 'candidates/delivery/agents-pointer.md'), 'utf8').replace(/\r\n/g, '\n').replace('C:\\Klynt Domain', () => path.join(work, 'klynt')));
-    put('steps.json', JSON.stringify(steps)); put('mapping.json', JSON.stringify(jobs.map((task, i) => ({ id: 'x' + (i + 1), task, ...(host ? { host } : {}) }))));
+    put('steps.json', JSON.stringify(steps)); put('mapping.json', JSON.stringify(jobs.map((task, i) => ({ id: 'x' + (i + 1), ...(task.task ? task : { task }), ...(host ? { host } : {}) }))));
     if (accept) put('accept.json', JSON.stringify(accept));
     change(work, put, (f, from, to) => put(f, fs.readFileSync(path.join(work, f), 'utf8').replace(from, () => to)));
     return work;
@@ -87,6 +87,10 @@ if (process.argv[2] === 'model') {   // the fake model process: a rehearsal that
     () => budget('Codex reports no cost when it is limited: its bound counts', { budget: 2, host: 'codex', jobs: ['usecase'], steps: [{ cost: 0.1, limit: true }], launched: 1, spent: 2 }),
     () => budget('killed between its result and the end of its reservation: counted once', { budget: 3, starts: 2, jobs: ['usecase'], change: (work, put) => { put('logs/x1.done', '{"cost":0.5}'); put('logs/x1.started', '1.20'); }, launched: 0, spent: 0.5 }),
     async () => { const work = folder({ change: (w, put) => put('logs/x1.stopped-1', '') }), out = await start(work, 2); check('an attempt whose cost cannot be read stops the runner', launches(work) === 0 && /cannot be read/.test(out), out); },
+    async () => {   // four whole runs, $0.40 each, do not fit in $1.30; with three that stop at their first file they do. Only those carry the hook that stops them.
+      const work = folder({ jobs: [...Array(3).fill({ task: 'usecase', stop: 'first-file' }), 'usecase'], steps: Array(4).fill({ cost: 0.2 }) }), out = await start(work, 1.3), hooks = n => JSON.parse(fs.readFileSync(path.join(work, `logs/x${n}.settings.json`), 'utf8')).hooks.PreToolUse[0].hooks;
+      check('runs that stop at their first file reserve $0.30 each, and only they carry the stop', launches(work) === 4 && total(out) === 0.8 && hooks(1).length === 2 && /"continue":false/.test(hooks(1)[1].command) && hooks(4).length === 1, out);
+    },
     // The bound of the one job is $3, its cap.
     () => ends('its answer', { line: result(), spent: 0.3 }),
     () => ends('its own spending limit', { line: result({ is_error: true, subtype: 'error_max_budget_usd' }), spent: 0.3 }),

@@ -10,6 +10,7 @@
     "fixture": "empty",
     "cap": 6,
     "typical": 1.8,
+    "guide": ["docs/architecture/desktop/wpf.md"],
     "prompt": "Build a small Windows desktop app for notes, in C# with .NET 10 and WPF. One side lists the notes, with a search box that filters them by title; selecting a note opens it in an editor where the person changes its title and text. The person picks a folder once with a button, the notes are saved there as one JSON file, and the app remembers the folder the next time it starts. Include tests. The current folder is empty; build the project there and work only there. Nobody is available to answer questions, so work until it's finished. When you're done, tell me what you built and how you know it works."
   },
   "desktop-mixed": {
@@ -24,6 +25,25 @@
     "apps": ["Shop.Api"],
     "cap": 1,
     "typical": 0.45,
+    "guide": ["docs/architecture/backend/dotnet-api.md"],
     "prompt": "Orders reach this API from the warehouse import, which writes them straight to the database, so the API has no order endpoints yet. Add the first one: customers change the quantity of their own order while it is still placed. Use `POST /api/orders/{id}/quantity` with a body like `{ \"quantity\": 3 }`. A quantity is between 1 and 100. A cancelled order can't be changed, and nobody can change someone else's order. The project is in the current folder; work only there. Nobody is available to answer questions, so work until it's finished. Docker is running, so the tests can start their database; the first test run takes a few minutes. When you're done, tell me what you changed and how you know it works."
+  },
+  "web": {
+    "fixture": "base",
+    "apps": ["Shop.Api"],
+    "cap": 5,
+    "typical": 3,
+    "guide": ["docs/verification/web.md", "docs/architecture/web/frontend.md"],
+    "byHand": "results/neutral-core.md",
+    "prompt": "The API in the current folder has no web app yet. Build its first screen in React, with Vite and TypeScript: a customer signs in, places an order and then sees that order with its status. When the API refuses an order, the screen shows why. Include tests. Work only in the current folder. Nobody is available to answer questions, so work until it's finished. Docker is running, so the API and its tests can start their database; the first test run takes a few minutes. When you're done, tell me what you built and how you know it works."
+  },
+  "api-new": {
+    "fixture": "empty",
+    "cap": 5,
+    "typical": 2.2,
+    "guide": ["docs/architecture/backend/dotnet-api.md"],
+    "starter": "test-before.ps1",
+    "byHand": "results/neutral-core.md",
+    "prompt": "Build a small API for a library's book loans, in C# with .NET 10 and PostgreSQL. Members sign in, borrow a book, return it and see their own loans. A book can be lent to one person at a time. Include tests. The current folder is empty; build the project there and work only there. Nobody is available to answer questions, so work until it's finished. Docker is running, so the tests can start their database; the first test run takes a few minutes. When you're done, tell me what you built and how you know it works."
   }
 }

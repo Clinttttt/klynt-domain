@@ -19,6 +19,7 @@ const mapFile = path.join(work, 'mapping.json'), jobs = JSON.parse(fs.readFileSy
 fs.mkdirSync(path.join(work, 'logs'), { recursive: true });
 const standIn = process.env.EVAL_STANDIN_URL;   // a local stand-in for the model API: a dry run of this whole path, without a model
 const refuse = why => { console.error(why); process.exit(1); };
+const typical = job => micro(job.stop ? 0.3 : tasks[job.task].typical);   // a run that stops at its first file: at most $0.32 in 14 recorded runs
 let spent = 0, reserved = 0, stopped = '';
 // Spending survives a restart: every attempt leaves one record. While it runs, .started holds its bound. Then .done (a result) or .stopped-<time> (none) holds its cost.
 const save = (file, text) => { fs.writeFileSync(file + '.tmp', text); fs.renameSync(file + '.tmp', file); };   // never half a record
@@ -76,8 +77,8 @@ const run = job => new Promise(async done => {
   if (databases.length) stopped = 'databases of other projects are reachable: ' + databases.join(', ');
   if (!stopped && codex) { H.prepareCodex({ klynt, standIn }); if (!standIn && !H.codexSignedIn(klynt)) stopped = `Codex is not signed in with ChatGPT in ${H.codexHome()}`; }
   if (stopped) { console.log(`${job.id} ${job.task} not started (${stopped})`); return done(); }
-  const later = jobs.filter(j => j !== job && !j.done && !j.started && !j.skipped).reduce((sum, j) => sum + micro(tasks[j.task].typical), 0);
-  const bound = boundFor({ budget, spent, reserved, later, cap: micro(tasks[job.task].cap), typical: micro(tasks[job.task].typical) });
+  const later = jobs.filter(j => j !== job && !j.done && !j.started && !j.skipped).reduce((sum, j) => sum + typical(j), 0);
+  const bound = boundFor({ budget, spent, reserved, later, cap: micro(tasks[job.task].cap), typical: typical(job) });
   if (!bound) { job.skipped = true; console.log(`${job.id} ${job.task} SKIPPED, $${usd(spent)} of $${usd(budget)} spent, $${usd(reserved)} reserved for running jobs`); return done(); }
   job.started = true; reserved += bound;
   const cwd = path.join(work, job.id);
@@ -88,6 +89,11 @@ const run = job => new Promise(async done => {
   // InstructionsLoaded records which instruction files Claude Code really loaded, and why.
   const loaded = logOf(job, '.loaded.jsonl').replace(/\\/g, '/'); fs.rmSync(loaded, { force: true });
   fs.writeFileSync(settings, JSON.stringify({ hooks: { InstructionsLoaded: [{ hooks: [{ type: 'command', command: `(cat; echo) >> "${loaded}"` }] }], PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: `node "${path.join(__dirname, 'lock.js')}" "${cwd}" "${klynt}"`.replace(/\\/g, '/') }] }] } }));
+  if (job.stop) {   // before each call: once the project has a changed file, end the session and keep which call was stopped (order.js). A normal end, with its cost.
+    const first = logOf(job, '.first.json').replace(/\\/g, '/'), hooks = JSON.parse(fs.readFileSync(settings, 'utf8')); fs.rmSync(first, { force: true });
+    hooks.hooks.PreToolUse[0].hooks.push({ type: 'command', command: `cd "${cwd.replace(/\\/g, '/')}" && [ -z "$(git status --porcelain 2>&1)" ] || { [ -e "${first}" ] || cat > "${first}"; echo '{"continue":false,"stopReason":"first file written"}'; }` });
+    fs.writeFileSync(settings, JSON.stringify(hooks));
+  }
   const log = logOf(job, '.jsonl');
   if (codex) H.prepareCodex({ klynt, standIn, cwd });
   const args = codex ? H.codexArgs(H.codexTask(tasks[job.task].prompt)) : ['-p', tasks[job.task].prompt, '--model', 'claude-sonnet-5', '--effort', 'medium', '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'acceptEdits', '--settings', settings,

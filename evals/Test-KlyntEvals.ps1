@@ -45,14 +45,14 @@ $obligations = @('Project instructions (`AGENTS.md`, `CLAUDE.md`, `.klynt/`) ove
     'fails without the change', 'The diff holds only the requested change',
     '`PASS`, `FAIL`, `NOT RUN` or `BLOCKED`', 'A check you did not run is `NOT RUN`', 'business meaning', 'deleting or migrating data', 'exposing data',
     'breaking a public contract', 'adding a package no Klynt file names', 'publishing or deploying', 'decide, state the assumption in one line, continue')
-# What this candidate adds (results/engineering-judgment.md). It stays under 6,400 bytes: every session loads it.
-$added = @('Start from the request: the result it needs, the inputs that vary, and what must stay unchanged',
-    'Before the first file of a new app, API or screen, and before placing code in an existing one, open the guide for that part', 'the starter and the tests that come with the first feature',
-    'The guide is the rule the example is checked against', "inside the project's layout",
+# What the candidates add. neutral-core is the shipped skill with this one change (results/neutral-core.md); engineering-judgment has it and six more (results/engineering-judgment.md).
+$neutral = @('Before the first file of a new app, API or screen, and before placing code in an existing one, open the guide for that part', 'the starter and the tests that come with the first feature',
+    'The guide is the rule the example is checked against', "run the project's before-and-after check when it has one", 'the real database engine, never an in-memory substitute')
+$judgment = @('Start from the request: the result it needs, the inputs that vary, and what must stay unchanged', "inside the project's layout",
     'So is a change whose mistake would be as severe, widespread, hard to notice or hard to undo', 'how each would be noticed, and how to recover',
     'Each business rule has one owner that decides it', 'A value that varies comes from the input or the current state; a fixed limit stays with its owner',
     'Rule out options that fail correctness, safety, maintainability or an operating requirement, then take the simplest that remains',
-    'New behavior, and every fix, has a test', 'Test it where it can fail, and once through the real entry point', 'the real database engine, never an in-memory substitute',
+    'New behavior, and every fix, has a test', 'Test it where it can fail, and once through the real entry point',
     'A failing check is fixed or reported, never weakened or skipped', 'what it leaves unproven', 'or who may do what',
     'A request that names the action approves that action only', 'These files are under `KLYNT_ROOT`, not beside this skill', 'Open the one for your task and the part you change, before the decision it governs')
 # Sections 1 to 5 name no technology. What the shipped skill says there about one is in a guide instead: the row that opens the guide, and what the guide must say.
@@ -66,7 +66,9 @@ $moved = [ordered]@{
     'Adding an architecture test or analyzer' = 'docs/verification/checks.md', 'test-before.ps1'
 }
 $flat = { param($text) ($text -replace '\s+', ' ') }
-function Get-CandidateProblems([string]$text) {
+# Each candidate's own rules, and its limit in bytes: every session loads the skill.
+$candidates = @{ 'neutral-core' = $neutral, 5600; 'engineering-judgment' = ($neutral + $judgment), 6400 }
+function Get-CandidateProblems([string]$text, [string[]]$added, [int]$limit) {
     @($obligations | Where-Object { (& $flat $shipped).Contains($_) -and -not (& $flat $text).Contains($_) })
     @($added | Where-Object { -not (& $flat $text).Contains($_) })
     $rows = @($text -split '\r?\n' | Where-Object { $_ -match '^\| .+ \|$' })
@@ -83,16 +85,17 @@ function Get-CandidateProblems([string]$text) {
     @(($shipped -split '\r?\n' | Select-Object -First 4) | Where-Object { -not $text.Contains($_) } | ForEach-Object { "frontmatter: $_" })
     @([regex]::Matches($text, '`((?:docs|templates)/[^`]+?\.md)`') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique |
         Where-Object { -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\$_")) } | ForEach-Object { "missing path: $_" })
-    $size = [Text.Encoding]::UTF8.GetByteCount($text.Replace("`r`n", "`n")); if ($size -gt 6400) { "$size bytes, over 6400" }
+    $size = [Text.Encoding]::UTF8.GetByteCount($text.Replace("`r`n", "`n")); if ($size -gt $limit) { "$size bytes, over $limit" }
 }
 foreach ($candidate in @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'candidates') -Recurse -Filter 'SKILL.md' -ErrorAction SilentlyContinue)) {
     $text = [IO.File]::ReadAllText($candidate.FullName)
-    $lost = @(Get-CandidateProblems $text)
+    $added, $limit = $candidates[$candidate.Directory.Name]; if (-not $limit) { throw "$($candidate.FullName): name its rules and its size in `$candidates" }
+    $lost = @(Get-CandidateProblems $text $added $limit)
     $name = $candidate.FullName.Substring($PSScriptRoot.Length + 1)
     Check "the candidate $name keeps every obligation of the shipped skill, holds its own rules within its size, names no technology in sections 1 to 5, and leaves none of its rules without a guide" ($lost.Count -eq 0) $lost
-    $unnoticed = @(@($obligations | Where-Object { $shipped.Contains($_) }) + $added + @($text -split '\r?\n' | Where-Object { $_ -match '^\| .+\.md' }) | Where-Object { -not @(Get-CandidateProblems $text.Replace($_, '')).Count })
-    if (-not @(Get-CandidateProblems ($text + 'x' * 6400)).Count) { $unnoticed += 'over its size' }
-    if (-not @(Get-CandidateProblems $text.Replace('## 4.', "A new WPF app has a shell.`n`n## 4.")).Count) { $unnoticed += 'a technology in section 3' }
+    $unnoticed = @(@($obligations | Where-Object { $shipped.Contains($_) }) + $added + @($text -split '\r?\n' | Where-Object { $_ -match '^\| .+\.md' }) | Where-Object { -not @(Get-CandidateProblems $text.Replace($_, '') $added $limit).Count })
+    if (-not @(Get-CandidateProblems ($text + 'x' * $limit) $added $limit).Count) { $unnoticed += 'over its size' }
+    if (-not @(Get-CandidateProblems $text.Replace('## 4.', "A new WPF app has a shell.`n`n## 4.") $added $limit).Count) { $unnoticed += 'a technology in section 3' }
     Check "that check notices each rule and each routing row taken out of $name, a technology put back in, and a text over its size" ($unnoticed.Count -eq 0) $unnoticed
 }
 
@@ -197,6 +200,28 @@ try {
         if (($r.pass -and -not $r.instructionFiles.Count) -ne $expectedPass) { $wrong += "$name`: $json" }
     }
     Check 'the owner''s instructions are graded per host: a missing or wrong header, a merged endpoint and handler, and an edited CLAUDE.md each fail' ($wrong.Count -eq 0) $wrong
+
+    # Runs that stop at their first file, from planted logs: the guide counts only when it came back before the message that wrote the file, and a new API comes from the starter.
+    $runs = Join-Path $root 'starts'; $tasks = Get-Content -Raw (Join-Path $PSScriptRoot 'tasks.json') | ConvertFrom-Json
+    $starts = [ordered]@{ x1 = 'desktop', 'guide write look', $true; x2 = 'desktop', 'write guide', $false; x3 = 'desktop', 'guide', $false; x4 = 'api-new', 'guide write look', $true; x5 = 'api-new', 'guide write look', $false; x6 = 'web', 'guide write look', $true }
+    Copy-Project (Join-Path $PSScriptRoot '..\docs') (Join-Path $runs 'klynt\docs'); foreach ($d in 'logs', 'base') { New-Item -ItemType Directory -Path (Join-Path $runs $d) | Out-Null }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'candidates\delivery\accept-control.json') -Destination (Join-Path $runs 'accept.json')
+    [IO.File]::WriteAllText((Join-Path $runs 'mapping.json'), (ConvertTo-Json @($starts.Keys | ForEach-Object { @{ id = $_; task = $starts[$_][0]; stop = 'first-file' } })))
+    foreach ($id in @($starts.Keys)) {
+        $task, $plan, $null = $starts[$id]; $copy = Join-Path $runs $id; New-Item -ItemType Directory -Path $copy | Out-Null; git -C $copy init -q
+        $guide = Join-Path $runs "klynt\$($tasks.$task.guide[0])"; $lines = @()
+        foreach ($step in $plan -split ' ') {
+            $file = if ($step -eq 'guide') { $guide } else { Join-Path $copy 'a.txt' }; $tool = if ($step -eq 'write') { [IO.File]::WriteAllText($file, 'x'); 'Write' } else { 'Read' }
+            $lines += @{ type = 'assistant'; message = @{ id = "$id-$step"; content = @(@{ type = 'tool_use'; id = "$id-$step"; name = $tool; input = @{ file_path = $file } }) } }
+            $lines += @{ type = 'user'; message = @{ content = @(@{ type = 'tool_result'; tool_use_id = "$id-$step"; content = $(if ($step -eq 'guide') { [IO.File]::ReadAllText($guide) } else { 'ok' }) }) } }
+        }
+        $lines += @{ type = 'result'; result = ''; total_cost_usd = 0.2; terminal_reason = 'hook_stopped' }
+        if ($id -eq 'x4') { [IO.File]::WriteAllText((Join-Path $copy 'test-before.ps1'), 'x') }
+        [IO.File]::WriteAllLines((Join-Path $runs "logs\$id.jsonl"), [string[]]@($lines | ForEach-Object { ConvertTo-Json $_ -Depth 8 -Compress })); [IO.File]::WriteAllText((Join-Path $runs "logs\$id.done"), '{"cost":0.2}')
+        if ($plan -match 'write') { [IO.File]::WriteAllText((Join-Path $runs "logs\$id.first.json"), (ConvertTo-Json @{ tool_use_id = "$id-$step" } -Compress)) }   # the last call is the stopped one
+    }
+    $output = node (Join-Path $PSScriptRoot 'grade.js') $runs; $file = Join-Path $runs 'grades.json'; $r = @(if (Test-Path -LiteralPath $file) { (Get-Content -Raw -LiteralPath $file | ConvertFrom-Json) | ForEach-Object { $_ } })
+    Check 'a run that stops at its first file passes only when the guide came back before that file, and a new API only from the starter' ($r.Count -eq 6 -and -not @($r | Where-Object { $_.pass -ne $starts[$_.id][2] }).Count) $output
 
     # The project's own tests in a real file: a test may be added, never loosened or deleted.
     $wrong = @(); $testFile = 'tests\T.cs'; $kept = "[Fact] void A() {`n    Assert.Equal(100, limit);`n}`n"

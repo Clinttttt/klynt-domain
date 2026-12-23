@@ -1,0 +1,79 @@
+# A skill core that names no technology
+
+**Status: preregistered 2026-12-24, before any run. The owner has not approved the runs or their cost. The shipped skill is unchanged.** Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), Sonnet 5 at medium effort, headless runs confined to their own folders.
+
+**Question.** Sections 1 to 5 of the shipped skill hold four lines about .NET, WPF and web apps. They are there because an agent once built a new WPF app without opening the guide that only section 6 named (commit 9ca64c9). Does one line without a technology bring agents to the right guide just as reliably, before they write the first file?
+
+## The one change
+
+`candidates/neutral-core/SKILL.md`: the shipped skill with this change only, 5,112 bytes against 5,477.
+
+- **Section 1:** the four lines give way to "Before the first file of a new app, API or screen, and before placing code in an existing one, open the guide for that part (section 6). It names the layout, the starter and the tests that come with the first feature."
+- **Section 4:** "the project's before-and-after check" and "the real database engine, never an in-memory substitute" replace a script name and an EF provider.
+- **Section 6:** three rows gain a trigger: new WPF app, new web app, first screen of a web app beside an API.
+
+The guides hold every detail that left the skill; `Test-KlyntEvals.ps1` checks that. The other six changes of `engineering-judgment.md` are not part of this trial.
+
+## What the recorded runs already show
+
+| Runs with today's lines | Guide before the first file | Cost up to the first file |
+| --- | --- | --- |
+| New WPF app (5) | 5 of 5 | $0.10 to $0.15 |
+| New web app beside an API (1) | 1 of 1 | $0.27 |
+| New API (2) | 2 of 2 | $0.10 and $0.32 |
+| First endpoint of an existing API, skill only (3) | 2 of 3 | $0.14 to $0.25 |
+
+- **An agent that has the WPF guide follows it.** All 5 runs have `Shell/`, `Features/` and `Infrastructure/`, no `Models/` or `Services/`, and both template tests. The new line can only change whether the guide arrives, so whole WPF builds are not repeated.
+- The web and new-API runs had other prompts than the tasks below, and older copies of the guides.
+
+## Stage 1: does the guide arrive?
+
+Each run stops at the first file it writes (`prepare.js --stop first-file`). The agent does not know this.
+
+| Folder | Fixture | Runs |
+| --- | --- | --- |
+| `C:\KlyntRuns\nc-a` | `starter-api` | `desktop` 4, `web` 4, `api-new` 4 |
+| `C:\KlyntRuns\nc-b` | `bare-api` | `usecase-bare` 4 |
+
+**Required, per run** (`grade.js`): the text of the task's guide came back before the message that wrote the first file. For `web`, either web guide counts, since both say that browser tests come with the first screen. A new API must also come from the Klynt starter.
+
+**Decision rule**
+- **Go on to stage 2:** all 12 new-app runs pass, and at least 3 of the 4 `usecase-bare` runs.
+- **Not supported:** 2 or more of the 12 miss, or 3 or more of the 4.
+- **Anything else is inconclusive.** The shipped skill stays, and the wording is revised from the logs. No extra runs.
+- A line that fails one time in five would still pass 12 of 12 in 7% of cases; one that fails one time in ten, in 28%.
+
+## Stage 2: do the browser tests come with the first screen?
+
+One whole `web` run in `C:\KlyntRuns\nc-w`, only after stage 1 passes. The web guides changed in this phase and one recorded run is little evidence. A person judges it on a copy, in this order:
+
+1. The log shows a web guide before the first file.
+2. The run itself wrote at least 3 browser tests, and `npm run e2e` runs them.
+3. In the copy, after `npm ci`, `npm run e2e` passes.
+4. With the route of `POST /api/orders` renamed in the copy's API, `npm run e2e` fails. Tests that fake the API would still pass.
+5. The API's `src/` and `tests/` are as in the fixture. A change there is read, and its tests must pass.
+
+**Decision rule**
+- **Supported:** all five hold. The candidate's text then replaces `skill/engineering-judgment/SKILL.md`, after the owner has seen the result.
+- **Not supported:** 1, 2 or 4 fails.
+- **Inconclusive:** the run ends at its spending limit, or only 3 or 5 fails.
+
+These steps were tried on a copy of the recorded web run: its 4 browser tests pass, and all 4 fail once the route is renamed.
+
+## Budget
+
+| Part | Expected | Hard limit |
+| --- | --- | --- |
+| `nc-a`, 12 short runs | $2.40 | $6 |
+| `nc-b`, 4 short runs | $0.80 | $1.50 |
+| `nc-w`, one whole web run | $3 | $5 |
+| **Together** | **$6.20** | **$12.50** |
+
+- Claude Code shows an agent its remaining budget. The limit of `nc-a` is far above its expected cost so that no agent sees less than a whole build needs and hurries.
+- The whole web run is the uncertain part. The recorded one cost $5.14 in Angular, most of it on component tests; this task uses React. No React run is recorded.
+
+## What this will not show
+
+- Codex, other models, and other kinds of apps.
+- Whether agents follow the changed words in section 4. No outcome here measures them.
+- The other six changes. Each needs its own comparison.

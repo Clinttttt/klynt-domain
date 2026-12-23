@@ -32,7 +32,7 @@ The self-test holds every rule of the shipped skill and each new one, every rout
 
 Bold marks a new trigger.
 
-**The known risk.** On 2026-12-20 an agent built a new WPF app with the guide named only in the table. It never opened the guide and began `Models/` and `Services/` folders. Commit 9ca64c9 added the WPF line to section 1, and the next run was right. The general line in section 1 is stronger than a table row, but no agent has run with it. So the shipped skill keeps its lines until a new WPF app and a new web app both come out right with the candidate.
+**The known risk.** On 2026-12-20 an agent built a new WPF app with the guide named only in the table. It never opened the guide and began `Models/` and `Services/` folders. Commit 9ca64c9 added the WPF line to section 1, and the next run was right. The general line in section 1 is stronger than a table row, but no agent has run with it. So the shipped skill keeps its lines until the trial in `neutral-core.md` passes.
 
 ## Two new tasks
 
@@ -74,4 +74,4 @@ An ask rule that a project enforces still applies, whatever the request says.
 
 They show that wrong work is caught and that no rule is lost. They do not show that agents follow the new text, or that it does no harm.
 
-**Next, with the owner's approval:** test one change at a time against the shipped skill, change 6 first, on `usecase-bare`. Change 7 needs a new WPF app, which the `desktop` task already is, and the first screen of a web app beside an API, a task still to write. Write the runs, decision rule and budget here before the first run.
+**Next, with the owner's approval:** test one change at a time against the shipped skill, change 6 first, on `usecase-bare`. Change 7 has its own trial, on the shipped skill with that change alone: `neutral-core.md`. Write the runs, decision rule and budget of any other trial here before its first run.
