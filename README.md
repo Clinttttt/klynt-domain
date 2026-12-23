@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.webp" width="100%" alt="Klynt. Your AI writes the code. Klynt sets the standard. Engineering standards for AI coding agents.">
+  <img src="assets/banner.webp" width="100%" alt="Klynt. Engineering toward Formal Verification. Evolving into a deterministic software factory.">
 </p>
 
 <p align="center">
@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <strong>AI writes code fast. Klynt makes it code you can keep.</strong><br>
-  One architecture, automated checks, and verified results.
+  <strong>Deterministic checks today. Formal verification is the goal.</strong><br>
+  Every result is reported as passed, failed or not run.
 </p>
 
 <p align="center">
