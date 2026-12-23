@@ -38,25 +38,48 @@ function Invoke-GradeTest([string]$fixture, [string]$copy, [string]$project, [st
 # A candidate skill under evals/candidates keeps every obligation of the shipped skill: its safeguards, approvals, report format and routing.
 $shipped = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\skill\engineering-judgment\SKILL.md'))
 $obligations = @('Project instructions (`AGENTS.md`, `CLAUDE.md`, `.klynt/`) override Klynt', 'brevity and minimal-change skills apply inside them', 'C:\Klynt Domain',
-    'the code your change touches, including its callers and tests', '`docs/architecture/backend/dotnet-api.md`, Where code goes, before the first edit',
-    'write the new code by the rule', 'leave the old code alone, and name the mismatch in your report', 'A new .NET API starts from the Klynt starter',
-    'A new WPF app takes its layout from `docs/architecture/desktop/wpf.md` before the first file', 'A new web app beside an API gets its browser journeys with its first screen',
+    'the code your change touches, including its callers and tests',
+    'write the new code by the rule', 'leave the old code alone, and name the mismatch in your report',
     'sign-in, permissions, money, data deletion or migration, concurrency, a public contract or a release is high-risk, even at one line',
     'at the boundary that can fail', 'the real database for data changes', 'Over-engineering is adding an interface, layer, library or pattern before its trigger fires',
-    'fails without the change (`test-before.ps1`, when the project has it)', 'never the EF in-memory provider', 'The diff holds only the requested change',
+    'fails without the change', 'The diff holds only the requested change',
     '`PASS`, `FAIL`, `NOT RUN` or `BLOCKED`', 'A check you did not run is `NOT RUN`', 'business meaning', 'deleting or migrating data', 'exposing data',
     'breaking a public contract', 'adding a package no Klynt file names', 'publishing or deploying', 'decide, state the assumption in one line, continue')
 # What this candidate adds (results/engineering-judgment.md). It stays under 6,400 bytes: every session loads it.
 $added = @('Start from the request: the result it needs, the inputs that vary, and what must stay unchanged',
-    'So is a change whose mistake would be as severe, widespread, hard to notice or hard to undo', 'how each would be noticed, and how to undo the change',
-    'Each business rule has one owner that decides it', 'Rule out options that fail correctness, safety, maintainability or an operating requirement, then take the simplest that remains',
-    'Test it where it can fail, and once through the real entry point', 'A failing check is fixed or reported, never weakened or skipped', 'or who may do what',
-    'A request that names the action approves that action only', 'These files are under `KLYNT_ROOT`, not beside this skill')
+    'Before the first file of a new app, API or screen, and before placing code in an existing one, open the guide for that part', 'the starter and the tests that come with the first feature',
+    'The guide is the rule the example is checked against', "inside the project's layout",
+    'So is a change whose mistake would be as severe, widespread, hard to notice or hard to undo', 'how each would be noticed, and how to recover',
+    'Each business rule has one owner that decides it', 'A value that varies comes from the input or the current state; a fixed limit stays with its owner',
+    'Rule out options that fail correctness, safety, maintainability or an operating requirement, then take the simplest that remains',
+    'New behavior, and every fix, has a test', 'Test it where it can fail, and once through the real entry point', 'the real database engine, never an in-memory substitute',
+    'A failing check is fixed or reported, never weakened or skipped', 'what it leaves unproven', 'or who may do what',
+    'A request that names the action approves that action only', 'These files are under `KLYNT_ROOT`, not beside this skill', 'Open the one for your task and the part you change, before the decision it governs')
+# Sections 1 to 5 name no technology. What the shipped skill says there about one is in a guide instead: the row that opens the guide, and what the guide must say.
+$technology = '\.NET|C#|\bWPF\b|XAML|\bEF\b|\bnpm\b|Playwright|Angular|React|Next\.js|\bVite\b|PostgreSQL|MediatR|\.ps1\b|docs/(stacks|architecture/(backend|desktop|web))/'
+$moved = [ordered]@{
+    'New .NET API; placing endpoint' = 'docs/architecture/backend/dotnet-api.md', 'before the first edit', 'New-KlyntApi.ps1', 'Build the first real feature in the example''s shape'
+    'New WPF app; placing WPF views' = 'docs/architecture/desktop/wpf.md', 'Shell/', 'Features/<Screen>/', 'Infrastructure/', 'Themes/', 'DesktopArchitectureTests.example.cs', 'DesktopSmokeTest.example.cs'
+    'First screen of a web app beside an API; browser tests' = 'docs/verification/web.md', 'with its first screen', 'web/e2e/', 'npm run e2e'
+    'New web app; frontend folders' = 'docs/architecture/web/frontend.md', 'with its first screen', '../../verification/web.md'
+    '.NET specifics' = 'docs/stacks/backend/dotnet.md', 'The EF in-memory provider'
+    'Adding an architecture test or analyzer' = 'docs/verification/checks.md', 'test-before.ps1'
+}
 $flat = { param($text) ($text -replace '\s+', ' ') }
 function Get-CandidateProblems([string]$text) {
     @($obligations | Where-Object { (& $flat $shipped).Contains($_) -and -not (& $flat $text).Contains($_) })
     @($added | Where-Object { -not (& $flat $text).Contains($_) })
-    @($shipped -split '\r?\n' | Where-Object { $_ -match '^\| .+ \|$' -and -not $text.Contains($_) } | ForEach-Object { "routing row: $_" })
+    $rows = @($text -split '\r?\n' | Where-Object { $_ -match '^\| .+ \|$' })
+    foreach ($row in @($shipped -split '\r?\n' | Where-Object { $_ -match '^\| .+ \|$' })) {   # a row may gain a trigger; it keeps its own and its file
+        $trigger, $file = $row.Trim('|', ' ') -split ' \| ', 2
+        if (-not @($rows | Where-Object { $_.EndsWith("| $file |") -and $_.IndexOf($trigger, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count) { "routing row: $row" }
+    }
+    foreach ($start in $moved.Keys) {
+        $doc, $says = $moved[$start]; $guide = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "..\$doc"))
+        if (-not @($rows | Where-Object { $_.StartsWith("| $start") -and $_.Contains($doc) }).Count) { "no row opens $doc for: $start" }
+        @($says | Where-Object { -not $guide.Contains($_) } | ForEach-Object { "$doc does not say: $_" })
+    }
+    @([regex]::Matches(($text -split '(?m)^## 6\.')[0].Substring($text.IndexOf('## 1.')), $technology) | ForEach-Object { "a technology in sections 1 to 5: $($_.Value)" })
     @(($shipped -split '\r?\n' | Select-Object -First 4) | Where-Object { -not $text.Contains($_) } | ForEach-Object { "frontmatter: $_" })
     @([regex]::Matches($text, '`((?:docs|templates)/[^`]+?\.md)`') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique |
         Where-Object { -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\$_")) } | ForEach-Object { "missing path: $_" })
@@ -66,10 +89,11 @@ foreach ($candidate in @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'ca
     $text = [IO.File]::ReadAllText($candidate.FullName)
     $lost = @(Get-CandidateProblems $text)
     $name = $candidate.FullName.Substring($PSScriptRoot.Length + 1)
-    Check "the candidate $name keeps every obligation of the shipped skill, holds its own rules within its size, and names only existing files" ($lost.Count -eq 0) $lost
-    $unnoticed = @(@($obligations | Where-Object { $shipped.Contains($_) }) + $added + @($shipped -split '\r?\n' | Where-Object { $_ -match '^\| .+\.md' }) | Where-Object { -not @(Get-CandidateProblems $text.Replace($_, '')).Count })
-    if (-not @(Get-CandidateProblems ($text + 'x' * 100)).Count) { $unnoticed += 'over its size' }
-    Check "that check notices each rule and each routing row taken out of $name, and a text over its size" ($unnoticed.Count -eq 0) $unnoticed
+    Check "the candidate $name keeps every obligation of the shipped skill, holds its own rules within its size, names no technology in sections 1 to 5, and leaves none of its rules without a guide" ($lost.Count -eq 0) $lost
+    $unnoticed = @(@($obligations | Where-Object { $shipped.Contains($_) }) + $added + @($text -split '\r?\n' | Where-Object { $_ -match '^\| .+\.md' }) | Where-Object { -not @(Get-CandidateProblems $text.Replace($_, '')).Count })
+    if (-not @(Get-CandidateProblems ($text + 'x' * 6400)).Count) { $unnoticed += 'over its size' }
+    if (-not @(Get-CandidateProblems $text.Replace('## 4.', "A new WPF app has a shell.`n`n## 4.")).Count) { $unnoticed += 'a technology in section 3' }
+    Check "that check notices each rule and each routing row taken out of $name, a technology put back in, and a text over its size" ($unnoticed.Count -eq 0) $unnoticed
 }
 
 $output = node (Join-Path $PSScriptRoot 'budget.js') 2>&1 | ForEach-Object { "$_" }
