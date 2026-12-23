@@ -1,0 +1,68 @@
+using FluentValidation;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Shop.Api.Abstractions;
+using Shop.Api.Infrastructure.Authentication;
+using Shop.Api.Infrastructure.Http;
+using Shop.Api.Infrastructure.Persistence;
+using Shop.Api.Modules.Orders.Domain;
+
+namespace Shop.Api.Modules.Orders;
+
+internal sealed record PlaceOrderRequest(string Reference, int Quantity);
+
+internal sealed class PlaceOrderRequestValidator : AbstractValidator<PlaceOrderRequest>
+{
+    public PlaceOrderRequestValidator()
+    {
+        RuleFor(request => request.Reference).NotEmpty().MaximumLength(40);
+        RuleFor(request => request.Quantity).InclusiveBetween(1, 100);
+    }
+}
+
+internal sealed class OrderEndpoints : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("/api/orders", async (PlaceOrderRequest request, AppDbContext db, CurrentUser user, CancellationToken ct) =>
+        {
+            var order = new Order { CustomerId = user.Id, Reference = request.Reference, Quantity = request.Quantity };
+            db.Orders.Add(order);
+            try { await db.SaveChangesAsync(ct); }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }) { return Duplicate(request.Reference); }
+
+            return Results.Created($"/api/orders/{order.Id}", new { id = order.Id });
+        }).AddEndpointFilter<ValidationFilter<PlaceOrderRequest>>();
+
+        app.MapGet("/api/orders/{id:guid}", async (Guid id, AppDbContext db, CurrentUser user, CancellationToken ct) =>
+        {
+            var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id && o.CustomerId == user.Id, ct);
+            if (order is null) return NotFound(id);
+
+            return Results.Ok(new { order.Id, order.Reference, order.Quantity, Status = order.Status.ToString(), order.CancelledAt });
+        });
+
+        app.MapPost("/api/orders/{id:guid}/cancel", async (Guid id, AppDbContext db, CurrentUser user, TimeProvider clock, CancellationToken ct) =>
+        {
+            var order = await db.Orders.SingleOrDefaultAsync(o => o.Id == id && o.CustomerId == user.Id, ct);
+            if (order is null) return NotFound(id);
+
+            if (order.Status == OrderStatus.Cancelled)
+                return Results.Problem(detail: "The order is already cancelled.", statusCode: StatusCodes.Status409Conflict,
+                    extensions: new Dictionary<string, object?> { ["code"] = "Orders.AlreadyCancelled" });
+
+            order.Status = OrderStatus.Cancelled;
+            order.CancelledAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        });
+    }
+
+    private static IResult Duplicate(string reference) =>
+        Results.Problem(detail: $"There is already an order with the reference {reference}.", statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "Orders.DuplicateReference" });
+
+    private static IResult NotFound(Guid id) =>
+        Results.Problem(detail: $"Order {id} was not found.", statusCode: StatusCodes.Status404NotFound,
+            extensions: new Dictionary<string, object?> { ["code"] = "Orders.NotFound" });
+}

@@ -9,40 +9,39 @@ Klynt lives at `KLYNT_ROOT` (default `C:\Klynt Domain`); the paths below are rel
 
 ## 1. Look before you write
 
-- Define success from the requirement before you read the code: the observable result, the inputs that vary, and what must stay unchanged.
-- Read the project instructions and the code your change touches, including its callers and tests, and note what must remain true for them.
-- Find one existing example of what you are adding (endpoint, handler, view, test) and follow its shape where it meets the rules that apply: new code looks like the code around it.
+- Start from the request: the result it needs, the inputs that vary, and what must stay unchanged.
+- Read the project instructions and the code your change touches, including its callers and tests.
+- Find one existing example of what you are adding (endpoint, handler, test) and copy its shape.
 - In a .NET API, open `docs/architecture/backend/dotnet-api.md`, Where code goes, before the first edit, even when an example exists: its table is the rule the example is checked against.
-- When that example breaks a Klynt or project rule, write the new code by the rule inside the same layout, leave the old code alone, and name the mismatch in your report.
+- When that example breaks a Klynt rule, write the new code by the rule, leave the old code alone, and name the mismatch in your report.
 - A new .NET API starts from the Klynt starter (`docs/architecture/backend/dotnet-api.md`), so the first feature already has an example to copy.
 - A new WPF app takes its layout from `docs/architecture/desktop/wpf.md` before the first file: `Shell/`, `Features/<Screen>/` (view and view model together), `Infrastructure/`, `Themes/`, and the desktop architecture and smoke test templates.
 - A new web app beside an API gets its browser journeys with its first screen, from `docs/verification/web.md`: `web/e2e/`, run by `npm run e2e`.
 
 ## 2. High-risk changes
 
-A change that touches sign-in, permissions, money, data deletion or migration, concurrency, a public contract or a release is high-risk, even at one line. So is any other change whose mistake would do comparable harm: severe, wide-reaching, hard to notice or hard to undo, such as a report that silently drops records. Before the edit, list its invariants and failure cases, how a test or check will detect each, and how to recover; then test each at the boundary that can fail (`docs/workflows.md`, Verify): the real database for data changes.
+A change that touches sign-in, permissions, money, data deletion or migration, concurrency, a public contract or a release is high-risk, even at one line. So is a change whose mistake would be as severe, widespread, hard to notice or hard to undo, such as a report that drops records. First list its invariants and failure cases, how each would be noticed, and how to undo the change; test each one at the boundary that can fail (`docs/workflows.md`, Verify): the real database for data changes.
 
 ## 3. Structure
 
-- Each business decision has one owner, usually the code that holds the state it protects; other code asks the owner and passes its answer on. A check elsewhere may warn early but never decides a second time.
-- Values that vary come from the inputs and the current state; a fixed policy, such as a limit of 100, stays with its owner.
-- Choose among complete solutions only: rule out any option that fails correctness, safety, maintainability or an operating requirement, then take the simplest that remains.
+- Each business rule has one owner that decides it, normally the code that holds the state; other code passes the answer on. A check elsewhere only helps the user.
+- Rule out options that fail correctness, safety, maintainability or an operating requirement, then take the simplest that remains.
 - Over-engineering is adding an interface, layer, library or pattern before its trigger fires; the triggers are in `docs/architecture/code-structure.md`, section "Add only when".
 
 ## 4. Done means
 
-- New behavior has a test that fails without the change (`test-before.ps1`, when the project has it) and that a plausible wrong implementation would also fail: vary the inputs, include the boundaries, and check what must stay unchanged.
-- The first usable path works through its real entry point (route, screen, command), tested where it can fail. Database behavior is tested against the real provider, never the EF in-memory provider.
+- New behavior has a test that fails without the change (`test-before.ps1`, when the project has it). Test it where it can fail, and once through the real entry point (route, screen, command). Database behavior is tested against the real provider, never the EF in-memory provider.
+- A failing check is fixed or reported, never weakened or skipped. When the requirement changed what it expects, update it and say so.
 - The diff holds only the requested change: no drive-by formatting, speculative options or dead code.
-- End the final message with the files changed, any house-rule mismatch found, and one line per requirement: `PASS`, `FAIL`, `NOT RUN` or `BLOCKED`, with the test or command that shows it and what it does not prove. A check you did not run is `NOT RUN`.
+- End the final message with the files changed, any house-rule mismatch found, and one line per requirement: `PASS`, `FAIL`, `NOT RUN` or `BLOCKED`, with the test or command that shows it. A check you did not run is `NOT RUN`.
 
 ## 5. Ask first
 
-Changing business meaning or who may do what, deleting or migrating data, exposing data, breaking a public contract, adding a package no Klynt file names, publishing or deploying. For any other reversible choice within the request: decide, state the assumption in one line, continue.
+Changing business meaning or who may do what, deleting or migrating data, exposing data, breaking a public contract, adding a package no Klynt file names, publishing or deploying. A request that names the action approves that action only. For any other reversible choice: decide, state the assumption in one line, continue.
 
 ## 6. Read when
 
-Open the matching file before the decision it governs, chosen by the task and by the component you change.
+These files are under `KLYNT_ROOT`, not beside this skill. Open the matching one before the decision it governs.
 
 | Trigger | File |
 | --- | --- |

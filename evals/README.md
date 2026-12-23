@@ -20,7 +20,7 @@ Experiments on Klynt's own instructions: does a change to the skill or a doc cha
 | `budget.js` | The runner's budget arithmetic, in whole micro-dollars, with its own checks. |
 | `tasks.json` | Task prompts: `usecase` changes an order's quantity; `usecase-bare` does it as the API's first endpoint; `desktop-mixed` does it in the WPF app of the mixed project; `desktop` builds a WPF notes app from an empty folder. |
 | `candidates/` | Texts under test: skill variants, and the delivery files of `results/host-delivery.md`. |
-| `hidden/`, `references/` | The hidden test and the reference solutions the self-test grades. |
+| `hidden/`, `references/` | The hidden tests and the reference solutions the self-test grades. The export and reference cases wait for a trial (`results/engineering-judgment.md`); `grade.js` does not judge runs of them yet. |
 | `results/` | One file per experiment: its preregistration, then its results. `isolation.md` compares ways to keep runs away from other projects' databases. Grader changes and regrades go in their own file; `known-gaps.md` lists open gaps. |
 
 ## Run an experiment

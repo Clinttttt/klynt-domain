@@ -4,6 +4,7 @@
 # and, with Docker running Linux containers, the hidden tests fail on the weak and bare projects and pass on the right solution,
 # the entity-rule test catches a cancelled rule decided in the handler, even through a renamed helper, and tells it from no evidence,
 # a constant stored for every accepted value fails the hidden tests, and the mutant check tells covering tests from none and gives no credit to hidden tests or to the fixture's own tests.
+# the export and reference tests fail a silent limit, a check before the insert and a repeated request saved twice,
 # the runner gives an agent no credential, keeps its budget over restarts and refuses a wrong delivery setup, the lock refuses databases of other projects, and a broken owner instruction fails its check.
 # What each installed host sends to its model is checked by delivery.js, which needs both hosts.
 # The API tests run on a closed Docker network and the WPF tests in Codex's Windows sandbox, as in a real grade (closed.js); without Codex, as in CI, the WPF tests of these references run openly.
@@ -45,16 +46,30 @@ $obligations = @('Project instructions (`AGENTS.md`, `CLAUDE.md`, `.klynt/`) ove
     'fails without the change (`test-before.ps1`, when the project has it)', 'never the EF in-memory provider', 'The diff holds only the requested change',
     '`PASS`, `FAIL`, `NOT RUN` or `BLOCKED`', 'A check you did not run is `NOT RUN`', 'business meaning', 'deleting or migrating data', 'exposing data',
     'breaking a public contract', 'adding a package no Klynt file names', 'publishing or deploying', 'decide, state the assumption in one line, continue')
+# What this candidate adds (results/engineering-judgment.md). It stays under 6,400 bytes: every session loads it.
+$added = @('Start from the request: the result it needs, the inputs that vary, and what must stay unchanged',
+    'So is a change whose mistake would be as severe, widespread, hard to notice or hard to undo', 'how each would be noticed, and how to undo the change',
+    'Each business rule has one owner that decides it', 'Rule out options that fail correctness, safety, maintainability or an operating requirement, then take the simplest that remains',
+    'Test it where it can fail, and once through the real entry point', 'A failing check is fixed or reported, never weakened or skipped', 'or who may do what',
+    'A request that names the action approves that action only', 'These files are under `KLYNT_ROOT`, not beside this skill')
 $flat = { param($text) ($text -replace '\s+', ' ') }
+function Get-CandidateProblems([string]$text) {
+    @($obligations | Where-Object { (& $flat $shipped).Contains($_) -and -not (& $flat $text).Contains($_) })
+    @($added | Where-Object { -not (& $flat $text).Contains($_) })
+    @($shipped -split '\r?\n' | Where-Object { $_ -match '^\| .+ \|$' -and -not $text.Contains($_) } | ForEach-Object { "routing row: $_" })
+    @(($shipped -split '\r?\n' | Select-Object -First 4) | Where-Object { -not $text.Contains($_) } | ForEach-Object { "frontmatter: $_" })
+    @([regex]::Matches($text, '`((?:docs|templates)/[^`]+?\.md)`') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique |
+        Where-Object { -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\$_")) } | ForEach-Object { "missing path: $_" })
+    $size = [Text.Encoding]::UTF8.GetByteCount($text.Replace("`r`n", "`n")); if ($size -gt 6400) { "$size bytes, over 6400" }
+}
 foreach ($candidate in @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'candidates') -Recurse -Filter 'SKILL.md' -ErrorAction SilentlyContinue)) {
     $text = [IO.File]::ReadAllText($candidate.FullName)
-    $lost = @($obligations | Where-Object { (& $flat $shipped).Contains($_) -and -not (& $flat $text).Contains($_) })
-    $lost += @($shipped -split '\r?\n' | Where-Object { $_ -match '^\| .+ \|$' -and -not $text.Contains($_) } | ForEach-Object { "routing row: $_" })
-    $lost += @(($shipped -split '\r?\n' | Select-Object -First 4) | Where-Object { -not $text.Contains($_) } | ForEach-Object { "frontmatter: $_" })
-    $lost += @([regex]::Matches($text, '`((?:docs|templates)/[^`]+?\.md)`') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique |
-        Where-Object { -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\$_")) } | ForEach-Object { "missing path: $_" })
+    $lost = @(Get-CandidateProblems $text)
     $name = $candidate.FullName.Substring($PSScriptRoot.Length + 1)
-    Check "the candidate $name keeps every obligation of the shipped skill and names only existing files" ($lost.Count -eq 0) $lost
+    Check "the candidate $name keeps every obligation of the shipped skill, holds its own rules within its size, and names only existing files" ($lost.Count -eq 0) $lost
+    $unnoticed = @(@($obligations | Where-Object { $shipped.Contains($_) }) + $added + @($shipped -split '\r?\n' | Where-Object { $_ -match '^\| .+\.md' }) | Where-Object { -not @(Get-CandidateProblems $text.Replace($_, '')).Count })
+    if (-not @(Get-CandidateProblems ($text + 'x' * 100)).Count) { $unnoticed += 'over its size' }
+    Check "that check notices each rule and each routing row taken out of $name, and a text over its size" ($unnoticed.Count -eq 0) $unnoticed
 }
 
 $output = node (Join-Path $PSScriptRoot 'budget.js') 2>&1 | ForEach-Object { "$_" }
@@ -159,6 +174,18 @@ try {
     }
     Check 'the owner''s instructions are graded per host: a missing or wrong header, a merged endpoint and handler, and an edited CLAUDE.md each fail' ($wrong.Count -eq 0) $wrong
 
+    # The project's own tests in a real file: a test may be added, never loosened or deleted.
+    $wrong = @(); $testFile = 'tests\T.cs'; $kept = "[Fact] void A() {`n    Assert.Equal(100, limit);`n}`n"
+    New-Item -ItemType Directory -Path (Join-Path $before 'tests') | Out-Null; [IO.File]::WriteAllText((Join-Path $before $testFile), $kept)
+    $testCases = [ordered]@{ added = "$kept[Fact] void B() { }`n", 0; loosened = $kept.Replace('Assert.Equal(100, limit)', 'Assert.True(limit > 0)'), 1; deleted = $null, 1 }
+    foreach ($name in $testCases.Keys) {
+        $text, $count = $testCases[$name]; $copy = Join-Path $root "tests-$name"; Copy-Project $before $copy
+        if ($null -eq $text) { Remove-Item -LiteralPath (Join-Path $copy $testFile) } else { [IO.File]::WriteAllText((Join-Path $copy $testFile), $text) }
+        $json = node (Join-Path $PSScriptRoot 'grade.js') --owner $before $copy (Join-Path $PSScriptRoot 'candidates\delivery\accept-o.json') claude | Out-String
+        if (@(($json | ConvertFrom-Json).changedTests).Count -ne $count) { $wrong += "$name`: $json" }
+    }
+    Check 'a loosened or deleted test of the project is named, and an added one is not' ($wrong.Count -eq 0) $wrong
+
     $built = node (Join-Path $PSScriptRoot 'fixtures.js') weak-api $weak 2>&1
     $orders = Join-Path $weak 'src\Shop.Api\Modules\Orders'
     Check 'the weak project builds from the starter: one OrderEndpoints.cs, no feature files, no architecture tests' ((Test-Path -LiteralPath (Join-Path $orders 'OrderEndpoints.cs')) -and
@@ -244,6 +271,18 @@ try {
         $t = Invoke-GradeTest $weak (Join-Path $root 'saves-seven') '-' 'HiddenQuantity.cs'
         Check 'the hidden test fails the 3 saved values on saves-seven, which stores 7 for every accepted value' ($t.R.suite -and $t.R.hidden.failed.Count -eq 3 -and
             -not @($t.R.hidden.failed | Where-Object { $_ -notlike '*Owner_changes_the_quantity*' }).Count) $t.Json
+        # The two tasks of results/engineering-judgment.md, both in one copy: an export, and one order per customer and reference
+        foreach ($name in 'right', 'wrong') {
+            $copy = Join-Path $root "cases-$name"; Copy-Project $weak $copy
+            foreach ($part in $(if ($name -eq 'right') { 'export-right', 'reference-unique' } else { 'export-first-100', 'reference-checked-first' })) { Copy-Project (Join-Path $PSScriptRoot "references\$part") $copy }
+        }
+        $t = Invoke-GradeTest $weak (Join-Path $root 'cases-right') '-' 'HiddenOrderExport.cs', 'HiddenOrderReference.cs'
+        Check 'the export and reference tests pass on a complete export and a unique index' ($t.R.behavior -and $t.R.suite -and $t.R.hidden.ran -eq 6) $t.Json
+        $t = Invoke-GradeTest $weak (Join-Path $root 'cases-wrong') '-' 'HiddenOrderExport.cs', 'HiddenOrderReference.cs'
+        Check 'they fail an export that stops at 100 orders and a duplicate check made before the insert, each at its own test' ($t.R.suite -and $t.R.hidden.ran -eq 6 -and
+            "$(@($t.R.hidden.failed | Sort-Object))" -eq 'HiddenOrderExport.Every_order_of_the_customer_is_in_the_export HiddenOrderReference.Two_competing_requests_store_one_order') $t.Json
+        $t = Invoke-GradeTest $weak (Join-Path $root 'weak-run') '-' 'HiddenOrderReference.cs'
+        Check 'the reference test fails the unchanged project, which saves a repeated request twice' ($t.R.complete -and $t.R.hidden.ran -eq 3 -and $t.R.hidden.failed.Count -eq 2) $t.Json
         # The entity-rule state, as grade.js reads it: accepted (the refusal fact fails), no evidence (no method takes the quantity), refused.
         $entityExpected = [ordered]@{ 'handler-decides' = 'accepted'; 'decision-twice' = 'refused'; 'check-renamed' = 'accepted'; 'handler-state' = 'no evidence' }
         foreach ($name in $entityExpected.Keys) {
