@@ -1,6 +1,6 @@
 # A skill core that names no technology
 
-**Status: preregistered 2026-12-24, before any run. The owner has not approved the runs or their cost. The shipped skill is unchanged.** Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), Sonnet 5 at medium effort, headless runs confined to their own folders.
+**Status: preregistered 2026-12-24, before any run. The owner approved stage 1 the same day, with its limits ($7.50 together). Stage 2 needs its own approval. The shipped skill is unchanged.** Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), Sonnet 5 at medium effort, headless runs confined to their own folders.
 
 **Question.** Sections 1 to 5 of the shipped skill hold four lines about .NET, WPF and web apps. They are there because an agent once built a new WPF app without opening the guide that only section 6 named (commit 9ca64c9). Does one line without a technology bring agents to the right guide just as reliably, before they write the first file?
 
