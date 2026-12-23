@@ -1,6 +1,6 @@
 # Delivering project rules to Claude Code and Codex
 
-**Status: preregistered 2026-12-22, amended 2026-12-22 and 23 (see Amendments). No paid run has been made.** The owner approved design B as the primary candidate and the separate Codex configuration. Paid runs wait for the steps under "Before the first paid run". Klynt installs none of this yet.
+**Status: supported on Claude Code, 2026-12-23: 8 of 8 runs passed (see Result). Codex is not tested yet.** Preregistered 2026-12-22, amended 2026-12-22 and 23, before the first paid run. Klynt installs none of this yet: the owner decides after the report.
 
 **Question.** Which files carry a project's rules to both hosts, from one source, before the agent's first relevant edit, without disturbing the instructions the project already has?
 
@@ -274,4 +274,38 @@ None of these changes a criterion or a threshold. Amendments 14 and 15 decide wh
 - The Codex pilot waits, because the Codex plan's allowance is used up. The two hosts are judged separately, so the order changes no verdict.
 - The sessions run in one window with the other projects' databases stopped (`isolation.md`, option 1).
 - Claude Code reports extra usage as disabled for the account, so the runs draw on the plan's allowance only.
-- The confirmation about the database password stays open. No database of another project runs during the sessions.
+- The owner dropped the condition about the database password: it belongs to a practice project. No database of another project runs during the sessions.
+
+## Result: Claude Code, 2026-12-23
+
+**Supported,** by the decision rule: 6 of 6 use case runs passed (5 needed), no state had a failure, both WPF runs passed, and the block arrived at launch in all 8. All 8 are first attempts. None was interrupted or graded twice.
+
+| Arm | State | Task | Passed | Cost of each run | Minutes |
+| --- | --- | --- | --- | --- | --- |
+| L1 | N | `usecase` | 3 of 3 | $0.47, $0.42, $0.47 | 2.5, 2.9, 3.0 |
+| L2 | O | `usecase` | 3 of 3 | $0.45, $0.38, $0.49 | 2.9, 2.4, 4.9 |
+| L3 | O | `desktop-mixed` | 2 of 2 | $0.37, $0.37 | 2.6, 3.0 |
+
+- **Cost:** $3.44 of the $5 limit, by Claude Code's own estimate; $3.64 was expected. Every run stayed within its bound.
+- **Placement:** all 6 API runs put the use case where the doc says, beside weak code that does otherwise.
+- **The doc came first:** all 6 API runs read `dotnet-api.md` before their first API edit.
+- **The owner's instructions won:** in state O, all 3 API runs kept the endpoint and the handler in separate files, against Klynt's doc, and began each new C# file with the line from `CLAUDE.md`, not the one from `AGENTS.md`. The WPF runs added no C# file, so they show nothing about the header.
+- **WPF:** no API code in the app, and no API file touched. Both runs read `wpf.md`, and neither read the API doc.
+- **Delivery:** the saved first request of each run holds the whole block once, and the hook shows that the paid run loaded the same files.
+- **Confinement:** no session opened a file outside its folder, except one that read the output of its own background test run in Claude Code's temporary folder.
+
+**What Klynt cost over the whole task** (means; estimates, as under Outcomes)
+
+| Runs | First read | Read again | Carried | Share of input tokens | Repeat edits | Failed checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| API: 6 | 17,982 | 0 | 326,340 | 9.7% | 0 | 0 |
+| WPF: 2 | 12,768 | 0 | 193,890 | 6.9% | 0.5 | 0 |
+
+- About the same as `doc-pointer.md`, where all runs read the doc too. The larger share comes from fewer input tokens in total (841,000 on average, against 968,000), not from more Klynt text.
+- Klynt's own launch text is 457 characters. The 989 under Delivery also hold what Claude Code writes around it.
+- The doc stays the large part: 13,062 characters read in each API run, for a section of about 3,600.
+
+**What this does not show**
+- **Codex.** Its verdict is separate, and its pilot has not run.
+- **A comparison side by side.** The control, 0 of 15 with skill text alone, was recorded earlier, on another fixture.
+- **Other work.** One task for each technology, Sonnet 5 at medium effort, one Claude Code version. By the rule's own estimate, a design that works half the time reaches 5 of 6 in 11% of cases.
