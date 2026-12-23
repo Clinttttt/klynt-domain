@@ -6,7 +6,7 @@
 
 ## The candidate
 
-`candidates/engineering-judgment/SKILL.md`: 6,240 bytes against 5,477 (+14%). It replaces a first draft of 6,858 bytes that never ran; most of what that draft added is in docs that agents open when they need it.
+`candidates/engineering-judgment/SKILL.md`: 6,252 bytes against 5,477 (+14%). It replaces a first draft of 6,858 bytes that never ran; most of what that draft added is in docs that agents open when they need it.
 
 | # | Section | Change | A case it must not touch | Free check |
 | --- | --- | --- | --- | --- |
@@ -15,7 +15,7 @@
 | 3 | Structure | One owner decides each business rule. A value that varies comes from the input or the state. Complete options first, then the simplest | A client that warns early about a limit its server decides. A fixed limit of 100 may be policy and stays | `saves-seven`, `decision-twice` and `reference-checked-first` are rejected |
 | 4 | Done means | A failing check is fixed or reported, never weakened. Test where it can fail, and once through the real entry point. A fix gets a test too. The report says what a check leaves unproven | The limit moves from 100 to 200, so its test changes. A domain rule keeps its unit test | A loosened and a deleted test are named |
 | 5 | Ask first | Who may do what is asked first. A request approves the action it names, and only that | See Fixed answers | The answers below, for a trial |
-| 6 | Read when | The files are under `KLYNT_ROOT`, not beside the skill | A label edit needs no doc | `grade.js` records whether a doc's text arrived |
+| 6 | Read when | The files are in Klynt's folder, `KLYNT_ROOT`, not in the skill's base directory | A label edit needs no doc | `grade.js` records whether a doc's text arrived |
 | 7 | All | Sections 1 to 5 name no technology. One line sends the agent to the guide for the part it changes, before the first file | An API-backed web app still gets its browser tests with its first screen | The self-test finds no technology there, and finds each moved rule in its guide |
 
 The self-test holds every rule of the shipped skill and each new one, every routing row, and a limit of 6,400 bytes. It takes each rule and row out once and must notice.
@@ -66,7 +66,7 @@ An ask rule that a project enforces still applies, whatever the request says.
 - **A rule to vary the inputs of a test is left out.** In all 54 graded API runs, the agents' own tests caught both planted mistakes, a constant and a missing check, without such a rule. All 54 are the same kind of task. The rule stays in `docs/verification/checks.md`.
 - **Placement stays out of the skill.** Placement text in the skill changed nothing beside weak code (0 of 15, `placement-ablation.md`). Project files carry it (`host-delivery.md`).
 - **Change 1 may have no measurable effect.** Two variants without that sentence also failed, 0 of 6 (C5a and C5b).
-- **Change 6 has the strongest lead.** One agent looked for `docs/` beside the skill, went on without the doc and failed (`no-example.md`, N0 x1). Naming the folder in a project file raised doc reads from 3 of 6 to 6 of 6 (`doc-pointer.md`).
+- **Change 6 has the strongest lead.** One agent looked for `docs/` beside the skill, went on without the doc and failed (`no-example.md`, N0 x1). Naming the folder in a project file raised doc reads from 3 of 6 to 6 of 6 (`doc-pointer.md`). In the first trial of change 7, 7 of 15 agents looked beside the skill and 2 never found the guide, so change 6 is now part of that trial (`neutral-core.md`).
 
 **Baseline of the delivery experiment.** Four docs changed in this phase: `docs/workflows.md` (Verify), `docs/architecture/code-structure.md`, `docs/verification/web.md` and `docs/architecture/web/frontend.md`. The Codex runs still open in `host-delivery.md` are therefore prepared from commit d2b0566.
 
@@ -74,4 +74,4 @@ An ask rule that a project enforces still applies, whatever the request says.
 
 They show that wrong work is caught and that no rule is lost. They do not show that agents follow the new text, or that it does no harm.
 
-**Next, with the owner's approval:** test one change at a time against the shipped skill, change 6 first, on `usecase-bare`. Change 7 has its own trial, on the shipped skill with that change alone: `neutral-core.md`. Write the runs, decision rule and budget of any other trial here before its first run.
+**Next, with the owner's approval:** test one change at a time against the shipped skill. Changes 6 and 7 have their own trial: `neutral-core.md`. Write the runs, decision rule and budget of any other trial here before its first run.

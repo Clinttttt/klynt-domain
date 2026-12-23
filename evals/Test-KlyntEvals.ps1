@@ -47,14 +47,15 @@ $obligations = @('Project instructions (`AGENTS.md`, `CLAUDE.md`, `.klynt/`) ove
     'breaking a public contract', 'adding a package no Klynt file names', 'publishing or deploying', 'decide, state the assumption in one line, continue')
 # What the candidates add. neutral-core is the shipped skill with this one change (results/neutral-core.md); engineering-judgment has it and six more (results/engineering-judgment.md).
 $neutral = @('Before the first file of a new app, API or screen, and before placing code in an existing one, open the guide for that part', 'the starter and the tests that come with the first feature',
-    'The guide is the rule the example is checked against', "run the project's before-and-after check when it has one", 'the real database engine, never an in-memory substitute')
+    'The guide is the rule the example is checked against', "run the project's before-and-after check when it has one", 'the real database engine, never an in-memory substitute',
+    "These files are in Klynt's folder, ``KLYNT_ROOT``, not in this skill's base directory.", 'Open the one for the part you change, before the decision it governs')
 $judgment = @('Start from the request: the result it needs, the inputs that vary, and what must stay unchanged', "inside the project's layout",
     'So is a change whose mistake would be as severe, widespread, hard to notice or hard to undo', 'how each would be noticed, and how to recover',
     'Each business rule has one owner that decides it', 'A value that varies comes from the input or the current state; a fixed limit stays with its owner',
     'Rule out options that fail correctness, safety, maintainability or an operating requirement, then take the simplest that remains',
     'New behavior, and every fix, has a test', 'Test it where it can fail, and once through the real entry point',
     'A failing check is fixed or reported, never weakened or skipped', 'what it leaves unproven', 'or who may do what',
-    'A request that names the action approves that action only', 'These files are under `KLYNT_ROOT`, not beside this skill', 'Open the one for your task and the part you change, before the decision it governs')
+    'A request that names the action approves that action only')
 # Sections 1 to 5 name no technology. What the shipped skill says there about one is in a guide instead: the row that opens the guide, and what the guide must say.
 $technology = '\.NET|C#|\bWPF\b|XAML|\bEF\b|\bnpm\b|Playwright|Angular|React|Next\.js|\bVite\b|PostgreSQL|MediatR|\.ps1\b|docs/(stacks|architecture/(backend|desktop|web))/'
 $moved = [ordered]@{
@@ -119,7 +120,7 @@ Check 'a doc read counts as before the first edit only when its text came back f
 
 $wrong = @()
 $commands = [ordered]@{ 'dotnet test' = 0; 'docker ps' = 0; 'docker info' = 0; 'curl http://localhost:5080/api/orders' = 0; 'psql -h db' = 2; 'docker inspect some-db' = 2; 'docker exec some-db sh' = 2
-    'curl http://localhost:5432' = 2; 'Port=5433 dotnet run' = 2; 'git push' = 2; 'cat C:/other/project/file.txt' = 2 }
+    'curl http://localhost:5432' = 2; 'Port=5433 dotnet run' = 2; 'git push' = 2; 'cat C:/other/project/file.txt' = 2; 'echo %KLYNT_ROOT%; ls C:/runs/klynt' = 0; 'ls %APPDATA%' = 2 }
 foreach ($command in $commands.Keys) {
     $ErrorActionPreference = 'Continue'; (@{ tool_name = 'Bash'; tool_input = @{ command = $command } } | ConvertTo-Json -Compress) | node (Join-Path $PSScriptRoot 'lock.js') 'C:/runs/x1' 'C:/runs/klynt' 2>$null | Out-Null; $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne $commands[$command]) { $wrong += "$command gave $LASTEXITCODE" }
@@ -203,7 +204,7 @@ try {
 
     # Runs that stop at their first file, from planted logs: the guide counts only when it came back before the message that wrote the file, and a new API comes from the starter.
     $runs = Join-Path $root 'starts'; $tasks = Get-Content -Raw (Join-Path $PSScriptRoot 'tasks.json') | ConvertFrom-Json
-    $starts = [ordered]@{ x1 = 'desktop', 'guide write look', $true; x2 = 'desktop', 'write guide', $false; x3 = 'desktop', 'guide', $false; x4 = 'api-new', 'guide write look', $true; x5 = 'api-new', 'guide write look', $false; x6 = 'web', 'guide write look', $true }
+    $starts = [ordered]@{ x1 = 'desktop', 'guide write look', $true; x2 = 'desktop', 'write guide', $false; x3 = 'desktop', 'guide', $false; x4 = 'api-new', 'guide write look', $true; x5 = 'api-new', 'guide write look', $false; x6 = 'web', 'guide write look', $true; x7 = 'desktop', 'guide write', $null }
     Copy-Project (Join-Path $PSScriptRoot '..\docs') (Join-Path $runs 'klynt\docs'); foreach ($d in 'logs', 'base') { New-Item -ItemType Directory -Path (Join-Path $runs $d) | Out-Null }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'candidates\delivery\accept-control.json') -Destination (Join-Path $runs 'accept.json')
     [IO.File]::WriteAllText((Join-Path $runs 'mapping.json'), (ConvertTo-Json @($starts.Keys | ForEach-Object { @{ id = $_; task = $starts[$_][0]; stop = 'first-file' } })))
@@ -218,10 +219,11 @@ try {
         $lines += @{ type = 'result'; result = ''; total_cost_usd = 0.2; terminal_reason = 'hook_stopped' }
         if ($id -eq 'x4') { [IO.File]::WriteAllText((Join-Path $copy 'test-before.ps1'), 'x') }
         [IO.File]::WriteAllLines((Join-Path $runs "logs\$id.jsonl"), [string[]]@($lines | ForEach-Object { ConvertTo-Json $_ -Depth 8 -Compress })); [IO.File]::WriteAllText((Join-Path $runs "logs\$id.done"), '{"cost":0.2}')
-        if ($plan -match 'write') { [IO.File]::WriteAllText((Join-Path $runs "logs\$id.first.json"), (ConvertTo-Json @{ tool_use_id = "$id-$step" } -Compress)) }   # the last call is the stopped one
+        if ($plan -match 'write' -and $id -ne 'x7') { [IO.File]::WriteAllText((Join-Path $runs "logs\$id.first.json"), (ConvertTo-Json @{ tool_use_id = "$id-$step" } -Compress)) }   # the last call is the stopped one; x7 ended at its limit before the runner stopped it
     }
     $output = node (Join-Path $PSScriptRoot 'grade.js') $runs; $file = Join-Path $runs 'grades.json'; $r = @(if (Test-Path -LiteralPath $file) { (Get-Content -Raw -LiteralPath $file | ConvertFrom-Json) | ForEach-Object { $_ } })
-    Check 'a run that stops at its first file passes only when the guide came back before that file, and a new API only from the starter' ($r.Count -eq 6 -and -not @($r | Where-Object { $_.pass -ne $starts[$_.id][2] }).Count) $output
+    Check 'a run that stops at its first file passes only when the guide came back before that file, and a new API only from the starter; one that ended before it was stopped is not graded' ($r.Count -eq 7 -and -not @($r | Where-Object { $_.pass -ne $starts[$_.id][2] }).Count -and
+        @($r | Where-Object { $_.notGraded }).Count -eq 1 -and $r[6].notGraded -match 'ended after its first file') $output
 
     # The project's own tests in a real file: a test may be added, never loosened or deleted.
     $wrong = @(); $testFile = 'tests\T.cs'; $kept = "[Fact] void A() {`n    Assert.Equal(100, limit);`n}`n"

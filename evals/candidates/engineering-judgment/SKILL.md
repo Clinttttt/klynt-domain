@@ -39,7 +39,7 @@ Changing business meaning or who may do what, deleting or migrating data, exposi
 
 ## 6. Read when
 
-These files are under `KLYNT_ROOT`, not beside this skill. Open the one for your task and the part you change, before the decision it governs.
+These files are in Klynt's folder, `KLYNT_ROOT`, not in this skill's base directory. Open the one for the part you change, before the decision it governs.
 
 | Trigger | File |
 | --- | --- |

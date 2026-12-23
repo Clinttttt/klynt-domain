@@ -16,7 +16,7 @@ try {
       // Both ways agents call it: -File <path>, and -Command "& '<path>' ..." as Klynt's docs write it (PowerShell or pwsh, any common flags).
       .replace(new RegExp('\\b(?:powershell|pwsh)(?:\\.exe)?(?:\\s+-(?:NoProfile|NoLogo|NonInteractive|ExecutionPolicy\\s+\\w+))*\\s+(?:-File\\s+|-(?:Command|c)\\s+["\']?&\\s*)["\']?' + (readable || '\\0').split('/').map((s, i) => i === 0 && /^[a-z]:$/.test(s) ? `(?:${s}|/${s[0]})` : s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]+') + '[\\\\/]+starter[\\\\/]+New-KlyntApi\\.ps1["\']?', 'gi'), 'new-klynt-api');   // only the starter in the read-only Klynt folder
     if (/(^|[\s"'=(:\/\\])\.\.([\/\\\s"';)]|$)/m.test(cmd)) refuse('".." leaves the folder');
-    if (/(^|[\s"'=(])~|\$\{?(HOME|USERPROFILE|APPDATA|LOCALAPPDATA|OLDPWD)\b|%\w+%|\bcd\s*(-|$|[;&|])/im.test(cmd)) refuse('home-folder shortcut');
+    if (/(^|[\s"'=(])~|\$\{?(HOME|USERPROFILE|APPDATA|LOCALAPPDATA|OLDPWD)\b|%(?!KLYNT_ROOT%)\w+%|\bcd\s*(-|$|[;&|])/im.test(cmd)) refuse('home-folder shortcut');
     if (/\b(powershell|pwsh|cmd)(\.exe)?\b|user-secrets|\bdatabase\s+(update|drop)\b|\btool\s+install\b|\bdocker\s+(exec|rm|stop|kill|compose|volume|system|run)\b|\bgit\s+(push|remote)\b/i.test(cmd)) refuse('that command reaches outside the folder');
     if (/\b(psql|pg_dump|pg_restore|createdb|dropdb|sqlcmd)\b|\bdocker\s+(?!(ps|info|version)\b)[a-z]|(:|\bport\s*=\s*)(543\d|1433|3306|27017)\b/i.test(cmd)) refuse('databases on this computer belong to other projects; the tests start their own');
     for (const m of cmd.matchAll(/(?<![\w.])(?:[a-z]:[\\/]|\/[a-z](?=\/|\s|["';&|)]|$))/gi)) {

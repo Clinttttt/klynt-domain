@@ -34,6 +34,8 @@ Changing business meaning, deleting or migrating data, exposing data, breaking a
 
 ## 6. Read when
 
+These files are in Klynt's folder, `KLYNT_ROOT`, not in this skill's base directory. Open the one for the part you change, before the decision it governs.
+
 | Trigger | File |
 | --- | --- |
 | Before adding an interface, layer, library or pattern; changing an existing project's layout | `docs/architecture/code-structure.md` |

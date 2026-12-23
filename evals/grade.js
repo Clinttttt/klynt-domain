@@ -342,7 +342,8 @@ function gradeStart(job) {
   const { guide, starter } = tasks[job.task], cwd = path.join(work, job.id), stoppedId = (() => { try { return JSON.parse(saved(job, '.first.json')).tool_use_id; } catch { return null; } })(), events = H.readLog(path.join(work, 'logs', job.id + '.jsonl'), job.host);
   const docs = klyntDocs.filter(d => guide.includes(d.name)); if (docs.length !== guide.length) throw new Error('the Klynt copy lacks ' + guide.join(' or '));
   const arrived = docs.filter(d => readBeforeFirstFile(events, stoppedId, (call, text) => d.file.test(JSON.stringify(call.input)) && d.lines.some(l => text.includes(l)))).map(d => d.name);
-  const files = spawnSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' }).stdout.trim().split('\n').filter(Boolean).map(l => l.slice(3)), fromStarter = !starter || fs.existsSync(path.join(cwd, starter));
+  const files = spawnSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' }).stdout.split('\n').filter(Boolean).map(l => l.slice(3)), fromStarter = !starter || fs.existsSync(path.join(cwd, starter));
+  if (!stoppedId && files.length) throw new Error('it ended after its first file, before the runner stopped it: read its log');   // at its spending limit, for example
   return { ...job, pass: !!stoppedId && arrived.length > 0 && fromStarter, stoppedId, arrived, fromStarter, files, ...logInfo(job.id, job.host) };
 }
 async function grade(job) {

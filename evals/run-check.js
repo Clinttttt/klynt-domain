@@ -87,9 +87,9 @@ if (process.argv[2] === 'model') {   // the fake model process: a rehearsal that
     () => budget('Codex reports no cost when it is limited: its bound counts', { budget: 2, host: 'codex', jobs: ['usecase'], steps: [{ cost: 0.1, limit: true }], launched: 1, spent: 2 }),
     () => budget('killed between its result and the end of its reservation: counted once', { budget: 3, starts: 2, jobs: ['usecase'], change: (work, put) => { put('logs/x1.done', '{"cost":0.5}'); put('logs/x1.started', '1.20'); }, launched: 0, spent: 0.5 }),
     async () => { const work = folder({ change: (w, put) => put('logs/x1.stopped-1', '') }), out = await start(work, 2); check('an attempt whose cost cannot be read stops the runner', launches(work) === 0 && /cannot be read/.test(out), out); },
-    async () => {   // four whole runs, $0.40 each, do not fit in $1.30; with three that stop at their first file they do. Only those carry the hook that stops them.
-      const work = folder({ jobs: [...Array(3).fill({ task: 'usecase', stop: 'first-file' }), 'usecase'], steps: Array(4).fill({ cost: 0.2 }) }), out = await start(work, 1.3), hooks = n => JSON.parse(fs.readFileSync(path.join(work, `logs/x${n}.settings.json`), 'utf8')).hooks.PreToolUse[0].hooks;
-      check('runs that stop at their first file reserve $0.30 each, and only they carry the stop', launches(work) === 4 && total(out) === 0.8 && hooks(1).length === 2 && /"continue":false/.test(hooks(1)[1].command) && hooks(4).length === 1, out);
+    async () => {   // three whole runs at $0.70 and one at $0.40 do not fit in $1.80; when the three stop at their first file, they do. Only those carry the hook that stops them.
+      const work = folder({ jobs: [...Array(3).fill({ task: 'desktop-mixed', stop: 'first-file' }), 'usecase'], steps: Array(4).fill({ cost: 0.2 }) }), out = await start(work, 1.8), hooks = n => JSON.parse(fs.readFileSync(path.join(work, `logs/x${n}.settings.json`), 'utf8')).hooks.PreToolUse[0].hooks;
+      check('runs that stop at their first file reserve $0.45 each, and only they carry the stop', launches(work) === 4 && total(out) === 0.8 && hooks(1).length === 2 && /"continue":false/.test(hooks(1)[1].command) && hooks(4).length === 1, out);
     },
     // The bound of the one job is $3, its cap.
     () => ends('its answer', { line: result(), spent: 0.3 }),

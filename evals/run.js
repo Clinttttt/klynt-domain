@@ -19,7 +19,7 @@ const mapFile = path.join(work, 'mapping.json'), jobs = JSON.parse(fs.readFileSy
 fs.mkdirSync(path.join(work, 'logs'), { recursive: true });
 const standIn = process.env.EVAL_STANDIN_URL;   // a local stand-in for the model API: a dry run of this whole path, without a model
 const refuse = why => { console.error(why); process.exit(1); };
-const typical = job => micro(job.stop ? 0.3 : tasks[job.task].typical);   // a run that stops at its first file: at most $0.32 in 14 recorded runs
+const typical = job => micro(Math.min(tasks[job.task].typical, job.stop ? 0.45 : Infinity));   // a run that stops at its first file: $0.13 to $0.58 in 15 runs
 let spent = 0, reserved = 0, stopped = '';
 // Spending survives a restart: every attempt leaves one record. While it runs, .started holds its bound. Then .done (a result) or .stopped-<time> (none) holds its cost.
 const save = (file, text) => { fs.writeFileSync(file + '.tmp', text); fs.renameSync(file + '.tmp', file); };   // never half a record
