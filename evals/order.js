@@ -11,18 +11,21 @@ function mayEdit(command) {
   return bare.includes('>') || bare.split(/[;|&{}()\n]+/).some(part => { const p = part.trim().replace(/^(\w+=\S*\s+)+(?=\S)/, ''); return p && !reads.test(p); });
 }
 // events: H.readLog. isDoc(call, text): this text is the doc's. An edit counts from its call, a read from the moment its text came back.
+// Unknown: something before the read may have edited the folder, a shell command or an edit whose end the log lacks; or an edit's own start is not in the log.
 function readBeforeEdit(events, { cwd, folder, isDoc }) {
-  const calls = {}; let step = 0, doc = 0, edit = 0, maybe = 0;
+  const calls = {}, edits = c => ['Write', 'Edit'].includes(c.name) && path.relative(cwd, path.resolve(cwd, c.input?.file_path ?? '')).replace(/\\/g, '/').startsWith(folder); let step = 0, doc = 0, edit = 0;
   for (const part of events.flatMap(e => e.message?.content ?? [])) {
     step++;
-    if (part.type === 'tool_use') { calls[part.id] = { ...part, step }; if (part.name === 'Bash' && mayEdit(part.input?.command ?? '')) maybe ||= step; }
-    const call = part.type === 'tool_result' && !part.is_error && calls[part.tool_use_id]; if (!call) continue;
-    const text = typeof part.content === 'string' ? part.content : (part.content ?? []).map(c => c.text ?? '').join('');
-    if (['Write', 'Edit'].includes(call.name) && path.relative(cwd, path.resolve(cwd, call.input?.file_path ?? '')).replace(/\\/g, '/').startsWith(folder)) edit = Math.min(edit || call.step, call.step);
-    if (!doc && isDoc(call, text)) doc = step;
+    if (part.type === 'tool_use') calls[part.id] = { ...part, step, unsure: edits(part) || (part.name === 'Bash' && mayEdit(part.input?.command ?? '')) };
+    const call = part.type === 'tool_result' && calls[part.tool_use_id]; if (!call) continue;
+    if (edits(call)) {
+      call.unsure = !part.is_error && !!call.noStart && doc > 0;   // it ended after the read, and may have begun before it
+      if (!part.is_error && !call.unsure) edit = Math.min(edit || step, call.noStart ? step : call.step);
+    }
+    if (!doc && !part.is_error && isDoc(call, typeof part.content === 'string' ? part.content : (part.content ?? []).map(c => c.text ?? '').join(''))) doc = step;
   }
   if (!doc || (edit && edit < doc)) return false;
-  return (maybe && maybe < doc) || !edit ? null : true;
+  return !edit || Object.values(calls).some(c => c.unsure && (c.noStart || c.step < doc)) ? null : true;
 }
 module.exports = { readBeforeEdit };
 
@@ -35,16 +38,20 @@ if (require.main === module) {
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'klynt-order-')), name = 'docs/architecture/backend/dotnet-api.md', body = fs.readFileSync(path.join(__dirname, '..', name), 'utf8'), api = 'src/Shop.Api/Program.cs', wpf = 'src/Shop.Desktop/App.xaml.cs';
   // Each step is one event per host. together: Claude Code sends both calls in one message, so neither saw the other's result.
-  const steps = {
+  const get = `Get-Content C:/klynt/${name}`, set = `Set-Content ${api} "x"`, steps = {
     claude: { read: id => [use(id, 'Read', { file_path: 'C:/klynt/' + name }), back(id, body)], fail: id => [use(id, 'Read', { file_path: 'C:/klynt/' + name }), back(id, 'File does not exist.', true)], edit: (id, dir) => [use(id, 'Edit', { file_path: path.join(dir, api) }), back(id, 'ok')], refused: (id, dir) => [use(id, 'Edit', { file_path: path.join(dir, api) }), back(id, 'refused', true)],
       wpf: (id, dir) => [use(id, 'Edit', { file_path: path.join(dir, wpf) }), back(id, 'ok')], shell: id => [use(id, 'Bash', { command: `cat > ${api} <<E\nx\nE` }), back(id, '')], look: id => [use(id, 'Bash', { command: 'ls src 2>/dev/null' }), back(id, 'x')],
       together: (id, dir) => [{ type: 'assistant', message: { content: [use(id + 'a', 'Read', { file_path: 'C:/klynt/' + name }), use(id + 'b', 'Edit', { file_path: path.join(dir, api) })].map(e => e.message.content[0]) } }, back(id + 'a', body), back(id + 'b', 'ok')] },
-    codex: { read: id => [command(id, `Get-Content C:/klynt/${name}`, body)], edit: (id, dir) => [patch(id, path.join(dir, api))], wpf: (id, dir) => [patch(id, path.join(dir, wpf))], shell: id => [command(id, `Set-Content ${api} "x"`, '')], look: id => [command(id, 'Get-ChildItem src', 'x')] } };
+    codex: { read: id => [command(id, get), command(id, get, body)], edit: (id, dir) => [patch(id, dir), patch(id, dir, 'completed')], wpf: (id, dir) => [patch(id, dir, undefined, wpf), patch(id, dir, 'completed', wpf)], shell: id => [command(id, set), command(id, set, '')], look: id => [command(id, 'Get-ChildItem src'), command(id, 'Get-ChildItem src', 'x')],
+      // The two halves of one read, one patch and one shell edit, to overlap them or to lose one: Codex logs a start and a completion for each.
+      'r(': () => [command('r', get)], ')r': () => [command('r', get, body)], 'p(': (id, dir) => [patch('p', dir)], ')p': (id, dir) => [patch('p', dir, 'completed')], 'failed)p': (id, dir) => [patch('p', dir, 'failed')], 's(': () => [command('s', set)], ')s': () => [command('s', set, '')] } };
   function use(id, tool, input) { return { type: 'assistant', message: { content: [{ type: 'tool_use', id, name: tool, input }] } }; }
   function back(id, content, is_error = false) { return { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error }] } }; }
-  function command(id, text, output) { return { type: 'item.completed', item: { id, type: 'command_execution', command: `"C:\\Windows\\powershell.exe" -Command '${text}'`, aggregated_output: output, exit_code: 0 } }; }
-  function patch(id, file) { return { type: 'item.completed', item: { id, type: 'file_change', changes: [{ path: file, kind: 'update' }], status: 'completed' } }; }
-  const cases = [['edit read', false], ['read edit', true], ['look read edit', true], ['shell read', null], ['shell read edit', null], ['read shell', null], ['read', null], ['wpf read', null], ['edit', false], ['look', false], ['read shell edit', true], ['edit shell read', false], ['together', false, 'claude'], ['fail edit', false, 'claude'], ['fail edit read', false, 'claude'], ['refused read edit', true, 'claude']];
+  function command(id, text, output) { const done = output !== undefined; return { type: done ? 'item.completed' : 'item.started', item: { id, type: 'command_execution', command: `"C:\\Windows\\powershell.exe" -Command '${text}'`, aggregated_output: output ?? '', exit_code: done ? 0 : null, status: done ? 'completed' : 'in_progress' } }; }
+  function patch(id, dir, status, file = api) { return { type: status ? 'item.completed' : 'item.started', item: { id, type: 'file_change', changes: [{ path: path.join(dir, file), kind: 'update' }], status: status ?? 'in_progress' } }; }
+  const cases = [['edit read', false], ['read edit', true], ['look read edit', true], ['shell read', null], ['shell read edit', null], ['read shell', null], ['read', null], ['wpf read', null], ['edit', false], ['look', false], ['read shell edit', true], ['edit shell read', false], ['together', false, 'claude'], ['fail edit', false, 'claude'], ['fail edit read', false, 'claude'], ['refused read edit', true, 'claude'],
+    ['r( )r p( )p', true, 'codex'], ['p( )p r( )r', false, 'codex'], ['r( p( )r )p', false, 'codex'], ['p( r( )r )p', false, 'codex'], ['r( p( )p )r', false, 'codex'], ['p( r( )r failed)p edit', true, 'codex'],
+    ['s( r( )r )s edit', null, 'codex'], ['r( )r s( )s edit', true, 'codex'], ['r( )r )p', null, 'codex'], [')p r( )r', false, 'codex'], ['r( )r )s edit', null, 'codex'], ['p( r( )r', null, 'codex'], ['p( r( )r edit', null, 'codex'], [')r edit', true, 'codex']];
   try {
     const jobs = cases.flatMap(([plan, expected, only]) => Object.keys(steps).filter(h => !only || h === only).map(host => ({ plan, expected, host }))).map((j, i) => ({ id: 'x' + (i + 1), task: 'usecase', ...j }));
     for (const d of ['logs', 'base', 'klynt/' + path.dirname(name)]) fs.mkdirSync(path.join(root, d), { recursive: true });

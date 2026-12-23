@@ -5,12 +5,12 @@ const fs = require('fs'), path = require('path');
 const lf = text => text.replace(/\r\n/g, '\n');
 
 // The Klynt block of an AGENTS.md: its text without the comment markers, which Claude Code strips, and its targets, each a folder with the doc
-// and the section to read. A line names both, or a heading names the folder and the block's last doc belongs to it.
+// and the section to read. A line names both, or a heading names the folder and the block's last doc belongs to it. roots: every absolute path it names.
 function parseBlock(agentsMd) {
   const body = (lf(agentsMd || '').match(/<!-- klynt:begin[^\n]*-->\n([\s\S]*?)\n<!-- klynt:end[^\n]*-->/) || [])[1]?.trim();
   if (!body) return null;
   const doc = text => { const m = [...text.matchAll(/`(docs\/[\w./-]+\.md)`(?:, ([A-Z][\w ]*))?/g)].pop(); return m ? { doc: m[1], section: m[2]?.trim() } : null; };
-  return { body, targets: body.split('\n').flatMap(line => [...line.matchAll(/`((?:[\w.-]+\/)+)`/g)].map(m => ({ folder: m[1], ...(doc(line) || (line.startsWith('#') && doc(body)) || {}) }))) };
+  return { body, roots: [...body.matchAll(/`([^`]+)`/g)].map(m => m[1]).filter(p => path.isAbsolute(p)), targets: body.split('\n').flatMap(line => [...line.matchAll(/`((?:[\w.-]+\/)+)`/g)].map(m => ({ folder: m[1], ...(doc(line) || (line.startsWith('#') && doc(body)) || {}) }))) };
 }
 // The block in what the model got (a recorded request or prompt, JSON): whole copies, and the lines that are nowhere. Null: no readable record.
 function seen(recorded, block) {
@@ -32,7 +32,7 @@ function deliveryProblems({ host, agentsMd, recorded, hook, delivery, project, k
   else if (!got.copies) problems.push(got.missing.length ? 'missing from the context: ' + got.missing.join(' | ') : 'the block did not arrive in one piece');
   if (!control) {
     const { folder, doc, section } = delivery, target = block.targets.find(t => t.folder === folder);
-    if (!block.body.includes(path.resolve(klynt))) problems.push('the block names another Klynt folder than this run\'s');
+    if (!block.roots.length || block.roots.some(root => path.relative(root, klynt) !== '')) problems.push('the block names another Klynt folder than this run\'s');
     if (!target) problems.push('the block has no target for ' + folder);
     else if (target.doc !== doc || target.section !== section) problems.push(`the target ${folder} names ${target.doc ?? 'no doc'}, ${target.section ?? 'no section'}, not ${doc}, ${section}`);
     const file = path.join(klynt, doc), text = fs.existsSync(file) ? lf(fs.readFileSync(file, 'utf8')) : null;
@@ -97,6 +97,9 @@ if (require.main === module) {
       assert.match(problems({ delivery: 'none' }), /control has a Klynt block/, 'a control with a block'); assert.strictEqual(problems({ delivery: 'none', agentsMd: '# Shop\n', hook: '' }), '', 'a declared control needs no block');
       assert.match(problems({ delivery: 'none', agentsMd: '# Shop\n', recorded: '' }), /no record of what/, 'a control needs its record too');
       assert.match(problems({ klynt: path.join(root, 'elsewhere') }), /another Klynt folder.*does not exist/, 'a pointer to nothing');
+      const named = to => { const text = agentsMd.replace(klynt, () => to); return problems({ agentsMd: text, recorded: record(parseBlock(text).body) }); };
+      for (const other of [klynt + '-old', klynt + '\\old', path.dirname(klynt), klynt.slice(0, -1), klynt + '`, or `C:\\Klynt Domain', 'klynt']) assert.match(named(other), /another Klynt folder/, file + ': ' + other);
+      for (const same of [klynt, klynt + '\\', klynt.toUpperCase().replace(/\\/g, '/')]) assert.strictEqual(named(same), '', file + ': the same folder as ' + same);
       assert.match(problems({ project: root }), /project has no src/, 'the project lacks the folder');
       assert.match(problems({ agentsMd: '# Shop\n' }), /no Klynt block/);
     }

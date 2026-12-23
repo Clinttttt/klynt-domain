@@ -67,11 +67,22 @@ async function desktopTests(dir, project, results, minutes) {
   const { env, args } = sandbox(dir);
   return { project, ...await run(H.codexExe(), [...args, 'dotnet', 'test', project, '--nologo', '-m:1', '-p:UseSharedCompilation=false', '--logger', 'trx', '--results-directory', results], { cwd: dir, env, minutes }) };
 }
+// The test projects of a grade, as folders: tests/<app>.Tests for each app the task names and each app of the fixture. Throws when the fixture or the graded copy lacks one
+// or holds another, wherever it lies: a verdict on part of the tests, or beside tests that nobody ran, is none.
+const projectFiles = (dir, at = '') => fs.readdirSync(path.join(dir, at), { withFileTypes: true }).flatMap(e => e.isDirectory() ? /^(bin|obj|\.git|\.vs|node_modules|TestResults.*)$/.test(e.name) ? [] : projectFiles(dir, at + e.name + '/') : /\.\w*proj$/i.test(e.name) ? [at + e.name] : []);
+const isTest = (dir, file) => file.startsWith('tests/') || /Microsoft\.NET\.Test\.Sdk|IsTestProject|xunit|nunit|mstest/i.test(lf(path.join(dir, file)));
+function testProjects(fixture, dir, apps = []) {
+  const own = projectFiles(fixture).flatMap(f => /^src\/([^/]+)\/\1\.\w+$/.exec(f)?.[1] ?? []), expected = [...new Set([...apps, ...own])].map(app => `tests/${app}.Tests/${app}.Tests.csproj`);
+  if (!expected.length) throw new Error('the fixture has no app to test');
+  for (const [whose, d] of [['the fixture', fixture], ['the graded copy', dir]]) {
+    const found = projectFiles(d).filter(f => isTest(d, f)), wrong = [...expected.filter(p => !found.includes(p)).map(p => `${whose} lacks ${p}`), ...found.filter(p => !expected.includes(p)).map(p => `${whose} has another test project, ${p}`)];
+    if (wrong.length) throw new Error(wrong.join('; '));
+  }
+  return expected.map(p => path.posix.dirname(p));
+}
 const isDesktop = (dir, project) => /<UseWPF>true|-windows</i.test(lf(path.join(dir, project, path.basename(project) + '.csproj')));
 // One result per test project. The kind comes from the fixture, not from the agent's copy.
 async function closedTests(dir, fixture, projects, results, minutes = 30) {
-  const added = fs.existsSync(path.join(dir, 'tests')) ? fs.readdirSync(path.join(dir, 'tests')).find(d => fs.existsSync(path.join(dir, 'tests', d, d + '.csproj')) && !fs.existsSync(path.join(fixture, 'tests', d, d + '.csproj'))) : undefined;
-  if (added) throw new Error(`tests/${added} is not a test project of the fixture`);
   const runs = await Promise.allSettled(projects.map(p => isDesktop(fixture, p) ? desktopTests(dir, p, results, minutes) : apiTests(dir, fixture, p, results, minutes)));
   const failed = runs.find(r => r.reason); if (failed) throw failed.reason;   // after both ended, so nothing of this run is left behind
   return runs.map(r => r.value);
@@ -107,7 +118,7 @@ async function openPaths(fixture, projects) {
   } catch (e) { problems.push(e.message); } finally { server.close(); if (projects.some(p => !isDesktop(fixture, p))) { await run('docker', ['rm', '-f', id + '-a', id + '-b'], { minutes: 2 }); await run('docker', ['network', 'rm', id], { minutes: 2 }); } }
   return problems;
 }
-module.exports = { run, closedTests, openPaths, closedNetwork };
+module.exports = { run, testProjects, closedTests, openPaths, closedNetwork };
 
 if (require.main === module) (async () => {
   const assert = require('assert'), fixture = path.resolve(process.argv[2] || ''), project = 'tests/Shop.Api.Tests', all = fs.readdirSync(path.join(fixture, 'tests')).map(d => 'tests/' + d), results = path.join(os.tmpdir(), newId());
@@ -120,7 +131,6 @@ if (require.main === module) (async () => {
     closedNetwork.length = 0; assert((await openPaths(fixture, [project])).length >= 4, 'red: the check notices an open network'); closedNetwork.push('--internal', ...options);
     await refused(at => fs.appendFileSync(at(project + '/ApiFactory.cs'), '// changed\n'), /is not the fixture's/); await refused(at => fs.rmSync(at(project + '/ApiFactory.cs')), /is not the fixture's/);
     await refused(at => fs.writeFileSync(at(project + '/Own.cs'), 'using Testcontainers.PostgreSql;'), /starts a container of its own/);
-    await refused(at => { fs.mkdirSync(at('tests/New.Tests')); fs.writeFileSync(at('tests/New.Tests/New.Tests.csproj'), ''); }, /is not a test project of the fixture/);
     const dir = copy(); made.push(dir); for (const r of await closedTests(dir, fixture, all, results, 0.1)) assert(r.code && /stopped after 0\.1 minutes/.test(r.out), 'a run past its limit is stopped and says so: ' + r.out);
     assert(!fs.readdirSync(results).some(f => f.endsWith('.trx')), 'and leaves no result'); assert.strictEqual(await left(), '', 'no container or network is left');
     console.log('isolation checks passed');

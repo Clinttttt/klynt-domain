@@ -7,16 +7,16 @@ Experiments on Klynt's own instructions: does a change to the skill or a doc cha
 | `Test-KlyntEvals.ps1` | Self-test, in CI. The fixture builds, and the graders pass the right reference and fail each wrong one. The hidden test runs only with Docker's Linux containers. |
 | `fixtures.js` | Builds a project from today's starter. `starter-api` has good examples and architecture tests. `weak-api` has Orders written with `AppDbContext` inline and no architecture tests. `bare-api` is `weak-api` with no use case left to copy. `mixed` adds a WPF app to `weak-api`. |
 | `prepare.js` | Sets up one experiment folder: a Klynt copy with an optional variant skill, the fixture, and the job list. The copy leaves out `evals/`, so agents never see the hidden tests or the references. |
-| `run.js` | Runs the jobs headless at medium effort, stopping at `BUDGET`: Claude Code with Sonnet 5, confined by `lock.js`, or Codex in its own OS sandbox. Interrupted attempts count against the budget after a restart too. No model starts until a free rehearsal shows the delivery that `accept.json` registers. |
-| `run-check.js` | Checks `run.js` itself, with a fake model: budgets over limits, kills and restarts, and wrong delivery setups. |
-| `grade-check.js` | Checks how `grade.js` keeps its record, with a fake test run: one second grade when the first was incomplete, and no grade overwritten. |
+| `run.js` | Runs the jobs headless at medium effort, stopping at `BUDGET`: Claude Code with Sonnet 5, confined by `lock.js`, or Codex in its own OS sandbox. Interrupted attempts are no result, but count against the budget, after a restart too. No model starts until a free rehearsal shows the delivery that `accept.json` registers. |
+| `run-check.js` | Checks `run.js` itself, with a fake model: budgets over limits, kills and restarts, how a session can end, unknown costs, and wrong delivery setups. |
+| `grade-check.js` | Checks how `grade.js` keeps its record, with a fake test run: one second grade when the first was incomplete, and no grade overwritten. Also that it judges only finished runs with the declared test projects. |
 | `hosts.js` | What differs between the two: the Codex configuration and sandbox, its log format and its price. Also removes credentials from every agent's environment, and finds databases of other projects. |
 | `accept.js` | The pass criteria of `results/host-delivery.md`, for folders prepared with `--accept`. Missing evidence fails. The verdicts of earlier experiments do not use it. |
 | `order.js` | Whether a doc's text came back before the first API edit: yes, no, or unknown. No verdict uses it. |
 | `delivery.js` | What each installed host really sends to its model at launch, for a project with and without owner instructions. Free: no model runs. |
 | `standin.js` | A local stand-in for both model APIs. With its address in `EVAL_STANDIN_URL`, `run.js` rehearses a whole run with scripted tool calls. |
 | `grade.js` | Grades behavior (hidden tests), the project's own suite (complete runs only: every test project reported, nothing skipped, the exit code explained), placement (static checks and the entity-rule test) and leaks between technologies. Reports `preregistered`, the outcomes the experiments registered, beside the strict `pass`, and whether the agent's own tests catch two wrong versions of its change (measured, not gated). Keeps four levels apart: loaded (inferred), acknowledged, applied, verified. Lists the docs each agent opened, what Klynt's text cost over the whole run, repeated reads, corrective work, cost and tokens. |
-| `closed.js` | Where the graded tests run: API tests on a closed Docker network with their own PostgreSQL, WPF tests in Codex's Windows sandbox without a network. It checks both before a grade, and what cannot run closed is not graded. |
+| `closed.js` | Where the graded tests run: API tests on a closed Docker network with their own PostgreSQL, WPF tests in Codex's Windows sandbox without a network. It checks both each time the grader starts, and what cannot run closed is not graded. |
 | `budget.js` | The runner's budget arithmetic, in whole micro-dollars, with its own checks. |
 | `tasks.json` | Task prompts: `usecase` changes an order's quantity; `usecase-bare` does it as the API's first endpoint; `desktop-mixed` does it in the WPF app of the mixed project; `desktop` builds a WPF notes app from an empty folder. |
 | `candidates/` | Texts under test: skill variants, and the delivery files of `results/host-delivery.md`. |
@@ -45,8 +45,8 @@ Experiments on Klynt's own instructions: does a change to the skill or a doc cha
 
 - Same model, effort, prompt and fixture in every variant. Name folders neutrally: no "eval" or "test" in anything the agent sees.
 - Judge adherence from diffs and transcripts, never from the agent's report.
-- Every assigned run counts. A run that the service ended (usage limit, lost sign-in) is rerun and is no result, but its cost counts.
-- Each experiment states its budget: by default $5 per experiment and $25 per decision. `run.js` stops starting jobs at the cap. Count each job at its upper bound, the task's `cap`, before you start it, and keep an unknown cost visible as unknown.
+- Every assigned run counts. An attempt that the service ended (usage limit, lost sign-in, server error) or that vanished is run again and is no result, but its cost counts.
+- Each experiment states its budget: by default $5 per experiment and $25 per decision. `run.js` stops starting jobs at the cap. That is no billing limit: a running session can end above its bound. Count each job at its upper bound, the task's `cap`, before you start it, and keep an unknown cost visible as unknown.
 - Before a new grader decides anything, it must pass a right reference and fail a planted wrong one in `Test-KlyntEvals.ps1`.
 
 Needs Windows, Claude Code at `%USERPROFILE%\.local\bin\claude.exe`, Codex for its own runs, Node, the .NET 10 SDK, and Docker with Linux containers.

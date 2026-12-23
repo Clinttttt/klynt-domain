@@ -1,6 +1,6 @@
 // What differs between Claude Code and Codex: the environment an agent gets, how Codex starts, its log format and its price.
 // `node evals/hosts.js` runs its checks; Test-KlyntEvals.ps1 calls it.
-const fs = require('fs'), os = require('os'), path = require('path'), { spawn, spawnSync } = require('child_process'), standIn = require('./standin');
+const fs = require('fs'), os = require('os'), path = require('path'), { spawn, spawnSync } = require('child_process'), standIn = require('./standin'), { known } = require('./budget');
 
 // Agents run other people's code: they get no credential from the person's own environment. Both hosts sign in from their own files.
 const sensitive = /KEY|TOKEN|SECRET|PASSW|CREDENTIAL|CONNECTIONSTRING|DATABASE_URL|^PG[A-Z]|^POSTGRES/i;
@@ -123,29 +123,39 @@ const codexTask = prompt => prompt.replace(/Docker is running, so the tests can 
   'The API tests need a database, which is not available here: write them anyway, and they run after you finish. Build with `dotnet build -m:1`.');
 
 // Codex's log as Claude-style messages, so one grader reads both. Its usage arrives only when a turn ends.
-function fromCodex(line) {
+// A call counts from its start event. `started` holds the calls of this log so far; one that only completes is marked noStart, because nobody knows when it began.
+function fromCodex(line, started = new Set()) {
   let e; try { e = JSON.parse(line); } catch { return []; }
-  const use = (id, name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
-  const back = (id, content, is_error) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error }] } });
-  const i = e.item || {};
-  if (e.type === 'item.completed' && i.type === 'command_execution') return [use(i.id, 'Bash', { command: i.command }), back(i.id, i.aggregated_output || '', i.exit_code !== 0)];
-  if (e.type === 'item.completed' && i.type === 'file_change') return (i.changes || []).flatMap((c, n) => [use(`${i.id}.${n}`, c.kind === 'add' ? 'Write' : 'Edit', { file_path: c.path }), back(`${i.id}.${n}`, '', i.status === 'failed')]);
+  const use = (id, name, input) => { if (started.has(id)) return []; started.add(id); return [{ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input, ...(e.type === 'item.completed' ? { noStart: true } : {}) }] } }]; };
+  const back = (id, content, is_error) => e.type === 'item.completed' ? [{ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error }] } }] : [];
+  const i = e.item || {}, item = /^item\.(started|completed)$/.test(e.type) ? i.type : '';
+  if (item === 'command_execution') return [...use(i.id, 'Bash', { command: i.command }), ...back(i.id, i.aggregated_output || '', i.exit_code !== 0)];
+  if (item === 'file_change') return (i.changes || []).flatMap((c, n) => [...use(`${i.id}.${n}`, c.kind === 'add' ? 'Write' : 'Edit', { file_path: c.path }), ...back(`${i.id}.${n}`, '', i.status === 'failed')]);
   if (e.type === 'item.completed' && i.type === 'agent_message') return [{ type: 'assistant', message: { content: [{ type: 'text', text: i.text }] } }, { type: 'last', text: i.text }];
-  if (e.type === 'turn.completed') { const u = e.usage || {}, cached = u.cached_input_tokens || 0; return [{ type: 'result', usage: { input_tokens: (u.input_tokens || 0) - cached, cache_read_input_tokens: cached, output_tokens: u.output_tokens || 0 }, reasoning: u.reasoning_output_tokens || 0, total_cost_usd: codexCost(u) }]; }
+  if (e.type === 'turn.completed') { const u = e.usage || {}, cached = u.cached_input_tokens || 0; return [{ type: 'result', usage: { input_tokens: (u.input_tokens || 0) - cached, cache_read_input_tokens: cached, output_tokens: u.output_tokens || 0 }, reasoning: u.reasoning_output_tokens || 0, total_cost_usd: known(u.input_tokens) && known(u.output_tokens) ? codexCost(u) : undefined }]; }
   if (e.type === 'turn.failed' || e.type === 'error') return [{ type: 'result', is_error: true, result: e.error?.message || e.message || '' }];   // what it cost is not reported
   return [];
 }
 const codexCost = u => (((u.input_tokens || 0) - (u.cached_input_tokens || 0) - (u.cache_write_input_tokens || 0)) * codexPrice.input + (u.cache_write_input_tokens || 0) * codexPrice.cacheWrite + (u.cached_input_tokens || 0) * codexPrice.cached + (u.output_tokens || 0) * codexPrice.output) / 1e6;
+// How a session ended, from its result line; null for any other line. An error means the service ended it (usage limit, lost sign-in, server error, lost stream), and its
+// message can be empty. The exceptions end a run by its own doing: its limits and a full context. cost is undefined unless the host reported one.
+function ending(line, host) {
+  if (!/"type":\s*"(result|turn\.(completed|failed))"/.test(line)) return null;
+  let e; try { e = JSON.parse(line); } catch { return null; }
+  const r = host === 'codex' ? /^turn\./.test(e.type) && fromCodex(line)[0] : e.type === 'result' && e; if (!r) return null;
+  const message = String(r.result ?? '');
+  return { cost: known(r.total_cost_usd) ? r.total_cost_usd : undefined, interrupted: r.is_error === true && !/^error_max_/.test(r.subtype) && !/context window|prompt is too long/i.test(message), message };
+}
 // A whole log: one result, the sum of its turns, with the last message as its text.
 function readLog(file, host) {
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   if (host !== 'codex') return lines.flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } });
-  const events = lines.flatMap(fromCodex), turns = events.filter(e => e.type === 'result' && !e.is_error), last = events.filter(e => e.type === 'last').pop();
+  const started = new Set(), events = lines.flatMap(l => fromCodex(l, started)), turns = events.filter(e => e.type === 'result' && !e.is_error), last = events.filter(e => e.type === 'last').pop();
   const sum = k => turns.reduce((n, t) => n + (t.usage[k] || 0), 0);
   return [...events.filter(e => e.type !== 'result' && e.type !== 'last'), ...(turns.length ? [{ type: 'result', result: last?.text || '', num_turns: turns.length, total_cost_usd: turns.reduce((n, t) => n + t.total_cost_usd, 0),
     usage: { input_tokens: sum('input_tokens'), cache_read_input_tokens: sum('cache_read_input_tokens'), output_tokens: sum('output_tokens') } }] : [])];
 }
-module.exports = { cleanEnv, otherDatabases, codexExe, codexHome, codexModel, codexEffort, codexConfig, prepareCodex, codexEnv, codexPrompt, claudePrompt, codexReach, codexSignedIn, codexArgs, codexTask, fromCodex, readLog };
+module.exports = { cleanEnv, otherDatabases, codexExe, codexHome, codexModel, codexEffort, codexConfig, prepareCodex, codexEnv, codexPrompt, claudePrompt, codexReach, codexSignedIn, codexArgs, codexTask, ending, readLog };
 
 if (require.main === module) {
   const assert = require('assert');

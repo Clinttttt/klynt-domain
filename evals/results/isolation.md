@@ -28,8 +28,8 @@ Every probe used containers and listeners made for it. No project database was c
 
 - **API tests:** the .NET SDK container on an internal network without a gateway, beside a new PostgreSQL. It has no Docker, no Linux capabilities, and a read-only package cache.
 - **WPF tests:** the Windows sandbox of the Codex runs, without a network.
-- **Checked before every grade:** listeners made for it, on the PC, in another container and in Docker's VM, plus the internet. An open control must reach the listeners, or the check counts as failed. If anything is open, nothing is graded.
-- **The database line of `ApiFactory.cs`** is replaced in the container's copy, and only when the whole file is the fixture's. A changed file, an added test project or a test that starts a container means "not graded".
+- **Checked each time the grader starts,** once for all the runs it grades: listeners made for it, on the PC, in another container and in Docker's VM, plus the internet. An open control must reach the listeners, or the check counts as failed. If anything is open, nothing is graded.
+- **The database line of `ApiFactory.cs`** is replaced in the container's copy, and only when the whole file is the fixture's. A changed file, an added or missing test project, or a test that starts a container means "not graded".
 - **Both containers stop by themselves,** also when the grader is killed.
 
 **Tried, with other projects' databases running:**
@@ -45,7 +45,7 @@ Every probe used containers and listeners made for it. No project database was c
 - **Time:** 4 to 6 minutes for a run of the mixed project, with its two mutants.
 - **A difference:** the API tests run on Linux there. A test that depends on Windows would fail.
 
-**Still open, behind the old guard:** the `desktop` task, whose project starts empty and drives real windows, and `--open`.
+**Still open, behind the old guard:** the `desktop` task, whose project starts empty and drives real windows, and `--open`. Nothing else falls back to an open run, the single steps `--test` and `--mutants` included.
 
 ## Claude Code sessions: three options
 

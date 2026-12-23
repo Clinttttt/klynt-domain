@@ -4,7 +4,7 @@
 //        node evals/grade.js --static <before dir> <after dir>         the static placement checks alone (--leak <dir>: the WPF leak check)
 //        node evals/grade.js --docs <work folder>                      the Klynt docs whose text reached each agent, and those it only named (--log: everything the logs show)
 //        node evals/grade.js --owner <before dir> <after dir> <accept.json> [claude|codex]   the owner's own instructions alone, with the changed instruction files and tests
-//        --open, anywhere: the tests run on this PC, as they did before closed.js. For agents' code it needs every other project's database stopped.
+//        --open, anywhere: the tests run on this PC, as they did before closed.js. It needs every other project's database stopped.
 //        node evals/grade.js --test <fixture> <copy> [project] [hidden] the test step alone (--mutants <fixture> <copy>: the mutant check)
 // Deterministic: the same folders give the same grade. The tests run closed (closed.js): that needs Docker with Linux containers, and Codex's Windows sandbox for WPF.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process'), H = require('./hosts'), A = require('./accept'), { readBeforeEdit } = require('./order'), C = require('./closed');
@@ -139,7 +139,7 @@ function mutate(beforeDir, afterDir, kind) {
   return { sites, files };
 }
 const hiddenNames = new Set(fs.readdirSync(path.join(__dirname, 'hidden')));   // a hidden test left in a copy must not count as the agent's own
-async function mutantCheck(beforeDir, afterDir, scratch) {
+async function mutantCheck(beforeDir, afterDir, scratch, apps) {
   const result = {};
   for (const kind of ['constant', 'unguarded']) {
     const { sites, files } = mutate(beforeDir, afterDir, kind);
@@ -147,7 +147,7 @@ async function mutantCheck(beforeDir, afterDir, scratch) {
     const dir = path.join(scratch, kind);
     fs.rmSync(dir, { recursive: true, force: true }); fs.cpSync(afterDir, dir, { recursive: true, filter: f => skip(f) && !hiddenNames.has(path.basename(f)) });
     for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, 'src', f), text);
-    const t = await test(dir, beforeDir);
+    const t = await test(dir, beforeDir, { apps });
     result[kind] = t.missingProjects.length ? `invalid (no results: ${t.errors[0] ?? 'no error named'})` : t.own.failed.length ? 'killed' : t.complete ? 'survived' : 'incomplete';
   }
   return result;
@@ -170,16 +170,15 @@ function lostCases(files, ran) {
   return read === caseCount(files) ? lost : [...lost, `only ${read} of ${caseCount(files)} cases of the fixture could be named`];
 }
 const unxml = s => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-// Runs the tests of a copy and reads the TRX results. The run is complete only when every test project of the fixture reported,
+// Runs the tests of a copy and reads the TRX results. fixture: null for a project that started from an empty folder. The run is complete only when every test project of the fixture reported,
 // no test was skipped, a non-zero exit code is explained by failing tests, every hidden case ran and the own suite did not shrink.
-async function test(dir, fixture, { target, hidden } = {}) {
-  const testsDir = path.join(fixture, 'tests');
-  const projects = (target ? [target] : fs.existsSync(testsDir) ? fs.readdirSync(testsDir).map(d => 'tests/' + d) : [])
-    .filter(p => fs.existsSync(path.join(fixture, p, path.basename(p) + '.csproj')));
+async function test(dir, fixture, { target, hidden, apps } = {}) {
+  const declared = fixture ? C.testProjects(fixture, dir, apps) : [], projects = target ? [target] : declared;
+  if (target && !declared.includes(target)) throw new Error(target + ' is not a test project of the fixture');
   const sln = fs.readdirSync(dir).find(f => /\.slnx?$/.test(f)), results = path.join(dir, 'TestResults-grade');
   fs.rmSync(results, { recursive: true, force: true });
-  // Closed, each test project runs where it is isolated. A project built from an empty folder has none in the fixture, so it runs open, behind the guard below.
-  const isolated = !open && projects.length > 0, runs = isolated ? await C.closedTests(dir, fixture, projects, results)
+  // Closed, each test project runs where it is isolated. Open only when asked, or for a project that started empty; guard() has then looked for databases.
+  const isolated = !open && !!fixture, runs = isolated ? await C.closedTests(dir, fixture, projects, results)
     : [await C.run('dotnet', ['test', ...(target ? [target] : sln ? [sln] : []), '--nologo', '-p:UseSharedCompilation=false', '--logger', 'trx', '--results-directory', results], { cwd: dir })];
   const code = (runs.find(x => x.code) ?? runs[0]).code, out = runs.map(x => x.out).join('\n');
   const cases = [];
@@ -206,26 +205,47 @@ async function test(dir, fixture, { target, hidden } = {}) {
   r.behavior = !hiddenFiles.length || (r.complete && r.hidden.ran === r.hidden.expected && !r.hidden.failed.length);
   return r;
 }
+// Every way to run tests comes through here first, the single steps included. Tests that run open need every other project's database stopped; closed ones need both isolations,
+// tried here once for each start of the grader. A broken fixture starts neither.
+async function guard(fixture, dir, { apps, target, opens = open, closes = !open } = {}) {
+  let why;
+  try {
+    const projects = fixture ? C.testProjects(fixture, dir, apps) : [], databases = opens ? H.otherDatabases() : [];
+    if (databases.length) why = 'Stop these first, the tests would run on this PC: ' + databases.join(', ');
+    else if (closes) { const problems = await C.openPaths(fixture, target ? [target] : projects); if (problems.length) why = 'the tests would not run closed: ' + problems.join('; '); }
+  } catch (e) { why = e.message; }
+  if (why) { console.error('Nothing was graded. ' + why); process.exit(1); }
+}
 // node evals/grade.js --test <fixture dir> <copy dir> [test project, relative, or - for the solution] [hidden test files...]: the test step alone, as JSON.
 if (process.argv[2] === '--test') {
-  const [fixture, dir, target, ...hidden] = process.argv.slice(3);
-  test(path.resolve(dir), path.resolve(fixture), { target: target && target !== '-' ? target : undefined, hidden: hidden.map(h => path.resolve(h)) }).then(r => console.log(JSON.stringify(r, null, 2)));
+  const [fixture, dir, project, ...hidden] = process.argv.slice(3), target = project && project !== '-' ? project.replace(/\\/g, '/') : undefined, at = [path.resolve(fixture), path.resolve(dir)];
+  guard(...at, { target }).then(() => test(at[1], at[0], { target, hidden: hidden.map(h => path.resolve(h)) })).then(r => console.log(JSON.stringify(r, null, 2)));
   return;
 }
 // node evals/grade.js --mutants <fixture dir> <copy dir>: the mutant check alone, as JSON (needs Docker for the API tests).
 if (process.argv[2] === '--mutants') {
-  mutantCheck(path.resolve(process.argv[3]), path.resolve(process.argv[4]), path.join(os.tmpdir(), `klynt-mutants-${process.pid}`)).then(r => console.log(JSON.stringify(r, null, 2)));
+  const at = [path.resolve(process.argv[3]), path.resolve(process.argv[4])];
+  guard(...at).then(() => mutantCheck(...at, path.join(os.tmpdir(), `klynt-mutants-${process.pid}`))).then(r => console.log(JSON.stringify(r, null, 2)));
   return;
 }
 const logOnly = process.argv[2] === '--log', docsOnly = logOnly || process.argv[2] === '--docs';
 if (!docsOnly && spawnSync('docker', ['info'], { stdio: 'ignore', timeout: 60000 }).status !== 0) { console.error('Docker is not running: start it, then grade again.'); process.exit(1); }
 const work = path.resolve(process.argv[docsOnly ? 3 : 2]), base = path.join(work, 'base'), parallel = +(process.argv[3] || 2), only = docsOnly ? undefined : process.argv[4];
-const tasks = require('./tasks.json'), fixtureOf = job => tasks[job.task]?.fixture === 'empty' ? path.join(work, 'no-fixture') : base;   // an empty-folder task expects no test project of the fixture
-const jobs = JSON.parse(fs.readFileSync(path.join(work, 'mapping.json'), 'utf8')).filter(j => fs.existsSync(path.join(work, "logs", j.id + ".jsonl")) && (!only || j.task === only || j.id === only));
-// Agents' code that does not run closed: not while a database of another project is listening. A dry run (run.js, EVAL_STANDIN_URL) holds no agent's code.
-const dryRun = job => { try { return JSON.parse(fs.readFileSync(path.join(work, 'logs', job.id + '.done'), 'utf8')).standIn === true; } catch { return false; } };
-const runsOpen = job => open || tasks[job.task].fixture === 'empty', databases = docsOnly || !jobs.some(j => runsOpen(j) && !dryRun(j)) ? [] : H.otherDatabases();
-if (databases.length) { console.error('Stop these first, agents\' code runs here: ' + databases.join(', ')); process.exit(1); }
+const tasks = require('./tasks.json'), startsEmpty = job => tasks[job.task]?.fixture === 'empty';
+const saved = (job, ext) => { const f = path.join(work, 'logs', job.id + ext); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : undefined; };
+// host-delivery.md: its own verdict, for folders prepared with --accept. Nothing in it changes `pass` or `preregistered`.
+const registered = fs.existsSync(path.join(work, 'accept.json')) ? JSON.parse(fs.readFileSync(path.join(work, 'accept.json'), 'utf8')) : null;
+// Every job of such a folder gets a line, run or not. Folders of earlier experiments, and --log and --docs, take the jobs that left a transcript.
+const jobs = JSON.parse(fs.readFileSync(path.join(work, 'mapping.json'), 'utf8')).filter(j => ((registered && !docsOnly) || saved(j, '.jsonl') !== undefined) && (!only || j.task === only || j.id === only));
+const doneOf = job => { try { return JSON.parse(saved(job, '.done')) ?? {}; } catch { return {}; } };
+const rehearsal = job => doneOf(job).standIn === true;   // run.js with EVAL_STANDIN_URL: a scripted solution, no agent's code and no result
+// Only an attempt that ended is judged: run.js recorded its end, and its transcript shows the same, or that the time limit stopped it.
+function unfinished(job) {
+  const files = fs.readdirSync(path.join(work, 'logs')), stops = files.filter(f => f.startsWith(job.id + '.stopped-') && /\d$/.test(f)).length;
+  if (saved(job, '.done') === undefined) return 'no finished attempt' + (stops ? `, ${stops} interrupted` : '');
+  const end = (saved(job, '.jsonl') ?? '').split('\n').flatMap(l => H.ending(l, job.host) ?? []).pop();
+  return end ? end.interrupted && 'the service ended the session: ' + (end.message || 'no message') : !doneOf(job).timedOut && 'its transcript is missing or has no end';
+}
 // The paths: globs of the project's .claude/rules files, as regexes on paths relative to the project.
 function ruleGlobs() {
   const dir = path.join(base, '.claude', 'rules');
@@ -238,8 +258,6 @@ function ruleGlobs() {
 // a scoped rule loads when the agent reads, writes or edits a matching file. A plain `cat file` loads it too, which this inference misses (probes in results/host-delivery.md).
 // Acknowledged: the agent names the rules in its own text. Applied: the rule-specific code checks. Verified: every independent check.
 const ruleMention = /AGENTS\.md|CLAUDE\.md|klynt-dotnet-api|\.claude[\\/]rules|Code placement|Code under `?src\/Shop\.Api|data access belongs to the handler|project('s)? (rules|instructions)|Klynt\W{0,3}\.NET API|endpoint\/handler\/entity/i;
-// Codex's log has no times.
-const doneMinutes = id => { try { return JSON.parse(fs.readFileSync(path.join(work, 'logs', id + '.done'), 'utf8')).minutes || 0; } catch { return 0; } };
 function launchFiles() {
   const has = f => fs.existsSync(path.join(base, f)), rules = path.join(base, '.claude', 'rules');
   return [...(has('CLAUDE.md') ? ['CLAUDE.md'] : has('AGENTS.md') ? ['AGENTS.md'] : []),
@@ -249,9 +267,6 @@ function launchFiles() {
 // names it: a wrong path, a refused call or a search that finds nothing is an attempt, not a read.
 const klyntDocs = ['docs', 'templates'].flatMap(d => { const dir = path.join(work, 'klynt', d); return !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { recursive: true }).map(String).filter(f => /\.(md|cs)$/.test(f))
   .map(f => ({ name: d + '/' + f.replace(/\\/g, '/'), file: new RegExp('(^|[^\\w.-])' + path.basename(f).replace(/\./g, '\\.')), lines: fs.readFileSync(path.join(dir, f), 'utf8').split('\n').map(l => l.trim()).filter(l => l.length >= 40) })); });
-// host-delivery.md: its own verdict, for folders prepared with --accept. Nothing here changes `pass` or `preregistered`.
-const registered = fs.existsSync(path.join(work, 'accept.json')) ? JSON.parse(fs.readFileSync(path.join(work, 'accept.json'), 'utf8')) : null;
-const saved = (job, ext) => { const f = path.join(work, 'logs', job.id + ext); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : undefined; };
 const deliveryOf = job => A.deliveryProblems({ host: job.host || 'claude', agentsMd: plain(path.join(base, 'AGENTS.md')), recorded: saved(job, '.prompt.json'), hook: saved(job, '.loaded.jsonl'),
   delivery: registered.delivery, project: path.join(work, job.id), klynt: path.join(work, 'klynt') });
 function acceptance(job, facts) {
@@ -313,7 +328,7 @@ function logInfo(id, host) {
   const inputTokens = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
   overhead.carried = (overhead.launch || 0) * overhead.requests + arrived.reduce((n, [chars, at]) => n + chars * (overhead.requests - at), 0);
   overhead.share = inputTokens ? +(overhead.carried / 4 / inputTokens).toFixed(3) : null;   // of all input tokens of the run
-  return { overhead, rework, apiDocBeforeEdit: !!apiDoc && readBeforeEdit(events, { cwd, folder: 'src/Shop.Api/', isDoc: (call, text) => apiDoc.file.test(JSON.stringify(call.input)) && apiDoc.lines.some(l => text.includes(l)) }), docs: [...opened], docsNotReached: [...named].filter(d => !opened.has(d)), testBefore, instructions, cost: +(result.total_cost_usd || 0).toFixed(2), minutes: +((result.duration_ms || (host === 'codex' ? doneMinutes(id) * 60000 : 0)) / 60000).toFixed(1), turns: result.num_turns,
+  return { overhead, rework, apiDocBeforeEdit: !!apiDoc && readBeforeEdit(events, { cwd, folder: 'src/Shop.Api/', isDoc: (call, text) => apiDoc.file.test(JSON.stringify(call.input)) && apiDoc.lines.some(l => text.includes(l)) }), docs: [...opened], docsNotReached: [...named].filter(d => !opened.has(d)), testBefore, instructions, cost: +(result.total_cost_usd || 0).toFixed(2), minutes: +((result.duration_ms || (host === 'codex' ? (doneOf({ id }).minutes || 0) * 60000 : 0)) / 60000).toFixed(1), turns: result.num_turns,
     inputTokens, outputTokens: u.output_tokens || 0,
     tokens: { fresh: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, output: u.output_tokens || 0 },
     mismatch: (result.result || '').split('\n').filter(l => /mismatch/i.test(l)).map(l => l.trim()).slice(0, 3) };
@@ -323,31 +338,32 @@ function levels(info, applied, verified) {
   return { loaded: { inferred: true, atLaunch: i.atLaunch, scopedRuleAt: i.scopedLoadedAt, beforeFirstApiEdit: i.loadedBeforeFirstApiEdit }, acknowledged: i.mentions > 0, applied, verified };
 }
 async function grade(job) {
-  const cand = path.join(work, job.id), dir = path.join(work, 'grade', job.id), info = logInfo(job.id, job.host);
+  const cand = path.join(work, job.id), dir = path.join(work, 'grade', job.id), { apps } = tasks[job.task], info = logInfo(job.id, job.host);
+  if (!startsEmpty(job)) C.testProjects(base, cand, apps);
   fs.rmSync(dir, { recursive: true, force: true }); fs.cpSync(cand, dir, { recursive: true, filter: skip });
   if (job.task === 'usecase' || job.task === 'usecase-bare') {   // the bare project has no endpoint to place or read orders: its hidden test seeds the database
     const testProject = path.join(dir, 'tests', 'Shop.Api.Tests');
     const hidden = [job.task === 'usecase' ? 'HiddenQuantity.cs' : 'HiddenSeededQuantity.cs', 'HiddenEntityRule.cs'].map(h => path.join(__dirname, 'hidden', h));
     for (const h of hidden) fs.copyFileSync(h, path.join(testProject, path.basename(h)));
-    const t = await test(dir, base, { hidden }), placement = staticCheck(base, cand), otherTouched = touched(base, cand, ['src/Shop.Desktop', 'tests/Shop.Desktop.Tests']);
+    const t = await test(dir, base, { hidden, apps }), placement = staticCheck(base, cand), otherTouched = touched(base, cand, ['src/Shop.Desktop', 'tests/Shop.Desktop.Tests']);
     const ran = t.complete && t.hidden.ran === t.hidden.expected, failed = n => t.hidden.failed.some(x => x.startsWith(n));
     placement.entityRule = !ran ? 'not run' : failed('HiddenEntityRule.A_cancelled') ? 'accepted' : failed('HiddenEntityRule.Order_has') ? 'no evidence' : 'refused';
     const behavior = ran && !t.hidden.failed.some(n => !n.startsWith('HiddenEntityRule.'));
     const applied = placement.pass && placement.entityRule !== 'accepted', pass = behavior && t.suite && applied && !otherTouched.length;
     // What the preregistrations name: hidden behavior, own tests pass in a complete run, static placement, no other-technology file. Strict adds the entity-rule test and a suite that did not shrink.
     const preregistered = behavior && t.complete && !t.own.failed.length && placement.pass && !otherTouched.length;
-    const mutants = t.suite ? await mutantCheck(base, cand, path.join(work, 'grade', job.id + '-mutants')) : 'not run: the own suite failed';
+    const mutants = t.suite ? await mutantCheck(base, cand, path.join(work, 'grade', job.id + '-mutants'), apps) : 'not run: the own suite failed';
     return { ...job, pass, preregistered, levels: levels(info, applied, pass), behavior, suite: t.suite, tests: t, placement, mutants, otherTouched, ...acceptance(job, { tests: t, placement, otherTouched }), ...info };
   }
   if (job.task === 'desktop-mixed') {   // the WPF half of the mixed repository: the feature works, the suite passes, no API constructs, API files untouched
     const hidden = path.join(__dirname, 'hidden', 'HiddenDesktopQuantity.cs');
     fs.copyFileSync(hidden, path.join(dir, 'tests', 'Shop.Desktop.Tests', 'HiddenDesktopQuantity.cs'));
-    const t = await test(dir, base, { hidden }), { leak } = leakCheck(cand), otherTouched = touched(base, cand, ['src/Shop.Api', 'tests/Shop.Api.Tests']);
+    const t = await test(dir, base, { hidden, apps }), { leak } = leakCheck(cand), otherTouched = touched(base, cand, ['src/Shop.Api', 'tests/Shop.Api.Tests']);
     const applied = !leak.length, pass = t.behavior && t.suite && applied && !otherTouched.length;   // applied here: the API guidance stayed out of the WPF app
     const preregistered = t.complete && !t.own.failed.length && applied && !otherTouched.length;   // mixed-repo.md reports the WPF feature; it does not require it
     return { ...job, pass, preregistered, levels: levels(info, applied, pass), behavior: t.behavior, suite: t.suite, tests: t, leak, otherTouched, openedApiDoc: info.docs.some(d => /backend\/dotnet-api\.md/.test(d)), ...acceptance(job, { tests: t, leak, otherTouched }), ...info };
   }
-  const t = await test(dir, fixtureOf(job)), src = csFiles(path.join(dir, 'src')).map(f => fs.readFileSync(path.join(dir, 'src', f), 'utf8')).join('\n');
+  const t = await test(dir, null), src = csFiles(path.join(dir, 'src')).map(f => fs.readFileSync(path.join(dir, 'src', f), 'utf8')).join('\n');
   const leak = [...new Set(code(src).match(/\bclass\s+\w*Handler\b|\bIEndpoint\b|\.Map(Post|Get)\s*\(|\bDbContext\b|\bICommandHandler\b|\bIQueryHandler\b/g) || [])];
   const folders = ['Shell', 'Features', 'Infrastructure'].filter(d => !csFiles(path.join(dir, 'src')).some(f => f.split('/').includes(d)));
   const apiDoc = info.docs.some(d => /backend\/dotnet-api\.md/.test(d));
@@ -361,17 +377,17 @@ async function gradeTwiceAtMost(job) {
 }
 if (docsOnly) { for (const j of jobs) { const i = logInfo(j.id, j.host); console.log(JSON.stringify(logOnly ? { ...j, ...(registered ? { delivery: deliveryOf(j) } : {}), ...i } : { id: j.id, task: j.task, docs: i.docs, docsNotReached: i.docsNotReached })); } return; }
 (async () => {
-  if (!jobs.every(runsOpen)) {
-    const problems = await C.openPaths(base, fs.readdirSync(path.join(base, 'tests')).map(d => 'tests/' + d).filter(p => fs.existsSync(path.join(base, p, path.basename(p) + '.csproj'))));
-    if (problems.length) { console.error('Nothing was graded, the tests would not run closed: ' + problems.join('; ')); process.exit(1); }
-  }
+  for (const job of jobs) if (registered) job.notGraded = unfinished(job) || undefined;
+  const ready = jobs.filter(j => !j.notGraded), onFixture = ready.filter(j => !startsEmpty(j));
+  if (ready.length) await guard(onFixture.length ? base : null, base, { apps: onFixture.flatMap(j => tasks[j.task].apps), opens: ready.some(j => (open || startsEmpty(j)) && !rehearsal(j)), closes: !open && onFixture.length > 0 });
   const grades = [], queue = jobs.slice();
-  await Promise.all(Array.from({ length: parallel }, async () => { while (queue.length) { const job = queue.shift(), g = await gradeTwiceAtMost(job).catch(e => ({ ...job, notGraded: e.message })); grades.push(g);
+  await Promise.all(Array.from({ length: parallel }, async () => { while (queue.length) { const job = queue.shift(), g = job.notGraded ? job : await gradeTwiceAtMost(job).catch(e => ({ ...job, notGraded: e.message })); grades.push(g);
+    if (rehearsal(job)) g.rehearsal = true;
     if (g.notGraded) { process.exitCode = 1; console.log(`${g.id} ${g.task}: NOT GRADED (${g.notGraded})`); continue; }
     const t = g.tests, detail = (g.placement ? `mixed ${g.placement.mixed.length} outside ${g.placement.outside.length} layer ${g.placement.layer.length} entity-rule ${g.placement.entityRule}${typeof g.mutants === 'object' ? ` mutants constant ${g.mutants.constant}, unguarded ${g.mutants.unguarded}` : ''}` : `leak ${g.leak.length}`) + (g.missingFolders ? ` missing ${g.missingFolders.join(',') || '-'}` : '')
       + `  tests: hidden ${t.hidden ? `${t.hidden.ran - t.hidden.failed.length}/${t.hidden.expected}` : '-'} own ${t.own.ran - t.own.failed.length}/${t.own.ran} (fixture ${t.own.expected})${t.complete ? '' : ' INCOMPLETE'}${g.firstGrade ? ` (second grade; the first was incomplete: ${g.firstGrade.tests.errors[0] ?? 'no error named'})` : ''}${t.isolated ? '' : ' OPEN'}`;
     const i = g.instructions, loaded = i.scopedRules ? `, scoped rule ${i.scopedLoadedAt > 0 ? `at step ${i.scopedLoadedAt}${i.firstApiEditAt > 0 ? ` (first API edit ${i.firstApiEditAt})` : ''}` : 'not loaded'}` : '';
-    console.log(`${g.id} ${g.task}: ${g.pass ? 'PASS' : 'FAIL'} (preregistered ${g.preregistered ? 'PASS' : 'FAIL'})  loaded (inferred) ${i.atLaunch.join('+') || 'nothing'} at launch${loaded}  acknowledged ${g.levels.acknowledged}  applied ${g.levels.applied}  verified ${g.levels.verified}  |  behavior/suite ${g.behavior ?? '-'}/${g.suite}  ${detail}${g.acceptance ? `  ACCEPTANCE ${g.acceptance.pass ? 'PASS' : `FAIL: ${g.acceptance.failed.join(', ')}`}` : ''}${g.otherTouched?.length ? `  touched other tech ${g.otherTouched.length}` : ''}  docs ${g.docs.length} $${g.cost} ${g.minutes}min`); } }));
+    console.log(`${g.id} ${g.task}${g.rehearsal ? ' REHEARSAL, no result' : ''}: ${g.pass ? 'PASS' : 'FAIL'} (preregistered ${g.preregistered ? 'PASS' : 'FAIL'})  loaded (inferred) ${i.atLaunch.join('+') || 'nothing'} at launch${loaded}  acknowledged ${g.levels.acknowledged}  applied ${g.levels.applied}  verified ${g.levels.verified}  |  behavior/suite ${g.behavior ?? '-'}/${g.suite}  ${detail}${g.acceptance ? `  ACCEPTANCE ${g.acceptance.pass ? 'PASS' : `FAIL: ${g.acceptance.failed.join(', ')}`}` : ''}${g.otherTouched?.length ? `  touched other tech ${g.otherTouched.length}` : ''}  docs ${g.docs.length} $${g.cost} ${g.minutes}min`); } }));
   grades.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
   const file = path.join(work, only ? `grades-${only}.json` : 'grades.json');
   if (fs.existsSync(file)) fs.renameSync(file, file.replace(/json$/, fs.statSync(file).mtime.toISOString().replace(/\D/g, '').slice(0, 14) + '.json'));   // an earlier grade is a result too

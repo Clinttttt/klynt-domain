@@ -1,6 +1,6 @@
 # Delivering project rules to Claude Code and Codex
 
-**Status: preregistered 2026-12-22, amended 2026-12-22 and 23 (see Amendments). No paid run has been made.** The owner approved design B as the primary candidate and the separate Codex configuration. Paid runs wait for the two confirmations under "Before the first paid run". Klynt installs none of this yet.
+**Status: preregistered 2026-12-22, amended 2026-12-22 and 23 (see Amendments). No paid run has been made.** The owner approved design B as the primary candidate and the separate Codex configuration. Paid runs wait for the steps under "Before the first paid run". Klynt installs none of this yet.
 
 **Question.** Which files carry a project's rules to both hosts, from one source, before the agent's first relevant edit, without disturbing the instructions the project already has?
 
@@ -114,8 +114,8 @@ No supported case sends the block twice.
 | Environment | Variables that look like credentials are removed | The same |
 | Before each run | Refuses to start while another project's database is listening on this computer, in Docker or as a Windows process | Tries the sandbox, and refuses to start if it reaches the real Klynt folder, the user profile, the sign-in or Docker |
 
-- The grader runs the agents' code closed (`closed.js`, `isolation.md`): API tests on a Docker network without a way out, WPF tests in the Windows sandbox without a network. It tries both first, with listeners of its own, and grades nothing if one is open.
-- **A run that cannot be graded closed has no verdict:** the agent changed `ApiFactory.cs`, added a test project, or its tests start a container. It is reported as "not graded" with the reason, and the owner decides. No recorded run of these tasks did any of these.
+- The grader runs the agents' code closed (`closed.js`, `isolation.md`): API tests on a Docker network without a way out, WPF tests in the Windows sandbox without a network. Each time it starts, it tries both first, with listeners of its own, and grades nothing if one is open.
+- **A run that cannot be graded closed has no verdict:** the agent changed `ApiFactory.cs`, added or removed a test project, or its tests start a container. It is reported as "not graded" with the reason. It counts as a run that did not pass, unless the owner decides otherwise. No recorded run of these tasks did any of these.
 - Codex cannot start the API tests' database. Its prompt says so, and it builds with `-m:1`. The grader runs the same API tests for both hosts afterwards.
 
 ## Outcomes
@@ -151,7 +151,7 @@ No supported case sends the block twice.
 | Carried context | All of the above times the model requests that resend it, and its share of the run's input tokens. A Codex log shows no requests, so each step counts as one |
 | Irrelevant guidance | Characters of the API doc read in a WPF run |
 | Corrective work | C# files edited again after their first change, with the characters written; builds and tests that failed. Codex's edits through the shell are not counted |
-| The doc was read before the first API edit | Yes: its text came back before the first observed edit was requested. No: it came back later or never. Unknown: no edit was observed, or an earlier shell command may have made one |
+| The doc was read before the first API edit | Yes: its text came back before the first observed edit was requested. No: it came back later or never. Unknown: no edit was observed, an earlier shell command may have made one, or the log does not show when an edit began |
 | Tokens, cost, time | The host's own log |
 
 **The baseline for these,** from recorded Claude Code runs of the same use case (means; the launch text was not recorded then):
@@ -169,6 +169,9 @@ No supported case sends the block twice.
 ## Decision rule, for each host separately
 
 - A run passes on every criterion above, and on nothing less.
+- **Only a finished run is judged.** Its session ended by itself or at its own limit (30 or 75 minutes, or the amount set for it), the runner recorded that, and the transcript shows it. It is judged on what it left, and it is not run again.
+- **An interrupted attempt is no result.** The service ended it (usage limit, lost sign-in, server error, lost connection), or it vanished without a result. Its cost counts, its log is kept, and the same job runs again.
+- **Each assigned job has a line in the grades,** also when it has no finished attempt. A rehearsal is marked as one, and cannot share a folder with paid runs.
 - If the test run is incomplete, the grader grades the same code once more by itself, without another agent run, and keeps both grades. A second incomplete run counts as a failure. A completed grade stands. No grade file is overwritten.
 - **Supported:** at least 5 of the 6 use case runs pass, no state has 2 failures, both WPF runs pass, and the block arrived at launch in all 8.
 - **Not supported:** 3 or fewer use case runs pass, a WPF run shows API constructs, or the block is missing in any run.
@@ -182,13 +185,15 @@ No supported case sends the block twice.
 
 ## Cost
 
-| | Runs | Expected | Hard limit |
+| | Runs | Expected | Limit set |
 | --- | --- | --- | --- |
-| Claude Code | 8 | $3.64, from recorded means ($0.50 for a run that reads the doc, $0.32 for WPF) | $5: $2 for state N, $3 for state O |
+| Claude Code | 8 | $3.64, from recorded means ($0.50 for a run that reads the doc, $0.32 for WPF) | $5: $2 for state N, $3 for state O. The runner divides it; it is no billing limit |
 | Codex pilot | 1 | $0.27 at Sonnet's token count, $0.54 at twice that | 30 minutes; no limit in dollars exists |
 
-- **A limit holds over restarts, for each folder.** An attempt that ends without a result counts at its reported cost, or at its upper bound when none was reported. For Codex that bound is an estimate, because nothing enforces it.
-- Codex at list prices per million tokens: $2 input, $0.10 cached, $10 output. With a ChatGPT sign-in it draws on the plan's allowance instead. The runner refuses an API key, which would bill each run.
+- **The bill can end above a limit.** Claude Code compares its own estimate with the amount set for a run, after a response has returned, and [its documentation](https://code.claude.com/docs/en/cli-reference) says that spending can pass it. The runner counts what was reported and starts nothing beyond the limit, so what is left open is the excess of the runs already started. All 15 recorded runs that had a bound stayed within it.
+- **An absolute ceiling needs a control outside this runner,** such as a prepaid balance with automatic purchases off.
+- **A limit holds over restarts, for each folder.** An attempt that ends without a result counts at its reported cost, or at its upper bound when none was reported. A missing or malformed cost is unknown, never $0. For Codex that bound is an estimate, because nothing enforces it.
+- **Codex costs are estimates,** from its token counts, and are reported apart from Claude Code's. List prices per million tokens: $2 input, $0.10 cached, $10 output. With a ChatGPT sign-in it draws on the plan's allowance instead. The runner refuses an API key, which would bill each run.
 - **Codex has no spending limit per run,** and reports its use only at the end. So its runs go one at a time.
 
 ## Checked before any paid run, without a model
@@ -196,7 +201,7 @@ No supported case sends the block twice.
 - **Delivery:** all 25 cases of `delivery.js` as documented, for both block texts.
 - **The whole path:** a scripted solution for state O, played through each real host by a local stand-in for the model API (`standin.js`), then graded with the database tests. Both pass every criterion, and were repeated after the amendments.
 - **Refusals in those rehearsals.** Claude Code: a file of another folder, and a Docker command on another container. Codex: the same file, the real Klynt folder, Docker and a local port.
-- **No spending on a broken delivery:** with the block cut at 32 KiB (Codex) and with the import file missing (Claude Code), the runner stops before the first model request and names the missing lines. `run-check.js` repeats this with a fake model: 12 wrong setups on both hosts, and one on Claude Code alone.
+- **No spending on a broken delivery:** with the block cut at 32 KiB (Codex) and with the import file missing (Claude Code), the runner stops before the first model request and names the missing lines. `run-check.js` repeats this with a fake model: 15 wrong setups on both hosts, and one on Claude Code alone.
 - **Codex can work in its sandbox:** the solution builds and the desktop tests pass there.
 - **Recorded results:** the logs of all 53 recorded runs read the same as before these changes, and none of their 503 commands would be refused by the stricter lock.
 
@@ -241,6 +246,19 @@ An independent review of the first version found two ways a run could pass wrong
 
 Amendments 8 to 10, 12 and 13 change no threshold. Amendment 11 names an outcome that had no name. On the 53 recorded logs, only the diagnostic of amendment 10 changed, in one WPF run without an API edit: from "yes" to "unknown".
 
+**A third independent review,** of the version with amendments 8 to 13, brought 17 regression cases, 10 of them failing. All were real. 26 more cases of the same five causes were then tried, and 23 failed. All 43 pass now, and the project's own checks hold them.
+
+| # | Before | Now |
+| --- | --- | --- |
+| 14 | In a fixture without a recognized test project, the tests ran openly, databases or not. An added test project went unnoticed when its folder had another name, or lay outside `tests/`. The single steps `--test` and `--mutants` skipped the isolation check | Each task declares its apps, and each app its test project. A missing or additional one stops the grade before any test starts. Every way to run tests passes the same check |
+| 15 | An interrupted attempt with a partial transcript could be graded, and could pass. A lost sign-in, a server error or a crash counted as a finished job. A job that never ran was left out without a word, and a rehearsal could stand in for a paid run | Only a finished run is judged (Decision rule) |
+| 16 | A cost of `null`, a Codex completion without token counts and an unreadable completion record counted as $0 | Unknown costs count at the bound. A record that cannot be read or rebuilt from the transcript stops the runner |
+| 17 | The table called $5 a hard limit | The section Cost says what can still exceed it |
+| 18 | A block that named `klynt-old`, or a second folder beside the right one, passed as naming this run's Klynt | Every absolute path in the block must be this run's Klynt folder. Case, slashes and a last slash do not matter |
+| 19 | On Codex, a read counted as "before the edit" when the patch had already begun | A patch counts from its start. Without a recorded start, the answer is "unknown" |
+
+None of these changes a criterion or a threshold. Amendments 14 and 15 decide which runs get a verdict, and none turns a failure into a pass: a run without a verdict does not count as passed. No recorded result changes: all 53 recorded runs ended by themselves, and none of the API and mixed runs added or removed a test project.
+
 **Not amended:** the question, the arms, the tasks, the models, the decision thresholds and the budget.
 
 ## Before the first paid run
@@ -248,3 +266,5 @@ Amendments 8 to 10, 12 and 13 change no threshold. Amendment 11 names an outcome
 1. The owner confirms that the exposed database password has been replaced, and that automatic credit purchases are off.
 2. The owner signs in to the separate Codex configuration once.
 3. The owner decides how the Claude Code sessions are isolated: `isolation.md`.
+4. The owner decides whether $5 is an absolute ceiling. If it is, the runs wait for a control that can enforce one (Cost).
+5. In the shell that starts the runs, `CLAUDE_EXE` names the registered Claude Code 2.1.353, and `& $env:CLAUDE_EXE --version` confirms it. The version installed for daily work is newer.

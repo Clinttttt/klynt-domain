@@ -158,3 +158,19 @@ The grader keeps the default run, as the project's own `dotnet test` would. The 
 **Change.** `grade.js` runs the agents' code closed, instead of on the PC itself: `closed.js`, with the evidence in `isolation.md`. The owner approved it on 2026-12-23.
 
 **What does not change.** The tests, the checks and the verdict formulas. 6 copies of recorded agent runs, 3 passes and 3 failures, got the same grade closed as recorded. The recorded grades were not touched. `--open` still grades the old way, behind the old guard.
+
+## Declared test projects, finished runs and overlapping calls
+
+**Finding (an independent review).** Three parts of the grader trusted too much:
+- without a recognized test project in the fixture it ran the tests openly, and it missed an added one;
+- it graded an attempt that had been interrupted;
+- in a Codex log it dated a call by its completion, so a read that ended during a patch counted as before it.
+
+**Fix.**
+- `tasks.json` declares the apps of each task. `closed.js` compares the test projects of the fixture and of the graded copy with them. Any difference stops the grade before a test starts.
+- Folders prepared with `--accept` are graded only from finished runs, and every assigned job has a line in the grades.
+- Codex calls count from their start event. Without one, the diagnostic answers "unknown".
+
+**Red, then green.** The review's 17 cases, 10 failing before, and 26 more of the same causes, 23 failing before. All pass now.
+
+**What does not change.** The verdict formulas, and every recorded grade. The logs of all 53 recorded runs read the same as after the previous change. The folders of earlier experiments are graded as before, except that a missing or additional test project now stops the grade; none of their API and mixed runs has one.

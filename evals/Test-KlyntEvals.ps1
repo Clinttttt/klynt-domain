@@ -67,10 +67,10 @@ $output = node (Join-Path $PSScriptRoot 'accept.js') 2>&1 | ForEach-Object { "$_
 Check 'the delivery experiment passes a run only on every criterion: partial, truncated, missing or misdirected delivery fails, and so do an accepted entity rule, a lost test and unknown values' ($LASTEXITCODE -eq 0) $output
 
 $output = node (Join-Path $PSScriptRoot 'run-check.js') 2>&1 | ForEach-Object { "$_" }
-Check 'the runner holds its budget over limits, kills and restarts, and starts no model on a wrong, missing or undeclared delivery setup, in both hosts' ($LASTEXITCODE -eq 0) $output
+Check 'the runner holds its budget over limits, kills, restarts and unknown costs, counts only a session that ended as a result, and starts no model on a wrong, missing or undeclared delivery setup, in both hosts' ($LASTEXITCODE -eq 0) $output
 
 $output = node (Join-Path $PSScriptRoot 'grade-check.js') 2>&1 | ForEach-Object { "$_" }
-Check 'the grader grades an incomplete run once more, lets a completed grade stand, never overwrites a grade, and runs nothing when it cannot run closed' ($LASTEXITCODE -eq 0) $output
+Check 'the grader judges only finished runs with the declared test projects, grades an incomplete one once more, lets a completed grade stand, never overwrites a grade, and runs nothing when it cannot run closed' ($LASTEXITCODE -eq 0) $output
 
 $output = node (Join-Path $PSScriptRoot 'order.js') 2>&1 | ForEach-Object { "$_" }
 Check 'a doc read counts as before the first edit only when its text came back first; a shell command that may have edited makes it unknown' ($LASTEXITCODE -eq 0) $output
