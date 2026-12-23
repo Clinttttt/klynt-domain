@@ -268,3 +268,10 @@ None of these changes a criterion or a threshold. Amendments 14 and 15 decide wh
 3. The owner decides how the Claude Code sessions are isolated: `isolation.md`.
 4. The owner decides whether $5 is an absolute ceiling. If it is, the runs wait for a control that can enforce one (Cost).
 5. In the shell that starts the runs, `CLAUDE_EXE` names the registered Claude Code 2.1.353, and `& $env:CLAUDE_EXE --version` confirms it. The version installed for daily work is newer.
+
+**The owner's go, 2026-12-23, recorded before the first run:**
+- The Claude Code runs start now: L1, then L2 and L3 under the early stop. $5 stays the limit set, with the possible excess described under Cost.
+- The Codex pilot waits, because the Codex plan's allowance is used up. The two hosts are judged separately, so the order changes no verdict.
+- The sessions run in one window with the other projects' databases stopped (`isolation.md`, option 1).
+- Claude Code reports extra usage as disabled for the account, so the runs draw on the plan's allowance only.
+- The confirmation about the database password stays open. No database of another project runs during the sessions.

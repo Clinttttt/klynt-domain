@@ -1,6 +1,6 @@
 # Isolating the evaluations from other projects' databases
 
-**Status: closed grading approved and built, 2026-12-23. How Claude Code sessions run is still the owner's decision.**
+**Status: closed grading approved and built, 2026-12-23. The Claude Code sessions of `host-delivery.md` run with option 1, by the owner's decision of the same day.**
 
 **Question.** How can the evaluations run regularly without stopping the databases of other projects on the same computer?
 
