@@ -8,19 +8,26 @@ Keep the project's layout. Put new code in the part that owns it within that lay
 
 ## Add only when
 
+In any stack:
+
 | Addition | Trigger | Until then |
 | --- | --- | --- |
 | Interface | a second implementation exists, or an external system needs a test fake | the concrete class |
+| Shared helper, component or base class | its callers depend on the same rule, so one change must reach all of them | the copies: two limits that are both 100 for different reasons stay two |
+| Domain service | a rule spans several entities and belongs to none | a method on the entity |
+| Domain events | a side effect must reach another feature without a direct reference | a direct call in the handler |
+| Caching | a read is measured hot and every invalidating write is known | none |
+| Separate projects (Clean Architecture) | two of: boundaries already eroded once with several developers; real invariants worth compiler protection; a second host reuses the application layer; an external requirement for visible layers | one project plus architecture tests |
+| Module projects, services, brokers, outbox | see [Architecture](system-design.md) and [Integration patterns](patterns/integration.md) | one deployable, in-process calls |
+
+In .NET, also:
+
+| Addition | Trigger | Until then |
+| --- | --- | --- |
 | Repository, unit of work, `IApplicationDbContext` | not on top of EF Core | `AppDbContext` in the handler |
 | Mapping library | not by default (AutoMapper 15+ is commercial) | `Select(o => new OrderResponse(...))` |
 | Validator | the request has input rules | none |
 | Mediator (CQRS messages, pipeline behaviors) | the owner asks for one, or handlers also run outside HTTP (jobs, consumers) and need the same validation or logging. MediatR 13+ needs a license key; the Community license is free under USD 5M revenue | the handler injected into the endpoint, `ValidationFilter` |
 | Permissions (`module.action`) | roles grant different actions on several endpoints | `RequireAuthorization()`, or a policy naming the role |
 | Changing roles in the app (one `ChangeRole` use case) | admins manage other people's roles. Only an admin may call it, nobody changes their own role, every change is logged | one line of SQL for the first admin ([.NET API](backend/dotnet-api.md#sign-in)) |
-| Domain service | a rule spans several entities and belongs to none | a method on the entity |
-| Domain events | a side effect must reach another feature without a direct reference | a direct call in the handler |
 | Specification pattern | the same complex filter repeats across many use cases | inline LINQ |
-| Caching | a read is measured hot and every invalidating write is known | none |
-| Separate projects (Clean Architecture) | two of: boundaries already eroded once with several developers; real invariants worth compiler protection; a second host reuses the application layer; an external requirement for visible layers | one project plus architecture tests |
-| Module projects, services, brokers, outbox | see [Architecture](system-design.md) and [Integration patterns](patterns/integration.md) | one deployable, in-process calls |
-
