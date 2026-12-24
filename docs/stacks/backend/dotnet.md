@@ -29,7 +29,7 @@ House choices and pitfalls that differ from what a model writes by default. Read
 - Reads: `AsNoTracking()` plus projection into the response record. Load tracked entities only to change them.
 - Including two or more collections: compare `AsSplitQuery()` with the single query; split avoids the cartesian explosion at the cost of round trips.
 - `ExecuteUpdateAsync` and `ExecuteDeleteAsync` skip the change tracker and concurrency tokens: put the expected state in the `Where` and check the affected-row count.
-- Concurrency: a concurrency token (`xmin` on PostgreSQL, `rowversion` on SQL Server); treat `DbUpdateConcurrencyException` as a business conflict (409), not a retry.
+- Concurrency: a concurrency token (`xmin` on PostgreSQL, `rowversion` on SQL Server) on every entity a use case loads, changes and saves, as in the starter's `OrderConfiguration`; treat `DbUpdateConcurrencyException` as a business conflict (409), not a retry.
 - Read every generated migration for drops, column renames scaffolded as drop and add, and missing backfills. Apply migrations to shared or production databases only on the owner's instruction.
 - Stable `OrderBy` before `Skip`/`Take`.
 - Handlers use `AppDbContext` directly.
@@ -61,7 +61,7 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 app.UseStatusCodePages();   // errors without a body (401, 403, unknown route) get a ProblemDetails body too
 ```
 
-- Add a `GlobalExceptionHandler : IExceptionHandler` in `Infrastructure/Http/` only to translate specific exceptions, such as `DbUpdateConcurrencyException` to 409. Since .NET 10 the middleware no longer logs an exception that a handler handles, so the handler logs it.
+- The starter's `GlobalExceptionHandler : IExceptionHandler` in `Infrastructure/Http/` turns `DbUpdateConcurrencyException` into a 409. Extend it only to translate another specific exception. Since .NET 10 the middleware no longer logs an exception that a handler handles, so the handler logs it.
 - Catch only to recover, translate or add context.
 
 ## Security

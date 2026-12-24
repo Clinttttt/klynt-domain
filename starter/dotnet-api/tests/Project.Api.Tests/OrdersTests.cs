@@ -2,6 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Project.Api.Infrastructure.Persistence;
 
 namespace Project.Api.Tests;
 
@@ -20,6 +25,26 @@ public sealed class OrdersTests(ApiFactory api) : IClassFixture<ApiFactory>
         var again = await client.PostAsync($"/api/orders/{id}/cancel", null);
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Equal("Orders.AlreadyCancelled", (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+    }
+
+    [Fact] // The second request has read the order when the first one saves, so it must not overwrite that change.
+    public async Task Of_two_cancels_at_once_the_second_gets_409()
+    {
+        var user = Guid.CreateVersion7();
+        var first = api.ClientFor(user);
+        var id = await PlaceAsync(first);
+        HttpResponseMessage? firstAnswer = null;
+        var firstCancels = new BeforeSave(async () => firstAnswer = await first.PostAsync($"/api/orders/{id}/cancel", null));
+        await using var app = api.WithWebHostBuilder(web => web.ConfigureTestServices(services =>
+            services.ConfigureDbContext<AppDbContext>(db => db.AddInterceptors(firstCancels))));
+        var second = app.CreateClient();
+        second.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, user.ToString());
+
+        var secondAnswer = await second.PostAsync($"/api/orders/{id}/cancel", null);
+
+        Assert.Equal(HttpStatusCode.NoContent, firstAnswer?.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, secondAnswer.StatusCode);
+        Assert.Equal("Conflict.ChangedMeanwhile", (await secondAnswer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
     }
 
     [Fact] // Ownership is scoped in the handler: another user's order does not exist for them.
@@ -59,6 +84,16 @@ public sealed class OrdersTests(ApiFactory api) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    // Runs another request after this one has read its rows and before it saves them.
+    private sealed class BeforeSave(Func<Task> run) : SaveChangesInterceptor
+    {
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            await run();
+            return result;
+        }
     }
 
     private static async Task<Guid> PlaceAsync(HttpClient client)

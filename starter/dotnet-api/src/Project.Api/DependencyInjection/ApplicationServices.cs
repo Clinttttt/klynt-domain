@@ -3,6 +3,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Project.Api.Abstractions;
+using Project.Api.Infrastructure.Http;
 
 namespace Project.Api.DependencyInjection;
 
@@ -21,6 +22,7 @@ internal static class ApplicationServices
             member is null ? null : JsonNamingPolicy.CamelCase.ConvertName(member.Name);
 
         services.AddProblemDetails();
+        services.AddExceptionHandler<GlobalExceptionHandler>();
         services.AddSingleton(TimeProvider.System);
         services.AddOpenApi(options => options.CreateSchemaReferenceId = type =>   // short names repeat: OrdersCreateCommand
             OpenApiOptions.CreateDefaultSchemaReferenceId(type) is { } id
