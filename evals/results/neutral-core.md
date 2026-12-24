@@ -1,6 +1,6 @@
 # A skill core that names no technology
 
-**Status: stage 1 ran on 2026-12-24 and is not supported: 2 of 12 new-app runs missed the guide. The shipped skill is unchanged, and stage 2 did not run. A second round with a revised wording is preregistered at the end; the owner has not approved it.** Preregistered before any run; the owner approved stage 1, with its limits ($7.50 together). Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), Sonnet 5 at medium effort, headless runs confined to their own folders.
+**Status: stage 1 ran on 2026-12-24 and is not supported: 2 of 12 new-app runs missed the guide. The shipped skill is unchanged, and stage 2 did not run. A second round with a revised wording is preregistered at the end; the owner approved it on 2026-12-24, before its first run.** Preregistered before any run; the owner approved stage 1, with its limits ($7.50 together). Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), Sonnet 5 at medium effort, headless runs confined to their own folders.
 
 **Question.** Sections 1 to 5 of the shipped skill hold four lines about .NET, WPF and web apps. They are there because an agent once built a new WPF app without opening the guide that only section 6 named (commit 9ca64c9). Does one line without a technology bring agents to the right guide just as reliably, before they write the first file?
 
@@ -107,11 +107,12 @@ Spent: $4.56 of $7.50.
 - The cost estimate left out what the agents write themselves. x3 therefore ended at its spending limit just after its first file, and x4 did not fit in the budget of `nc-b`. The grader first reported x3 as "no file was written". It now refuses to grade such a run.
 - The lock refused x9's first look into Klynt's folder, only because the command also held `%KLYNT_ROOT%`. Without that, x9 might have found the guide. It counts as a miss all the same.
 
-## Second round (preregistered 2026-12-24, not approved, not run)
+## Second round (preregistered and approved 2026-12-24, before its first run)
 
 **The revised wording** adds one sentence where the paths are read, at the top of section 6: "These files are in Klynt's folder, `KLYNT_ROOT`, not in this skill's base directory." 5,268 bytes, still fewer than the shipped 5,477.
 
-- **Runs, required outcomes and decision rule:** as in stage 1, with 16 new runs in `C:\KlyntRuns\nc2-a` and `nc2-b`. The runs of stage 1 do not count towards them. Stage 2 follows only when this round passes.
+- **Runs, required outcomes and decision rule:** as in stage 1, with 16 new runs in `C:\KlyntRuns\nc2-a` and `nc2-b`. The runs of stage 1 do not count towards them. Stage 2 follows only when this round passes, with its own approval.
+- **Klynt copy:** commit 9e20c82. Outside `evals/` it equals the copy of stage 1, so only the skill text differs.
 - **Also reported:** how many agents look beside the skill (7 of 15 in stage 1).
 - **A run that ends at its limit before the runner stops it** is read by hand against the same rule.
 - **Budget,** from the measured costs: about $5 expected. Limits: $7 for `nc2-a` and $2.50 for `nc2-b`. With stage 1 and a possible stage 2, at most $19.06 of the $25 for this decision.
