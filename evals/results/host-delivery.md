@@ -263,7 +263,7 @@ None of these changes a criterion or a threshold. Amendments 14 and 15 decide wh
 
 ## Before the first paid run
 
-1. The owner confirms that the exposed database password has been replaced, and that automatic credit purchases are off.
+1. The owner confirms that an open task outside this repository is done, and that automatic credit purchases are off.
 2. The owner signs in to the separate Codex configuration once.
 3. The owner decides how the Claude Code sessions are isolated: `isolation.md`.
 4. The owner decides whether $5 is an absolute ceiling. If it is, the runs wait for a control that can enforce one (Cost).
@@ -274,7 +274,7 @@ None of these changes a criterion or a threshold. Amendments 14 and 15 decide wh
 - The Codex pilot waits, because the Codex plan's allowance is used up. The two hosts are judged separately, so the order changes no verdict.
 - The sessions run in one window with the other projects' databases stopped (`isolation.md`, option 1).
 - Claude Code reports extra usage as disabled for the account, so the runs draw on the plan's allowance only.
-- The owner dropped the condition about the database password: it belongs to a practice project. No database of another project runs during the sessions.
+- The owner dropped the condition about the open task: it concerns a practice project. No database of another project runs during the sessions.
 
 ## Result: Claude Code, 2026-12-23
 
