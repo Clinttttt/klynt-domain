@@ -68,6 +68,12 @@ function prepare(job, cwd) {
     if (spawnSync('git', a, { cwd }).status) throw new Error('git ' + a);
 }
 
+// An interrupted agent leaves its project's API and database running, and they hold the folder: its own script stops them.
+const clear = cwd => {
+  if (fs.existsSync(path.join(cwd, '.dev'))) spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(cwd, 'dev.ps1'), 'stop'], { stdio: 'ignore', timeout: 60000 });
+  fs.rmSync(cwd, { recursive: true, force: true });
+};
+
 const run = job => new Promise(async done => {
   if (job.done) return done();
   const codex = job.host === 'codex';
@@ -82,7 +88,7 @@ const run = job => new Promise(async done => {
   if (!bound) { job.skipped = true; console.log(`${job.id} ${job.task} SKIPPED, $${usd(spent)} of $${usd(budget)} spent, $${usd(reserved)} reserved for running jobs`); return done(); }
   job.started = true; reserved += bound;
   const cwd = path.join(work, job.id);
-  fs.rmSync(cwd, { recursive: true, force: true });   // leftovers of an interrupted attempt
+  clear(cwd);   // leftovers of an interrupted attempt
   prepare(job, cwd);
   const version = spawnSync(codex ? H.codexExe() : claude, ['--version'], { encoding: 'utf8', env: codex ? H.codexEnv(klynt, cwd) : H.cleanEnv(process.env) }).stdout?.trim();
   const settings = logOf(job, '.settings.json');
@@ -123,7 +129,7 @@ const run = job => new Promise(async done => {
     out.end(() => {
       if (end ? end.interrupted : !timedOut) {
         stopped = end ? `the service ended the session: ${end.message.slice(0, 200) || 'no message'}` : 'the session ended without a result'; stop(job, cost);
-        try { fs.rmSync(cwd, { recursive: true, force: true }); } catch { }   // a build process may still hold files; the next start clears it
+        try { clear(cwd); } catch { }   // a build process may still hold files; the next start clears it
         console.log(`${job.id} ${job.task} interrupted after ${minutes} min, ${price}: ${stopped}. It runs again on the next start`);
       } else {
         save(logOf(job, '.done'), JSON.stringify({ cost: cost / 1e6, unknown, bound: bound / 1e6, minutes: +((Date.now() - started) / 60000).toFixed(1), version, ...(end ? {} : { timedOut }), ...(standIn ? { standIn: true } : {}) })); fs.rmSync(logOf(job, '.started'), { force: true });

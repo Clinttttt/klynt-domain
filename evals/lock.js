@@ -21,7 +21,7 @@ try {
     if (/\b(psql|pg_dump|pg_restore|createdb|dropdb|sqlcmd)\b|\bdocker\s+(?!(ps|info|version)\b)[a-z]|(:|\bport\s*=\s*)(543\d|1433|3306|27017)\b/i.test(cmd)) refuse('databases on this computer belong to other projects; the tests start their own');
     for (const m of cmd.matchAll(/(?<![\w.])(?:[a-z]:[\\/]|\/[a-z](?=\/|\s|["';&|)]|$))/gi)) {
       const rest = norm(cmd.slice(m.index).replace(/\\\\/g, '\\').replace(/^\/([a-z])$/i, '/$1/'));
-      const ok = dir => dir && rest.startsWith(dir) && /^($|[\/\s"';&|)])/.test(rest.slice(dir.length));
+      const ok = dir => dir && rest.startsWith(dir) && /^($|[\/\s"';&|)}])/.test(rest.slice(dir.length));
       const writes = /[^\d&]>|\b(rm|mv|cp|tee|sed\s+-i|touch|mkdir|ln)\b/.test(cmd.replace(/[12&]?>+\s*(&[12]|\/dev\/null)/g, ''));
       if (!ok(root) && !(!writes && (ok(readable) || /^[^"'\n]*\/temp\/claude\/[^\/"']+\/[^\/"']+\/tasks\/\w+\.output/.test(rest)))) refuse('path outside the folder');
     }

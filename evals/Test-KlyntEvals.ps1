@@ -120,7 +120,7 @@ Check 'a doc read counts as before the first edit only when its text came back f
 
 $wrong = @()
 $commands = [ordered]@{ 'dotnet test' = 0; 'docker ps' = 0; 'docker info' = 0; 'curl http://localhost:5080/api/orders' = 0; 'psql -h db' = 2; 'docker inspect some-db' = 2; 'docker exec some-db sh' = 2
-    'curl http://localhost:5432' = 2; 'Port=5433 dotnet run' = 2; 'git push' = 2; 'cat C:/other/project/file.txt' = 2; 'echo %KLYNT_ROOT%; ls C:/runs/klynt' = 0; 'ls %APPDATA%' = 2 }
+    'curl http://localhost:5432' = 2; 'Port=5433 dotnet run' = 2; 'git push' = 2; 'cat C:/other/project/file.txt' = 2; 'echo %KLYNT_ROOT%; ls C:/runs/klynt' = 0; 'echo "${KLYNT_ROOT:-C:/runs/klynt}"; ls C:/runs/klynt' = 0; 'cat ${X:-C:/other/file.txt}' = 2; 'ls %APPDATA%' = 2 }
 foreach ($command in $commands.Keys) {
     $ErrorActionPreference = 'Continue'; (@{ tool_name = 'Bash'; tool_input = @{ command = $command } } | ConvertTo-Json -Compress) | node (Join-Path $PSScriptRoot 'lock.js') 'C:/runs/x1' 'C:/runs/klynt' 2>$null | Out-Null; $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne $commands[$command]) { $wrong += "$command gave $LASTEXITCODE" }
