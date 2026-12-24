@@ -35,7 +35,7 @@ function Invoke-GradeTest([string]$fixture, [string]$copy, [string]$project, [st
     @{ R = ($json | ConvertFrom-Json); Json = $json }
 }
 
-# A candidate skill under evals/candidates keeps every obligation of the shipped skill: its safeguards, approvals, report format and routing.
+# The shipped skill keeps its safeguards, approvals, report format and routing, and names no technology in sections 1 to 5. A candidate under evals/candidates keeps all of that too.
 $shipped = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\skill\engineering-judgment\SKILL.md'))
 $obligations = @('Project instructions (`AGENTS.md`, `CLAUDE.md`, `.klynt/`) override Klynt', 'brevity and minimal-change skills apply inside them', 'C:\Klynt Domain',
     'the code your change touches, including its callers and tests',
@@ -45,7 +45,7 @@ $obligations = @('Project instructions (`AGENTS.md`, `CLAUDE.md`, `.klynt/`) ove
     'fails without the change', 'The diff holds only the requested change',
     '`PASS`, `FAIL`, `NOT RUN` or `BLOCKED`', 'A check you did not run is `NOT RUN`', 'business meaning', 'deleting or migrating data', 'exposing data',
     'breaking a public contract', 'adding a package no Klynt file names', 'publishing or deploying', 'decide, state the assumption in one line, continue')
-# What the candidates add. neutral-core is the shipped skill with this one change (results/neutral-core.md); engineering-judgment has it and six more (results/engineering-judgment.md).
+# How the shipped skill sends agents to a guide in time (results/neutral-core.md), and what the candidate adds (results/engineering-judgment.md).
 $neutral = @('Before the first file of a new app, API or screen, and before placing code in an existing one, open the guide for that part', 'the starter and the tests that come with the first feature',
     'The guide is the rule the example is checked against', "run the project's before-and-after check when it has one", 'the real database engine, never an in-memory substitute',
     "These files are in Klynt's folder, ``KLYNT_ROOT``, not in this skill's base directory.", 'Open the one for the part you change, before the decision it governs')
@@ -56,7 +56,7 @@ $judgment = @('Start from the request: the result it needs, the inputs that vary
     'New behavior, and every fix, has a test', 'Test it where it can fail, and once through the real entry point',
     'A failing check is fixed or reported, never weakened or skipped', 'what it leaves unproven', 'or who may do what',
     'A request that names the action approves that action only')
-# Sections 1 to 5 name no technology. What the shipped skill says there about one is in a guide instead: the row that opens the guide, and what the guide must say.
+# Sections 1 to 5 name no technology. What the skill said there about one is in a guide instead: the row that opens the guide, and what the guide must say.
 $technology = '\.NET|C#|\bWPF\b|XAML|\bEF\b|\bnpm\b|Playwright|Angular|React|Next\.js|\bVite\b|PostgreSQL|MediatR|\.ps1\b|docs/(stacks|architecture/(backend|desktop|web))/'
 $moved = [ordered]@{
     'New .NET API; placing endpoint' = 'docs/architecture/backend/dotnet-api.md', 'before the first edit', 'New-KlyntApi.ps1', 'Build the first real feature in the example''s shape'
@@ -67,11 +67,11 @@ $moved = [ordered]@{
     'Adding an architecture test or analyzer' = 'docs/verification/checks.md', 'test-before.ps1'
 }
 $flat = { param($text) ($text -replace '\s+', ' ') }
-# Each candidate's own rules, and its limit in bytes: every session loads the skill.
-$candidates = @{ 'neutral-core' = $neutral, 5600; 'engineering-judgment' = ($neutral + $judgment), 6400 }
-function Get-CandidateProblems([string]$text, [string[]]$added, [int]$limit) {
-    @($obligations | Where-Object { (& $flat $shipped).Contains($_) -and -not (& $flat $text).Contains($_) })
-    @($added | Where-Object { -not (& $flat $text).Contains($_) })
+# Each skill's own rules, and its limit in bytes: every session loads the skill. The shipped one's limit is also in scripts/Test-KlyntDocs.ps1.
+$klynt = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$skills = @{ 'skill\engineering-judgment\SKILL.md' = $neutral, 5600; 'evals\candidates\engineering-judgment\SKILL.md' = ($neutral + $judgment), 6400 }
+function Get-SkillProblems([string]$text, [string[]]$added, [int]$limit) {
+    @($obligations + $added | Where-Object { -not (& $flat $text).Contains($_) })
     $rows = @($text -split '\r?\n' | Where-Object { $_ -match '^\| .+ \|$' })
     foreach ($row in @($shipped -split '\r?\n' | Where-Object { $_ -match '^\| .+ \|$' })) {   # a row may gain a trigger; it keeps its own and its file
         $trigger, $file = $row.Trim('|', ' ') -split ' \| ', 2
@@ -88,15 +88,14 @@ function Get-CandidateProblems([string]$text, [string[]]$added, [int]$limit) {
         Where-Object { -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\$_")) } | ForEach-Object { "missing path: $_" })
     $size = [Text.Encoding]::UTF8.GetByteCount($text.Replace("`r`n", "`n")); if ($size -gt $limit) { "$size bytes, over $limit" }
 }
-foreach ($candidate in @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'candidates') -Recurse -Filter 'SKILL.md' -ErrorAction SilentlyContinue)) {
-    $text = [IO.File]::ReadAllText($candidate.FullName)
-    $added, $limit = $candidates[$candidate.Directory.Name]; if (-not $limit) { throw "$($candidate.FullName): name its rules and its size in `$candidates" }
-    $lost = @(Get-CandidateProblems $text $added $limit)
-    $name = $candidate.FullName.Substring($PSScriptRoot.Length + 1)
-    Check "the candidate $name keeps every obligation of the shipped skill, holds its own rules within its size, names no technology in sections 1 to 5, and leaves none of its rules without a guide" ($lost.Count -eq 0) $lost
-    $unnoticed = @(@($obligations | Where-Object { $shipped.Contains($_) }) + $added + @($text -split '\r?\n' | Where-Object { $_ -match '^\| .+\.md' }) | Where-Object { -not @(Get-CandidateProblems $text.Replace($_, '') $added $limit).Count })
-    if (-not @(Get-CandidateProblems ($text + 'x' * $limit) $added $limit).Count) { $unnoticed += 'over its size' }
-    if (-not @(Get-CandidateProblems $text.Replace('## 4.', "A new WPF app has a shell.`n`n## 4.") $added $limit).Count) { $unnoticed += 'a technology in section 3' }
+foreach ($file in @(Get-Item -LiteralPath (Join-Path $klynt 'skill\engineering-judgment\SKILL.md')) + @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'candidates') -Recurse -Filter 'SKILL.md')) {
+    $name = $file.FullName.Substring($klynt.Length + 1); $text = [IO.File]::ReadAllText($file.FullName)
+    $added, $limit = $skills[$name]; if (-not $limit) { throw "${name}: name its rules and its size in `$skills" }
+    $lost = @(Get-SkillProblems $text $added $limit)
+    Check "$name keeps every safeguard, approval and routing row, holds its own rules within its size, names no technology in sections 1 to 5, and leaves none of its rules without a guide" ($lost.Count -eq 0) $lost
+    $unnoticed = @($obligations + $added + @($text -split '\r?\n' | Where-Object { $_ -match '^\| .+\.md' }) | Where-Object { -not @(Get-SkillProblems $text.Replace($_, '') $added $limit).Count })
+    if (-not @(Get-SkillProblems ($text + 'x' * $limit) $added $limit).Count) { $unnoticed += 'over its size' }
+    if (-not @(Get-SkillProblems $text.Replace('## 4.', "A new WPF app has a shell.`n`n## 4.") $added $limit).Count) { $unnoticed += 'a technology in section 3' }
     Check "that check notices each rule and each routing row taken out of $name, a technology put back in, and a text over its size" ($unnoticed.Count -eq 0) $unnoticed
 }
 

@@ -1,12 +1,12 @@
 # Refining the skill's judgment rules
 
-**Status: candidate, 2026-12-23. No agent has run with it. The shipped skill is unchanged.** The owner approved the design and the free checks. A paid trial needs its own approval.
+**Status, 2026-12-24: changes 6 and 7 passed their trial (`neutral-core.md`) and are in the shipped skill. Changes 1 to 5 are a candidate: no agent has run with them.** The owner approved the design and the free checks. A paid trial needs its own approval.
 
 **Question.** Which rules on judgment does the shared skill lack, and which of its lines mislead?
 
 ## The candidate
 
-`candidates/engineering-judgment/SKILL.md`: 6,252 bytes against 5,477 (+14%). It replaces a first draft of 6,858 bytes that never ran; most of what that draft added is in docs that agents open when they need it.
+`candidates/engineering-judgment/SKILL.md`: 6,252 bytes against 5,268 in the shipped skill (+19%). It replaces a first draft of 6,858 bytes that never ran; most of what that draft added is in docs that agents open when they need it.
 
 | # | Section | Change | A case it must not touch | Free check |
 | --- | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ The self-test holds every rule of the shipped skill and each new one, every rout
 
 ## Where the technology lines went
 
-| Line in the shipped skill | Row in section 6 that opens the guide | The guide says it |
+| Line in the skill until 2026-12-24 | Row in section 6 that opens the guide | The guide says it |
 | --- | --- | --- |
 | .NET API: Where code goes, before the first edit; start from the starter | New .NET API; placing endpoint, handler… | `docs/architecture/backend/dotnet-api.md` |
 | WPF app: folders, architecture and smoke tests | **New WPF app;** placing WPF views… | `docs/architecture/desktop/wpf.md` |
@@ -32,7 +32,7 @@ The self-test holds every rule of the shipped skill and each new one, every rout
 
 Bold marks a new trigger.
 
-**The known risk.** On 2026-12-20 an agent built a new WPF app with the guide named only in the table. It never opened the guide and began `Models/` and `Services/` folders. Commit 9ca64c9 added the WPF line to section 1, and the next run was right. The general line in section 1 is stronger than a table row, but no agent has run with it. So the shipped skill keeps its lines until the trial in `neutral-core.md` passes.
+**The known risk.** On 2026-12-20 an agent built a new WPF app with the guide named only in the table. It never opened the guide and began `Models/` and `Services/` folders. Commit 9ca64c9 added the WPF line to section 1, and the next run was right. So the skill kept its lines until the general line in section 1 had passed its trial (`neutral-core.md`): all 8 new WPF apps there opened the guide first.
 
 ## Two new tasks
 
@@ -66,7 +66,7 @@ An ask rule that a project enforces still applies, whatever the request says.
 - **A rule to vary the inputs of a test is left out.** In all 54 graded API runs, the agents' own tests caught both planted mistakes, a constant and a missing check, without such a rule. All 54 are the same kind of task. The rule stays in `docs/verification/checks.md`.
 - **Placement stays out of the skill.** Placement text in the skill changed nothing beside weak code (0 of 15, `placement-ablation.md`). Project files carry it (`host-delivery.md`).
 - **Change 1 may have no measurable effect.** Two variants without that sentence also failed, 0 of 6 (C5a and C5b).
-- **Change 6 has the strongest lead.** One agent looked for `docs/` beside the skill, went on without the doc and failed (`no-example.md`, N0 x1). Naming the folder in a project file raised doc reads from 3 of 6 to 6 of 6 (`doc-pointer.md`). In the first trial of change 7, 7 of 15 agents looked beside the skill and 2 never found the guide, so change 6 is now part of that trial (`neutral-core.md`).
+- **Change 6 has the strongest lead.** One agent looked for `docs/` beside the skill, went on without the doc and failed (`no-example.md`, N0 x1). Naming the folder in a project file raised doc reads from 3 of 6 to 6 of 6 (`doc-pointer.md`). In the first trial of change 7, 7 of 15 agents looked beside the skill and 2 never found the guide, so change 6 became part of that trial. With it, none of 16 did (`neutral-core.md`).
 
 **Baseline of the delivery experiment.** Four docs changed in this phase: `docs/workflows.md` (Verify), `docs/architecture/code-structure.md`, `docs/verification/web.md` and `docs/architecture/web/frontend.md`. The Codex runs still open in `host-delivery.md` are therefore prepared from commit d2b0566.
 
@@ -74,4 +74,4 @@ An ask rule that a project enforces still applies, whatever the request says.
 
 They show that wrong work is caught and that no rule is lost. They do not show that agents follow the new text, or that it does no harm.
 
-**Next, with the owner's approval:** test one change at a time against the shipped skill. Changes 6 and 7 have their own trial: `neutral-core.md`. Write the runs, decision rule and budget of any other trial here before its first run.
+**Next, with the owner's approval:** test one of changes 1 to 5 at a time against the shipped skill. Write the runs, decision rule and budget of each trial here before its first run.

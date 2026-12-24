@@ -1,12 +1,12 @@
 # A skill core that names no technology
 
-**Status: the first wording was not supported (stage 1, 10 of 12 new-app runs). The revised wording passed the second round on 2026-12-24: 12 of 12, and 4 of 4 on an existing API. Stage 2, one whole web run, passed all five steps the same day: supported. The shipped skill is unchanged until the owner has seen this result.** Preregistered before any run; the owner approved stage 1, with its limits ($7.50 together). Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), Sonnet 5 at medium effort, headless runs confined to their own folders.
+**Status: the first wording was not supported (stage 1, 10 of 12 new-app runs). The revised wording passed the second round on 2026-12-24: 12 of 12, and 4 of 4 on an existing API. Stage 2, one whole web run, passed all five steps the same day: supported. The owner saw the result and approved it, and the revised wording is the shipped skill since 2026-12-24.** Preregistered before any run; the owner approved stage 1, with its limits ($7.50 together). Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), Sonnet 5 at medium effort, headless runs confined to their own folders.
 
 **Question.** Sections 1 to 5 of the shipped skill hold four lines about .NET, WPF and web apps. They are there because an agent once built a new WPF app without opening the guide that only section 6 named (commit 9ca64c9). Does one line without a technology bring agents to the right guide just as reliably, before they write the first file?
 
 ## The one change
 
-`candidates/neutral-core/SKILL.md` as of commit a160dc9: the shipped skill with this change only, 5,112 bytes against 5,477.
+`candidates/neutral-core/SKILL.md` as of commit a160dc9 (the revised text moved to `skill/engineering-judgment/SKILL.md`): the shipped skill with this change only, 5,112 bytes against 5,477.
 
 - **Section 1:** the four lines give way to "Before the first file of a new app, API or screen, and before placing code in an existing one, open the guide for that part (section 6). It names the layout, the starter and the tests that come with the first feature."
 - **Section 4:** "the project's before-and-after check" and "the real database engine, never an in-memory substitute" replace a script name and an EF provider.
