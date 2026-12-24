@@ -1,5 +1,5 @@
 # Proves that the starter's build checks work: a new project builds clean, the build refuses every mistake planted below,
-# and test-before.ps1 sorts three planted tests correctly.
+# test-before.ps1 sorts three planted tests correctly, and every C# template is built here or named as an exception.
 # Then it runs dev.ps1 and deploy.ps1. Needs the .NET 10 SDK and Git; dev.ps1 and deploy.ps1 also need Docker with Linux containers and dotnet-ef.
 # Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
@@ -148,6 +148,63 @@ if ($env:FAKE_NO_DRAFT -and $args -contains '--draft') { [Console]::Error.WriteL
     }
 
     Remove-Item -LiteralPath (Join-Path $root 'src\Todo.Api\Mistakes.cs')
+
+    # The C# templates the generator does not copy: built in this project with a test of who holds a permission, then taken out again.
+    $templates = Join-Path $PSScriptRoot '..\templates\dotnet'
+    $added = [ordered]@{
+        'Permissions.example.cs'       = 'src\Todo.Api\Infrastructure\Authentication\Permissions.cs'
+        'Messaging.example.cs'         = 'src\Todo.Api\Abstractions\Messaging\Messaging.cs'
+        'ApiBaseController.example.cs' = 'src\Todo.Api\Infrastructure\Http\ApiBaseController.cs'
+    }
+    $unbuilt = 'DesktopArchitectureTests.example.cs', 'DesktopSmokeTest.example.cs'   # they need a WPF app
+    $names = @(Get-ChildItem -LiteralPath $templates -Filter *.cs | ForEach-Object { $_.Name })
+    $generator = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1'))
+    $built = @($added.Keys) + @($names | Where-Object { $generator.Contains("'templates\dotnet\$_'") })
+    $unnoticed = { param($names, $unbuilt)
+        $names | Where-Object { $_ -notin $built -and $_ -notin $unbuilt } | ForEach-Object { "$($_): no self-test builds it" }
+        $unbuilt | Where-Object { $_ -in $built -or $_ -notin $names } | ForEach-Object { "$($_): an exception for a template that is built or gone" } }
+    $problems = @(& $unnoticed $names $unbuilt)
+    Check 'every C# template is built here or named as an exception, and no exception is out of date' ($problems.Count -eq 0) $problems
+    $problems = @(& $unnoticed ($names + 'Planted.example.cs') ($unbuilt + 'Gone.example.cs' + 'Permissions.example.cs'))
+    Check 'a planted template and two planted exceptions, one gone and one built, are reported' ($problems.Count -eq 3) $problems
+
+    foreach ($name in $added.Keys) {
+        $target = Join-Path $root $added[$name]; New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
+        [IO.File]::WriteAllText($target, [IO.File]::ReadAllText((Join-Path $templates $name)).Replace('Project.Api', 'Todo.Api'))
+    }
+    $permissionTests = Join-Path $root 'tests\Todo.Api.Tests\PermissionTests.cs'
+    [IO.File]::WriteAllText($permissionTests, @'
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Todo.Api.Infrastructure.Authentication;
+
+namespace Todo.Api.Tests;
+
+public sealed class PermissionTests
+{
+    [Theory]
+    [InlineData(ClaimTypes.Role, "Admin", true)]
+    [InlineData("roles", "Admin", true)]   // an outside identity provider's claim type
+    [InlineData("roles", "User", false)]
+    [InlineData("roles", "Unknown", false)]
+    public async Task Only_a_role_that_holds_the_permission_may_update(string roleType, string role, bool allowed)
+    {
+        var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(roleType, role)], "Test", ClaimTypes.Name, roleType));
+        var context = new AuthorizationHandlerContext([new PermissionAuthorizeAttribute(Permissions.OrdersUpdate)], user, resource: null);
+        await new PermissionAuthorizationHandler().HandleAsync(context);
+        Assert.Equal(allowed, context.HasSucceeded);
+    }
+}
+'@)
+    $packages = Join-Path $root 'Directory.Packages.props'; $project = Join-Path $root 'src\Todo.Api\Todo.Api.csproj'
+    $before = @{ $packages = [IO.File]::ReadAllText($packages); $project = [IO.File]::ReadAllText($project) }
+    [IO.File]::WriteAllText($packages, $before[$packages].Replace('</Project>', '<ItemGroup><PackageVersion Include="MediatR" Version="12.5.0" /></ItemGroup></Project>'))   # the last version without a license key
+    [IO.File]::WriteAllText($project, $before[$project].Replace('</Project>', '<ItemGroup><PackageReference Include="MediatR" /></ItemGroup></Project>'))
+    $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $root 'Todo.Api.slnx') --nologo --logger 'console;verbosity=normal' --filter 'FullyQualifiedName~PermissionTests|FullyQualifiedName~StructureTests' 2>&1 | ForEach-Object { "$_" } }
+    Check 'the other C# templates build and fit the architecture tests, and only a role that holds a permission passes, whatever its claim type' ($LASTEXITCODE -eq 0 -and
+        @($output -match '^\s*Passed .*PermissionTests\.').Count -eq 4 -and @($output -match '^\s*Passed .*StructureTests\.').Count -gt 0) ($output -match 'error|Failed')
+    foreach ($file in $before.Keys) { [IO.File]::WriteAllText($file, $before[$file]) }
+    foreach ($target in @($added.Values | ForEach-Object { Join-Path $root $_ }) + $permissionTests) { Remove-Item -LiteralPath $target }
 
     # test-before.ps1: one code change and three new tests in one file, each with a known answer.
     $testBefore = Join-Path $plain 'test-before.ps1'

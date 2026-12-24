@@ -1,8 +1,11 @@
 # Checks Klynt's doc paths: every docs/...md path and relative Markdown link in the skill, docs, templates, starter, scripts, evals and README
 # resolves (anchors too), and every doc under docs/ is named by a skill or the README; a doc whose first lines say "Status: placeholder"
-# is skipped. It then plants a broken path and an unnamed doc in a copy and fails unless both are reported. Exit code 0 means all passed.
+# is skipped. The skill and each doc also stay within a size limit. It then plants a broken path, an unnamed doc, a long doc and a long skill
+# in a copy and fails unless all are reported. Exit code 0 means all passed.
 $ErrorActionPreference = 'Stop'
 $failed = 0
+# In bytes, without carriage returns. Every session loads the skill, and an agent reads a doc whole. Over a limit: shorten, split, or raise it in a change the owner sees.
+$skillLimit = 5600; $docLimit = 13500
 function Check([string]$name, [bool]$ok, $output) {
     if ($ok) { Write-Output "PASS: $name" } else { Write-Output "FAIL: $name"; $output | Write-Output; $script:failed++ }
 }
@@ -27,6 +30,10 @@ function Get-DocProblems([string]$root) {
             if ($anchor -and (Get-Anchors $target) -notcontains $anchor) { "${name}: link $($match.Value) names no heading there" }
         }
     }
+    foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $root 'skill'), (Join-Path $root 'docs') -Recurse -Filter *.md)) {
+        $size = [Text.Encoding]::UTF8.GetByteCount([IO.File]::ReadAllText($file.FullName).Replace("`r", '')); $limit = if ($file.Name -eq 'SKILL.md') { $skillLimit } else { $docLimit }
+        if ($size -gt $limit) { "$($file.FullName.Substring($root.Length + 1).Replace('\', '/')): $size bytes, over the limit of $limit" }
+    }
     $named = (@(Get-ChildItem -LiteralPath (Join-Path $root 'skill') -Recurse -Filter SKILL.md) + @(Get-Item -LiteralPath (Join-Path $root 'README.md')) |
         ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
     foreach ($doc in Get-ChildItem -LiteralPath (Join-Path $root 'docs') -Recurse -Filter *.md) {
@@ -50,6 +57,9 @@ try {
     [IO.File]::WriteAllText((Join-Path $copy 'docs\core\planted-unnamed.md'), "# Planted`n")
     $planted = @(Get-DocProblems $copy)
     Check 'a planted broken path and a planted unnamed doc are both reported' (@($planted -match 'planted-missing\.md does not exist').Count -eq 1 -and @($planted -match 'planted-unnamed\.md: named by no skill').Count -eq 1) $planted
+    [IO.File]::AppendAllText($skill, 'x' * $skillLimit); [IO.File]::AppendAllText((Join-Path $copy 'docs\core\planted-unnamed.md'), 'x' * $docLimit)
+    $planted = @(Get-DocProblems $copy)
+    Check 'a planted long doc and a skill over its limit are both reported' (@($planted -match 'planted-unnamed\.md: \d+ bytes, over').Count -eq 1 -and @($planted -match 'SKILL\.md: \d+ bytes, over').Count -eq 1) $planted
 } finally {
     if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
 }

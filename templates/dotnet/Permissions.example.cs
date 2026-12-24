@@ -1,11 +1,12 @@
 // Permission-based authorization: one place says which role holds which "module.action" permission, and each endpoint
-// requires one. It reads the role claim, so it works with the starter's sign-in and with an outside identity provider.
-// Copy into Infrastructure/Authentication/.
+// requires one. IsInRole reads the claim type that the sign-in sets as its role claim, such as "roles" from an outside identity provider.
+// Copy into Infrastructure/Authentication/. Roles is the starter's, in Modules/Accounts/Domain; a project without it needs its own.
 // Register: services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
 // Endpoint:   .RequireAuthorization(new PermissionAuthorizeAttribute(Permissions.OrdersUpdate))
 // Controller: [PermissionAuthorize(Permissions.OrdersUpdate)]
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Project.Api.Modules.Accounts.Domain;
 
 namespace Project.Api.Infrastructure.Authentication;
 
@@ -16,11 +17,12 @@ public static class Permissions
 
     private static readonly Dictionary<string, string[]> ByRole = new()
     {
-        ["Admin"] = [OrdersView, OrdersUpdate],
-        ["User"] = [OrdersView],
+        [Roles.Admin] = [OrdersView, OrdersUpdate],
+        [Roles.User] = [OrdersView],
     };
 
-    public static bool Holds(string role, string permission) => ByRole.TryGetValue(role, out var held) && held.Contains(permission);
+    public static bool Holds(ClaimsPrincipal user, string permission) =>
+        ByRole.Any(role => role.Value.Contains(permission) && user.IsInRole(role.Key));
 }
 
 public sealed class PermissionAuthorizeAttribute(string permission)
@@ -35,7 +37,7 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
 {
     protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionAuthorizeAttribute requirement)
     {
-        if (context.User.FindAll(ClaimTypes.Role).Any(role => Permissions.Holds(role.Value, requirement.RequiredPermission)))
+        if (Permissions.Holds(context.User, requirement.RequiredPermission))
             context.Succeed(requirement);
 
         return Task.CompletedTask;
