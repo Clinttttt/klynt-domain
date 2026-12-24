@@ -3,8 +3,8 @@
 Preregistered 2026-12-21, before any run. Sonnet 5 at medium effort, Claude Code 2.1.353, headless runs confined to their own folders.
 
 **Question.** The owner approved the delivery design subject to experiments:
-- a Klynt-owned `.claude/rules/klynt-dotnet-api.md` limited to the API's folder (Q12);
-- a managed block in the root `AGENTS.md` that names the folder (Q13).
+- a Klynt-owned `.claude/rules/klynt-dotnet-api.md` limited to the API's folder;
+- a managed block in the root `AGENTS.md` that names the folder.
 
 `delivery-files.md` showed that each file carries the rules when it is alone, in a repository with one technology. Here both are installed in a repository with an API and a WPF app. Four things are measured:
 - architectural compliance in the API;

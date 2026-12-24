@@ -3,8 +3,8 @@
 Preregistered 2026-12-21, before any run. Sonnet 5 at medium effort, Claude Code 2.1.353, headless runs confined to their own folders.
 
 **Question.** In the placement ablation, the three placement bullets held when they sat in the project's own `CLAUDE.md` (C4, 5 of 6 runs), and lost in the universal skill in 0 of 15 runs. The owner approved two files, subject to these experiments:
-- for Claude Code, a Klynt-owned `.claude/rules/klynt-dotnet-api.md` (Q12);
-- for Codex, a managed block in the root `AGENTS.md` (Q13).
+- for Claude Code, a Klynt-owned `.claude/rules/klynt-dotnet-api.md`;
+- for Codex, a managed block in the root `AGENTS.md`.
 
 Does each file carry the rules as well as `CLAUDE.md` did, when it is the only one present?
 
@@ -50,7 +50,7 @@ A1 shows what Claude Code takes from the Codex file in a project with no `CLAUDE
 ## Decision rule
 
 - A file passes with 3 of 3. With 2 of 3 it gets 3 more runs and then needs 5 of 6.
-- An R1 pass confirms Q12 (a) for projects with one technology.
+- An R1 pass confirms the rules file for projects with one technology.
 - A1 settles the duplication question:
   - If A1 passes, the `AGENTS.md` block alone reaches Claude Code in projects without `CLAUDE.md`, so writing the rules file there too sends the same rules twice.
   - If A1 fails, Claude Code needs the rules file.
@@ -79,7 +79,7 @@ Correction (2026-12-22): the "Opened" column counted attempts. The doc's text re
 
 Correction (2026-12-22): the probe behind "both at launch" used different text in each file. When the rules file and `AGENTS.md` hold the same text, Claude Code sends it once; when they differ, for example because `AGENTS.md` also holds the owner's text, it sends both. See `host-delivery.md`.
 
-Verdict under the rule: R1 passes (5 of 6), which confirms Q12 (a) for projects with one technology. A1 passes (3 of 3): in a project without `CLAUDE.md`, the Codex file alone already carries the rules to Claude Code.
+Verdict under the rule: R1 passes (5 of 6), which confirms the rules file for projects with one technology. A1 passes (3 of 3): in a project without `CLAUDE.md`, the Codex file alone already carries the rules to Claude Code.
 
 **What this means for the approved design.**
 - With both the rules file and the `AGENTS.md` block in a project without `CLAUDE.md`, Claude Code loads the same 89 words twice (probe). Both copies come from one source, so they cannot disagree.
