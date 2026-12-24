@@ -87,6 +87,8 @@ Updates, commands and the .NET starter are in the [documentation](docs/install.m
 | **Web and desktop** | [Web](docs/stacks/frontend/web.md) &middot; [API contracts](docs/concerns/api-contracts.md) &middot; [Frontend structure](docs/architecture/web/frontend.md) &middot; [Browser tests](docs/verification/web.md) &middot; [Angular](docs/stacks/frontend/angular.md) &middot; [React and Next.js](docs/stacks/frontend/react.md) &middot; [WPF](docs/stacks/desktop/wpf.md) |
 | **Workflow** | [Ways of working](docs/workflows.md) &middot; [Trust model](docs/core/trust-model.md) &middot; [Principles](docs/core/philosophy.md) &middot; [Evaluations](evals/README.md) |
 
+**Supported:** .NET APIs with PostgreSQL. **Guidance only:** WPF, Angular, React and Next.js. [What this means](docs/install.md#supported-areas)
+
 ## License
 
 [MIT](LICENSE) &copy; [Clinttttt](https://github.com/Clinttttt). The trust model is inspired by Lauren Tan's talks on agent-written code.

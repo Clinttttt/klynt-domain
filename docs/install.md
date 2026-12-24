@@ -73,3 +73,16 @@ git clone https://github.com/Clinttttt/klynt-domain.git "C:\Klynt Domain"
 ```
 
 Any folder works; run setup again after moving it. Setup also sets `KLYNT_ROOT`. Read the [writing conventions](core/writing-conventions.md) first, and after changing the installer run `scripts/Test-KlyntProjectSkill.ps1`.
+
+### Supported areas
+
+The README calls an area supported when it has all four. An area that has guides but not all four is "guidance only".
+
+1. A real project that needs it.
+2. A working example to copy: a starter or templates.
+3. One command that checks everything.
+4. A planted mistake that this command catches.
+
+- **.NET API with PostgreSQL** has all four: `scripts/Test-KlyntStarter.ps1` creates a project, tests it and plants the mistakes. Its database part needs Docker with Linux containers, which the CI runner lacks.
+- **WPF, Angular and React** lack the command: their templates passed a trial, and no self-test repeats it.
+- **Next.js** has a guide only.
