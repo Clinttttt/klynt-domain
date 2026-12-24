@@ -54,7 +54,7 @@ The starter is set up for one server. Before a second one runs, each item passes
 | Forwarded headers | the sign-in limit counts the client's address, not the proxy's |
 | Rate limits count per server | the effective limit is noted (per server times servers), or the limit moves to the edge; `SignInFailures` too |
 | Pool budget | the sum of `Max Pool Size` across servers stays below `max_connections`, with room for migrations and admin |
-| Background jobs | each one is safe on many servers: rows claimed with `FOR UPDATE SKIP LOCKED` ([Large file import](patterns/file-import.md)), deletes that can run twice |
+| Background jobs | each one is safe on many servers: the job's row stays locked (`FOR UPDATE SKIP LOCKED`) in the transaction that saves its result ([Large file import](patterns/file-import.md)), deletes that can run twice |
 | Two versions at once | a rolling deploy runs the old and new release side by side: the old one serves on the new schema, and a rollback works with both servers up |
 | Database restart | after a restart or failover, requests succeed on new connections: no 5xx once the database is back |
 
