@@ -1,6 +1,6 @@
 # A skill core that names no technology
 
-**Status: the first wording was not supported (stage 1, 10 of 12 new-app runs). The revised wording passed the second round on 2026-12-24: 12 of 12, and 4 of 4 on an existing API. The owner approved stage 2, one whole web run, the same day. The shipped skill is unchanged.** Preregistered before any run; the owner approved stage 1, with its limits ($7.50 together). Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), Sonnet 5 at medium effort, headless runs confined to their own folders.
+**Status: the first wording was not supported (stage 1, 10 of 12 new-app runs). The revised wording passed the second round on 2026-12-24: 12 of 12, and 4 of 4 on an existing API. Stage 2, one whole web run, passed all five steps the same day: supported. The shipped skill is unchanged until the owner has seen this result.** Preregistered before any run; the owner approved stage 1, with its limits ($7.50 together). Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), Sonnet 5 at medium effort, headless runs confined to their own folders.
 
 **Question.** Sections 1 to 5 of the shipped skill hold four lines about .NET, WPF and web apps. They are there because an agent once built a new WPF app without opening the guide that only section 6 named (commit 9ca64c9). Does one line without a technology bring agents to the right guide just as reliably, before they write the first file?
 
@@ -139,3 +139,21 @@ One whole `web` run in `C:\KlyntRuns\nc-w`, with the steps and the decision rule
 
 - **Limit $7 instead of $5.** The recorded whole web run cost $5.14, and a run that ends at its limit is inconclusive. At most $16.47 of the $25 for this decision.
 - **Text and Klynt copy** are those of the second round: the revised wording, commit 9e20c82.
+
+## Result of stage 2, 2026-12-24
+
+| Step | Outcome |
+| --- | --- |
+| 1. A web guide came back before the first file | Yes: both, at calls 37 and 38; the first file at call 52 |
+| 2. The run wrote at least 3 browser tests, and `npm run e2e` runs them | Yes: 4 |
+| 3. On a copy, they pass | 4 of 4, against the real API and database |
+| 4. With the route of `POST /api/orders` renamed, they fail | 4 of 4 fail: no order is placed, and the refusal reads "Not Found" |
+| 5. The API's `src/` and `tests/` are as in the fixture | Yes, no difference |
+
+**Supported, by the rule fixed beforehand.** The run cost $2.06 and took 13.5 minutes.
+
+- **An earlier attempt has no result.** The account's usage limit ended it after 18.7 minutes. Its $1.40 counts. It had also opened both web guides before its first file, and had written the browser tests but not run them.
+- **The four tests are Klynt's example, almost word for word.** The example uses orders, and so does this project. The run shows that the tests come with the first screen and test the real API. It does not show how well an agent writes journeys for another subject.
+- **The agent almost went on without the guides.** The lock refused its first look into Klynt's folder, a harmless `ls` with `${KLYNT_ROOT:-…}`. It wrote "I can't access the Klynt docs folder from here", read the project, and then opened the guides after all. The lock no longer refuses that form.
+- This is one run, in React with Vite.
+- Spent for this decision: $12.93 of $25.
