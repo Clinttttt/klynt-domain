@@ -6,7 +6,7 @@ try {
   const norm = p => p.replace(/\\/g, '/').replace(/^\/([a-z])\//i, '$1:/').replace(/\/+$/, '').toLowerCase();
   const [root, readable] = process.argv.slice(2).map(p => norm(path.resolve(p)));
   const inside = (p, dir) => dir && (norm(p) === dir || norm(p).startsWith(dir + '/'));
-  const { tool_name: tool, tool_input: input } = JSON.parse(fs.readFileSync(0, 'utf8'));
+  const { tool_name: tool, tool_input: input } = JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''));   // Windows PowerShell puts a byte-order mark first when its console uses UTF-8, as in CI
   const resolve = p => path.resolve(root, p.replace(/^\/([a-z])(?=\/|$)/i, '$1:'));
 
   if (tool === 'Bash') {
