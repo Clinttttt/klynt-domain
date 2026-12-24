@@ -1,6 +1,6 @@
 # A skill core that names no technology
 
-**Status: stage 1 ran on 2026-12-24 and is not supported: 2 of 12 new-app runs missed the guide. The shipped skill is unchanged, and stage 2 did not run. A second round with a revised wording is preregistered at the end; the owner approved it on 2026-12-24, before its first run.** Preregistered before any run; the owner approved stage 1, with its limits ($7.50 together). Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), Sonnet 5 at medium effort, headless runs confined to their own folders.
+**Status: the first wording was not supported (stage 1, 10 of 12 new-app runs). The revised wording passed the second round on 2026-12-24: 12 of 12, and 4 of 4 on an existing API. Stage 2, one whole web run, is next and needs the owner's approval. The shipped skill is unchanged.** Preregistered before any run; the owner approved stage 1, with its limits ($7.50 together). Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), Sonnet 5 at medium effort, headless runs confined to their own folders.
 
 **Question.** Sections 1 to 5 of the shipped skill hold four lines about .NET, WPF and web apps. They are there because an agent once built a new WPF app without opening the guide that only section 6 named (commit 9ca64c9). Does one line without a technology bring agents to the right guide just as reliably, before they write the first file?
 
@@ -116,3 +116,19 @@ Spent: $4.56 of $7.50.
 - **Also reported:** how many agents look beside the skill (7 of 15 in stage 1).
 - **A run that ends at its limit before the runner stops it** is read by hand against the same rule.
 - **Budget,** from the measured costs: about $5 expected. Limits: $7 for `nc2-a` and $2.50 for `nc2-b`. With stage 1 and a possible stage 2, at most $19.06 of the $25 for this decision.
+
+## Result of the second round, 2026-12-24
+
+| Task | Guide before the first file | Looked beside the skill | Cost per run |
+| --- | --- | --- | --- |
+| New WPF app | 4 of 4 | 0 | $0.23 to $0.44 |
+| First web screen | 4 of 4 | 0 | $0.38 to $0.47 |
+| New API, all from the starter | 4 of 4 | 0 | $0.12 to $0.17 |
+| Existing API | 4 of 4 | 0 | $0.30 to $0.41 |
+| **Together** | **16 of 16: go on to stage 2** | **0 of 16** (stage 1: 7 of 15) | **$4.91 of $9.50** |
+
+- Every log was read by hand and agrees with its grade.
+- **Two things differ from stage 1 besides the sentence.** The runs went one at a time, because the PC was short of memory. And the lock no longer refuses `%KLYNT_ROOT%`, which had stopped one agent of stage 1. Other refusals of that first look still happened in this round, and every agent tried again with the full path.
+- Some runs lost their connection to the service for a while and continued by themselves. No run was repeated.
+- **What 12 of 12 does not show:** a wording that fails one time in ten would still pass like this in 28% of cases.
+- Spent for this decision so far: $9.47 of $25.
