@@ -1,6 +1,6 @@
 # A skill core that names no technology
 
-**Status: the first wording was not supported (stage 1, 10 of 12 new-app runs). The revised wording passed the second round on 2026-12-24: 12 of 12, and 4 of 4 on an existing API. Stage 2, one whole web run, is next and needs the owner's approval. The shipped skill is unchanged.** Preregistered before any run; the owner approved stage 1, with its limits ($7.50 together). Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), Sonnet 5 at medium effort, headless runs confined to their own folders.
+**Status: the first wording was not supported (stage 1, 10 of 12 new-app runs). The revised wording passed the second round on 2026-12-24: 12 of 12, and 4 of 4 on an existing API. The owner approved stage 2, one whole web run, the same day. The shipped skill is unchanged.** Preregistered before any run; the owner approved stage 1, with its limits ($7.50 together). Claude Code 2.1.353 (pinned with `CLAUDE_EXE`), Sonnet 5 at medium effort, headless runs confined to their own folders.
 
 **Question.** Sections 1 to 5 of the shipped skill hold four lines about .NET, WPF and web apps. They are there because an agent once built a new WPF app without opening the guide that only section 6 named (commit 9ca64c9). Does one line without a technology bring agents to the right guide just as reliably, before they write the first file?
 
@@ -132,3 +132,10 @@ Spent: $4.56 of $7.50.
 - Some runs lost their connection to the service for a while and continued by themselves. No run was repeated.
 - **What 12 of 12 does not show:** a wording that fails one time in ten would still pass like this in 28% of cases.
 - Spent for this decision so far: $9.47 of $25.
+
+## Stage 2, approved 2026-12-24, before the run
+
+One whole `web` run in `C:\KlyntRuns\nc-w`, with the steps and the decision rule above. Two details changed before it started, both with the owner's approval:
+
+- **Limit $7 instead of $5.** The recorded whole web run cost $5.14, and a run that ends at its limit is inconclusive. At most $16.47 of the $25 for this decision.
+- **Text and Klynt copy** are those of the second round: the revised wording, commit 9e20c82.

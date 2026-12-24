@@ -31,7 +31,7 @@
   "web": {
     "fixture": "base",
     "apps": ["Shop.Api"],
-    "cap": 5,
+    "cap": 7,
     "typical": 3,
     "guide": ["docs/verification/web.md", "docs/architecture/web/frontend.md"],
     "byHand": "results/neutral-core.md",
