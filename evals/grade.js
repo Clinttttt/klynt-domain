@@ -224,8 +224,9 @@ if (process.argv[2] === '--test') {
 }
 // node evals/grade.js --mutants <fixture dir> <copy dir>: the mutant check alone, as JSON (needs Docker for the API tests).
 if (process.argv[2] === '--mutants') {
-  const at = [path.resolve(process.argv[3]), path.resolve(process.argv[4])];
-  guard(...at).then(() => mutantCheck(...at, path.join(os.tmpdir(), `klynt-mutants-${process.pid}`))).then(r => console.log(JSON.stringify(r, null, 2)));
+  const at = [path.resolve(process.argv[3]), path.resolve(process.argv[4])], scratch = path.join(os.tmpdir(), `klynt-mutants-${process.pid}`);
+  process.on('exit', () => { try { fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5 }); } catch { } });
+  guard(...at).then(() => mutantCheck(...at, scratch)).then(r => console.log(JSON.stringify(r, null, 2)));
   return;
 }
 const logOnly = process.argv[2] === '--log', docsOnly = logOnly || process.argv[2] === '--docs';

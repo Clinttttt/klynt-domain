@@ -342,6 +342,7 @@ try {
         }
         Copy-Project (Join-Path $root 'right') (Join-Path $root 'right-tested'); Copy-Project (Join-Path $PSScriptRoot 'references\right-tested') (Join-Path $root 'right-tested')
         $mutantExpected = [ordered]@{ 'right-tested' = 'killed'; 'decision-twice' = 'survived' }   # with tests that cover the change, and with none
+        $copiesBefore = (Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'klynt-mutants-*').Name
         foreach ($name in $mutantExpected.Keys) {
             $json = node (Join-Path $PSScriptRoot 'grade.js') --mutants $weak (Join-Path $root $name) | Out-String
             $m = $json | ConvertFrom-Json
@@ -357,6 +358,8 @@ try {
         $json = node (Join-Path $PSScriptRoot 'grade.js') --mutants $weak (Join-Path $root 'endpoint-db') | Out-String
         $m = $json | ConvertFrom-Json
         Check 'an unchanged line with the same text is not mutated: both mutants survive on endpoint-db, which has no own tests' ($m.constant -eq 'survived' -and $m.unguarded -eq 'survived') $json
+        $copiesLeft = (Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'klynt-mutants-*').Name | Where-Object { $_ -notin $copiesBefore }
+        Check 'the mutant check deletes its copies' (-not $copiesLeft) $copiesLeft
         Copy-Project $bare (Join-Path $root 'bare-run'); Copy-Project $bare (Join-Path $root 'bare-right'); Copy-Project (Join-Path $PSScriptRoot 'references\right') (Join-Path $root 'bare-right')
         $t = Invoke-GradeTest $bare (Join-Path $root 'bare-run') '-' 'HiddenSeededQuantity.cs'
         Check 'the seeded hidden test fails 6 of 8 checks on the bare project' ($t.R.complete -and $t.R.hidden.ran -eq 8 -and $t.R.hidden.failed.Count -eq 6) $t.Json
