@@ -1,10 +1,12 @@
 # Proves that the starter's build checks work: a new project builds clean, the build refuses every mistake planted below,
 # test-before.ps1 sorts three planted tests correctly, and every C# template is built here or named as an exception.
+# The owner gate for Codex is tried on Codex itself when it is installed: no model, no sign-in, and a settings folder of its own.
 # Then it runs dev.ps1 and deploy.ps1. Needs the .NET 10 SDK and Git; dev.ps1 and deploy.ps1 also need Docker with Linux containers and dotnet-ef.
 # Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-starter-' + [guid]::NewGuid().ToString('N'))
 $plain = "$root-plain"   # made without -Delivery
+$codexHome = "$root-codex"
 $origin = "$root-origin.git"; $fakeBin = "$root-bin"   # a pushed copy for agent.ps1's start check, and a claude that only records a call
 $planted = Join-Path $PSScriptRoot '..\starter\dotnet-api\.deploy\klynt-test-planted'   # a deploy record the starter copy must skip
 
@@ -62,6 +64,51 @@ try {
     $gate = Get-Content -Raw (Join-Path $root '.claude\settings.json') | ConvertFrom-Json
     Check 'the owner gate names this project''s paths' ($gate.permissions.ask -contains 'Edit(/src/Todo.Api/Infrastructure/Persistence/Migrations/**)') $gate
 
+    # The same gate for Codex. It takes no wildcards (*Policies.cs) and protects .codex by itself.
+    $claudePaths = @($gate.permissions.ask | ForEach-Object { if ($_ -match '^Edit\(/(.+?)(/\*\*)?\)$') { $Matches[1] } } | Where-Object { $_ -notmatch '\*|^\.codex$' })
+    $codexPaths = @([regex]::Matches((Get-Content -Raw (Join-Path $root '.codex\config.toml')), '(?m)^"(.+)" = "read"') | ForEach-Object { $_.Groups[1].Value })
+    $difference = Compare-Object $claudePaths $codexPaths
+    Check 'the owner gates of Claude Code and Codex protect the same paths' (-not $difference -and $codexPaths.Count -gt 10) $difference
+    $codex = Get-Command codex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($codex) {
+        New-Item -ItemType Directory -Force -Path $codexHome | Out-Null
+        $probe = Join-Path $codexHome 'probe.ps1'
+        [IO.File]::WriteAllText($probe, @'
+foreach ($path in $args) {
+    try {
+        if (Test-Path -LiteralPath $path -PathType Container) { $file = Join-Path $path 'klynt-probe.txt'; [IO.File]::WriteAllText((Join-Path (Get-Location) $file), 'x'); Remove-Item -LiteralPath $file }
+        else { [IO.File]::Open((Join-Path (Get-Location) $path), 'Open', 'ReadWrite').Dispose() }
+        "WRITE $path"
+    } catch { "REFUSED $path" }
+}
+'@)
+        # Personal settings that would switch the gate off. The project's own must win.
+        $trust = ($root, $plain | ForEach-Object { "[projects.'$_']`ntrust_level = `"trusted`"" }) -join "`n"
+        [IO.File]::WriteAllText((Join-Path $codexHome 'config.toml'), "sandbox_mode = `"danger-full-access`"`napproval_policy = `"never`"`napprovals_reviewer = `"auto_review`"`n[windows]`nsandbox = `"mxc`"`n$trust`n")
+        function Invoke-Codex([string]$where) { $ErrorActionPreference = 'Continue'; Push-Location $where; try { $null | & $codex.Source @args 2>&1 | ForEach-Object { "$_" } } finally { Pop-Location } }
+        $before = $env:CODEX_HOME; $env:CODEX_HOME = $codexHome
+        try {
+            $version = Invoke-Codex $root --version
+            $free = 'src/Todo.Api/Program.cs', 'src/Todo.Api/Modules/Orders'
+            $wanted = @(@($codexPaths) + '.codex/config.toml' | ForEach-Object { "REFUSED $_" }) + @($free | ForEach-Object { "WRITE $_" })
+            $output = Invoke-Codex $root sandbox '--' powershell -NoProfile -ExecutionPolicy Bypass -File $probe @codexPaths '.codex/config.toml' @free
+            Check "Codex cannot write the gated paths unasked, and writes the rest, whatever the personal settings say ($version)" (($output -join '|') -eq ($wanted -join '|')) $output
+            $output = "$(Invoke-Codex $root debug prompt-input hi)"
+            Check 'Codex asks the owner, not its AI reviewer' ($output -match 'How to request escalation' -and $output -notmatch 'approvals_reviewer') ($output -replace '(?s)^.*(<permissions instructions>.{600}).*$', '$1')
+            $rules = Join-Path $root '.codex\rules\owner-gate.rules'
+            $commands = [ordered]@{}; $gate.permissions.ask | ForEach-Object { if ($_ -match '^Bash\((.+) \*\)$') { $commands["$($Matches[1]) x"] = 'prompt' } }
+            'git status', 'dotnet build', 'dotnet package list' | ForEach-Object { $commands[$_] = '' }
+            $wrong = @(foreach ($command in $commands.Keys) {
+                $decision = ("$(Invoke-Codex $root execpolicy check --rules $rules '--' @($command -split ' '))" | ConvertFrom-Json).decision
+                if ("$decision" -ne $commands[$command]) { "$command -> '$decision', not '$($commands[$command])'" }
+            })
+            Check 'Codex asks before every command that Claude Code''s gate names, and not before others' (-not $wrong -and $commands.Count -gt 6) $wrong
+            $file = Join-Path $plain '.codex\config.toml'; [IO.File]::WriteAllText($file, ((Get-Content -Raw $file) -replace '(?m)^"src/Todo\.Api/Infrastructure/Http/Csrf\.cs".*\r?\n', ''))
+            $output = Invoke-Codex $plain sandbox '--' powershell -NoProfile -ExecutionPolicy Bypass -File $probe 'src/Todo.Api/Infrastructure/Http/Csrf.cs' 'Directory.Packages.props'
+            Check 'a path missing from Codex''s gate shows up as writable' (($output -join '|') -eq 'WRITE src/Todo.Api/Infrastructure/Http/Csrf.cs|REFUSED Directory.Packages.props') $output
+        } finally { $env:CODEX_HOME = $before }
+    } else { Write-Output 'NOT RUN: the owner gate on Codex itself (codex is not installed)' }
+
     # agent.ps1 as an unattended run's approval hook: gated work inside the run's folder is approved and recorded; the rest is refused.
     $work = Join-Path $root '.agent-runs\check\work'
     New-Item -ItemType Directory -Force -Path $work | Out-Null
@@ -70,6 +117,7 @@ try {
         'allow dotnet add'                   = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add src/Todo.Api package Humanizer' } }
         'allow test-before.ps1'              = @{ tool_name = 'Bash'; tool_input = @{ command = 'powershell -NoProfile -ExecutionPolicy Bypass -File test-before.ps1' } }
         'deny the gate''s settings'          = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\.claude\settings.json" } }
+        'deny Codex''s gate'                  = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\.codex\config.toml" } }
         'deny agent.ps1 itself'              = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\agent.ps1" } }
         'deny test-before.ps1'               = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\test-before.ps1" } }
         'deny BannedSymbols.txt'             = @{ tool_name = 'Write'; tool_input = @{ file_path = "$work\BannedSymbols.txt" } }
@@ -312,7 +360,7 @@ public partial class M$($id.Substring(0, 14)) : Migration
         docker images todo.api -q | ForEach-Object { docker rmi -f $_ *> $null }
     }
     if ($plantedNew -and (Test-Path -LiteralPath (Split-Path $planted))) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
-    foreach ($folder in $root, $plain, $origin, $fakeBin, "$plain-step.ps1", "$plain-summary.md") { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force } }
+    foreach ($folder in $root, $plain, $codexHome, $origin, $fakeBin, "$plain-step.ps1", "$plain-summary.md") { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force } }
 }
 Write-Output $(if ($failed) { "SUMMARY: $failed failed" } else { 'SUMMARY: all passed' })
 exit [int]($failed -gt 0)

@@ -1,0 +1,34 @@
+# The commands of the owner gate. Codex asks before each one, inside its sandbox too.
+prefix_rule(
+    pattern = ["git", "push"],
+    decision = "prompt",
+    justification = "Pushing waits for the owner.",
+    match = ["git push origin main"],
+    not_match = ["git status"],
+)
+prefix_rule(
+    pattern = ["dotnet", "ef", "database"],
+    decision = "prompt",
+    justification = "Database commands wait for the owner.",
+    match = ["dotnet ef database update"],
+)
+prefix_rule(
+    pattern = ["dotnet", "ef", "migrations", "remove"],
+    decision = "prompt",
+    justification = "Removing a migration waits for the owner.",
+    match = ["dotnet ef migrations remove"],
+    not_match = ["dotnet ef migrations list"],
+)
+prefix_rule(
+    pattern = ["dotnet", "add"],
+    decision = "prompt",
+    justification = "Packages wait for the owner.",
+    match = ["dotnet add src/Project.Api package Humanizer"],
+)
+prefix_rule(
+    pattern = ["dotnet", "package", ["add", "update"]],
+    decision = "prompt",
+    justification = "Packages wait for the owner.",
+    match = ["dotnet package add Humanizer", "dotnet package update"],
+    not_match = ["dotnet package list"],
+)

@@ -18,13 +18,18 @@
       "Edit(/compose.yaml)",
       "Edit(/test-before.ps1)",
       "Edit(/.claude/settings.json)",
+      "Edit(/.codex/**)",
       "Bash(dotnet ef database *)",
       "Bash(dotnet ef migrations remove *)",
       "Bash(dotnet add *)",
+      "Bash(dotnet package add *)",
+      "Bash(dotnet package update *)",
       "Bash(git push *)",
       "PowerShell(dotnet ef database *)",
       "PowerShell(dotnet ef migrations remove *)",
       "PowerShell(dotnet add *)",
+      "PowerShell(dotnet package add *)",
+      "PowerShell(dotnet package update *)",
       "PowerShell(git push *)"
     ]
   }

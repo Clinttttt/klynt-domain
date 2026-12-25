@@ -17,7 +17,7 @@
 param([Parameter(Position = 0)][string]$Task, [string]$Name, [decimal]$Budget = 5, [decimal]$ReviewBudget = 2, [string]$Approve)   # -Approve <folder>: the hook
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-$gate = '^(\.claude/.*|agent\.ps1)$'
+$gate = '^(\.claude/.*|\.codex/.*|agent\.ps1)$'
 $checkFiles = '^(test-before\.ps1|BannedSymbols\.txt|Directory\.Build\.props|\.editorconfig|\.github/.*|tests/[^/]+/ArchitectureTests\.cs)$'
 
 if ($Approve) {   # Claude Code sends each request it would ask the owner about; nothing else may be printed here

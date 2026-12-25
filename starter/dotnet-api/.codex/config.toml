@@ -1,0 +1,28 @@
+# The owner gate for Codex: the same list as .claude/settings.json. Codex may write the project except the paths below; for those it asks.
+# It loads only when Codex trusts this project. "Full access" switches it off, and "Approve for me" lets an AI answer: choose "Ask for approval".
+approval_policy = "on-request"
+approvals_reviewer = "user"
+default_permissions = "owner-gate"
+
+[permissions.owner-gate]
+description = "Write the project; ask the owner before sign-in, migrations, packages, checks, CI and releases."
+extends = ":workspace"   # keeps .git, .agents and .codex read-only
+
+# Exact files and whole folders only, no wildcards: add each new module's policies file by name.
+[permissions.owner-gate.filesystem.":workspace_roots"]
+"src/Project.Api/Modules/Accounts" = "read"
+"src/Project.Api/Infrastructure/Authentication" = "read"
+"src/Project.Api/Infrastructure/Http/Csrf.cs" = "read"
+"src/Project.Api/DependencyInjection/AuthenticationServices.cs" = "read"
+"src/Project.Api/Infrastructure/Persistence/Migrations" = "read"
+"Directory.Build.props" = "read"
+"Directory.Packages.props" = "read"
+"BannedSymbols.txt" = "read"
+".editorconfig" = "read"
+"tests/Project.Api.Tests/ArchitectureTests.cs" = "read"
+".github" = "read"
+"deploy.ps1" = "read"
+"agent.ps1" = "read"
+"compose.yaml" = "read"
+"test-before.ps1" = "read"
+".claude/settings.json" = "read"
