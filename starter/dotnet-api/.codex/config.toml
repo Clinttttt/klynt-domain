@@ -1,5 +1,6 @@
 # The owner gate for Codex: the same list as .claude/settings.json. Codex may write the project except the paths below; for those it asks.
-# It loads only when Codex trusts this project. "Full access" switches it off, and "Approve for me" lets an AI answer: choose "Ask for approval".
+# It loads only when Codex trusts this project. In the Codex app choose "Custom (config.toml)": "Ask for approval" and "Approve for me" replace it with the
+# app's own permissions, which leave these paths open, and "Full access" asks nothing. No live app session has proven it yet: try one gated edit first.
 approval_policy = "on-request"
 approvals_reviewer = "user"
 default_permissions = "owner-gate"
@@ -25,4 +26,4 @@ extends = ":workspace"   # keeps .git, .agents and .codex read-only
 "agent.ps1" = "read"
 "compose.yaml" = "read"
 "test-before.ps1" = "read"
-".claude/settings.json" = "read"
+".claude" = "read"

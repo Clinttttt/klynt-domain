@@ -94,6 +94,22 @@ public sealed class StructureTests
         _ => false,
     };
 
+    // Codex's owner gate (.codex/config.toml) takes no wildcards, so a new policies file is unprotected until its name is added. Without that gate, this passes.
+    [Fact]
+    public void Policies_files_are_in_the_Codex_gate()
+    {
+        var project = new DirectoryInfo(AppContext.BaseDirectory);
+        while (project is not null && !Directory.Exists(Path.Combine(project.FullName, "src", Root, "Modules"))) project = project.Parent;
+        if (project is null || !File.Exists(Path.Combine(project.FullName, ".codex", "config.toml"))) return;
+
+        var gated = Regex.Matches(File.ReadAllText(Path.Combine(project.FullName, ".codex", "config.toml")), "(?m)^\"(.+)\" = \"read\"")
+            .Select(match => match.Groups[1].Value).ToArray();
+        Compare(Directory.EnumerateFiles(Path.Combine(project.FullName, "src", Root, "Modules"), "*Policies.cs", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(project.FullName, file).Replace('\\', '/'))
+            .Where(file => !gated.Any(path => file == path || file.StartsWith($"{path}/", StringComparison.Ordinal))),
+            "is not in Codex's owner gate, so Codex can change it without asking. The owner adds it to .codex/config.toml: \"<path>\" = \"read\".");
+    }
+
     private static string[] InModules(string part) =>
         Namespaces($@"^{Regex.Escape(Modules)}\.[^.]+").Select(module => $"{module}.{part}").ToArray();
 

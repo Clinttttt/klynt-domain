@@ -34,7 +34,7 @@ House choices and pitfalls for PostgreSQL. Examples use Npgsql and EF Core; the 
 - Job queues and outbox relays claim rows with `FOR UPDATE SKIP LOCKED`. The lock ends at the commit, so a job holds it in the transaction that saves its result; otherwise a second worker can repeat the work ([Large file import](../../architecture/patterns/file-import.md)).
 - Serializable isolation needs a retry of the whole transaction on SQLSTATE `40001`.
 - With EF's `EnableRetryOnFailure`, an explicit transaction runs inside `db.Database.CreateExecutionStrategy().ExecuteAsync(...)`, so a retry repeats all of it; EF throws on a transaction started outside one.
-- Keep transactions short: no HTTP calls, file I/O or user waits inside one.
+- Keep transactions short: no HTTP calls, file I/O or user waits inside one. The one exception is a job that must hold its claim while it reads its file, as in the import above.
 
 ## Safe migrations
 

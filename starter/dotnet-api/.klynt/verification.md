@@ -17,7 +17,7 @@ Record each result below with the date and commit, and compare it with the Scale
 
 ## Waits for the owner
 
-Sign-in and roles, authorization policies, migrations (editing, applying, removing), packages, the build checks themselves, CI, and pushing. `.claude/settings.json` makes Claude Code stop and ask before each of these; `.codex/` does the same for Codex, in the mode **Ask for approval** (checked without a live session). Codex takes no wildcards: add each new `*Policies.cs` file to `.codex/config.toml` by name. When one blocks you, finish what you can, then say what you need and why.
+Sign-in and roles, authorization policies, migrations (editing, applying, removing), packages, the build checks themselves, CI, and pushing. `.claude/settings.json` makes Claude Code stop and ask before each of these; `.codex/` is the same gate for Codex, only in the mode that `.codex/config.toml` names, and not yet proven in a live session. Codex takes no wildcards: a new `*Policies.cs` file is unprotected until `.codex/config.toml` lists it, and `ArchitectureTests.cs` fails until then. When one blocks you, finish what you can, then say what you need and why.
 
 ## Known gaps
 

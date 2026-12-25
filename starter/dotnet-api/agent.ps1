@@ -43,7 +43,7 @@ if ($Approve) {   # Claude Code sends each request it would ask the owner about;
     if ($request.tool_name -eq 'Bash') {
         $command = "$($input_.command)".Trim()
         if ($command -match '[;&|<>`$\r\n]') { Answer 'run gated commands one at a time, without pipes or redirects' }
-        if ($command -match '^dotnet add( [\w./\\-]+)? package [\w.-]+( --version [\w.*+-]+)?$') { Add-Content -LiteralPath $record -Value "run $command"; Answer '' }   # nuget.org only: no --source
+        if ($command -match '^dotnet (add( [\w./\\-]+)? package|package add) [\w.-]+( --version [\w.*+-]+| --project [\w./\\-]+)*$') { Add-Content -LiteralPath $record -Value "run $command"; Answer '' }   # nuget.org only: no --source
         if ($command -match '^(powershell|pwsh)(\.exe)?( -(NoProfile|NonInteractive|ExecutionPolicy Bypass))* -File (\./|\.\\)?(dev|test-before)\.ps1( [\w.:/-]+)*$') { Answer '' }
     }
     if ($request.tool_name -in 'Read', 'Glob', 'Grep') { Answer 'reading outside the run''s folder and Klynt' }

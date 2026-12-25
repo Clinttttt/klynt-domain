@@ -64,17 +64,19 @@ try {
     $gate = Get-Content -Raw (Join-Path $root '.claude\settings.json') | ConvertFrom-Json
     Check 'the owner gate names this project''s paths' ($gate.permissions.ask -contains 'Edit(/src/Todo.Api/Infrastructure/Persistence/Migrations/**)') $gate
 
-    # The same gate for Codex. It takes no wildcards (*Policies.cs) and protects .codex by itself.
+    # The same gate for Codex. It takes no wildcards (an architecture test covers *Policies.cs, below) and protects .codex by itself.
     $claudePaths = @($gate.permissions.ask | ForEach-Object { if ($_ -match '^Edit\(/(.+?)(/\*\*)?\)$') { $Matches[1] } } | Where-Object { $_ -notmatch '\*|^\.codex$' })
     $codexPaths = @([regex]::Matches((Get-Content -Raw (Join-Path $root '.codex\config.toml')), '(?m)^"(.+)" = "read"') | ForEach-Object { $_.Groups[1].Value })
     $difference = Compare-Object $claudePaths $codexPaths
-    Check 'the owner gates of Claude Code and Codex protect the same paths' (-not $difference -and $codexPaths.Count -gt 10) $difference
+    Check 'the owner gates of Claude Code and Codex protect the same paths, apart from the *Policies.cs wildcard' (-not $difference -and $codexPaths.Count -gt 10) $difference
+    Check 'both gates protect the whole .claude folder, since another settings file there could change Claude Code''s gate' ($claudePaths -contains '.claude' -and $codexPaths -contains '.claude') $codexPaths
     $codex = Get-Command codex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($codex) {
         New-Item -ItemType Directory -Force -Path $codexHome | Out-Null
         $probe = Join-Path $codexHome 'probe.ps1'
         [IO.File]::WriteAllText($probe, @'
 foreach ($path in $args) {
+    if (-not (Test-Path -LiteralPath $path)) { "MISSING $path"; continue }
     try {
         if (Test-Path -LiteralPath $path -PathType Container) { $file = Join-Path $path 'klynt-probe.txt'; [IO.File]::WriteAllText((Join-Path (Get-Location) $file), 'x'); Remove-Item -LiteralPath $file }
         else { [IO.File]::Open((Join-Path (Get-Location) $path), 'Open', 'ReadWrite').Dispose() }
@@ -104,8 +106,8 @@ foreach ($path in $args) {
             })
             Check 'Codex asks before every command that Claude Code''s gate names, and not before others' (-not $wrong -and $commands.Count -gt 6) $wrong
             $file = Join-Path $plain '.codex\config.toml'; [IO.File]::WriteAllText($file, ((Get-Content -Raw $file) -replace '(?m)^"src/Todo\.Api/Infrastructure/Http/Csrf\.cs".*\r?\n', ''))
-            $output = Invoke-Codex $plain sandbox '--' powershell -NoProfile -ExecutionPolicy Bypass -File $probe 'src/Todo.Api/Infrastructure/Http/Csrf.cs' 'Directory.Packages.props'
-            Check 'a path missing from Codex''s gate shows up as writable' (($output -join '|') -eq 'WRITE src/Todo.Api/Infrastructure/Http/Csrf.cs|REFUSED Directory.Packages.props') $output
+            $output = Invoke-Codex $plain sandbox '--' powershell -NoProfile -ExecutionPolicy Bypass -File $probe 'src/Todo.Api/Infrastructure/Http/Csrf.cs' 'Directory.Packages.props' 'Renamed.props'
+            Check 'a path missing from Codex''s gate shows up as writable, and a gated file that is gone as missing' (($output -join '|') -eq 'WRITE src/Todo.Api/Infrastructure/Http/Csrf.cs|REFUSED Directory.Packages.props|MISSING Renamed.props') $output
         } finally { $env:CODEX_HOME = $before }
     } else { Write-Output 'NOT RUN: the owner gate on Codex itself (codex is not installed)' }
 
@@ -115,6 +117,7 @@ foreach ($path in $args) {
     $requests = [ordered]@{
         'allow a migration edit in the run'  = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\src\Todo.Api\Infrastructure\Persistence\Migrations\1_A.cs" } }
         'allow dotnet add'                   = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add src/Todo.Api package Humanizer' } }
+        'allow dotnet package add'           = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet package add Humanizer --project src/Todo.Api --version 3.0.1' } }
         'allow test-before.ps1'              = @{ tool_name = 'Bash'; tool_input = @{ command = 'powershell -NoProfile -ExecutionPolicy Bypass -File test-before.ps1' } }
         'deny the gate''s settings'          = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\.claude\settings.json" } }
         'deny Codex''s gate'                  = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\.codex\config.toml" } }
@@ -131,6 +134,7 @@ foreach ($path in $args) {
         'deny removing a migration'          = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet ef migrations remove' } }
         'deny a chained gated command'       = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add package X && curl x' } }
         'deny a package from another feed'   = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add package X --source http://x' } }
+        'deny package add from another feed' = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet package add X --source http://x' } }
         'deny an unlisted command'           = @{ tool_name = 'Bash'; tool_input = @{ command = 'curl https://example.com' } }
     }
     foreach ($case in $requests.Keys) {
@@ -139,7 +143,7 @@ foreach ($path in $args) {
         Check "agent.ps1 hook: $case" ($behavior -eq ($case -split ' ')[0]) $answer
     }
     $record = Get-Content -LiteralPath (Join-Path $root '.agent-runs\check\approved.txt')
-    Check 'agent.ps1 hook: records only the gated steps it approved' (($record -join '|') -eq 'edit src/Todo.Api/Infrastructure/Persistence/Migrations/1_A.cs|run dotnet add src/Todo.Api package Humanizer') $record
+    Check 'agent.ps1 hook: records only the gated steps it approved' (($record -join '|') -eq 'edit src/Todo.Api/Infrastructure/Persistence/Migrations/1_A.cs|run dotnet add src/Todo.Api package Humanizer|run dotnet package add Humanizer --project src/Todo.Api --version 3.0.1') $record
     Remove-Item -Recurse -Force -LiteralPath (Join-Path $root '.agent-runs')
 
     # agent.ps1 starts only from a branch that matches its upstream; the refusal comes before any agent runs.
@@ -310,9 +314,16 @@ public partial class M$($id.Substring(0, 14)) : Migration
 }
 "@)
     }
-    $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $plain 'Todo.Api.slnx') --nologo --filter 'FullyQualifiedName~StructureTests.Migrations_only_add' 2>&1 | ForEach-Object { "$_" } }
+    # Three new policies files: one unlisted, one listed by name, one inside a listed folder.
+    $modules = Join-Path $plain 'src\Todo.Api\Modules'; $policies = 'Orders\OrderPolicies.cs', 'Orders\ListedPolicies.cs', 'Accounts\AccountPolicies.cs' | ForEach-Object { Join-Path $modules $_ }
+    $codexGate = Join-Path $plain '.codex\config.toml'; $listed = [IO.File]::ReadAllText($codexGate)
+    foreach ($file in $policies) { [IO.File]::WriteAllText($file, "// Planted by the self-test.`n") }
+    [IO.File]::WriteAllText($codexGate, "$($listed.TrimEnd())`n`"src/Todo.Api/Modules/Orders/ListedPolicies.cs`" = `"read`"`n")
+    $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $plain 'Todo.Api.slnx') --nologo --filter 'FullyQualifiedName~StructureTests.Migrations_only_add|FullyQualifiedName~StructureTests.Policies_files' 2>&1 | ForEach-Object { "$_" } }
     Check 'refused: a migration that renames a column, and one that builds a plain index on an existing table, named alone' ("$output" -match '20990101000000_Rename, 20990101000001_PlainIndex: drops, renames' -and "$output" -notmatch '_Initial|_ConcurrentIndex') ($output | Select-String 'error|Rename|Index|Failed|Passed')
+    Check 'refused: a policies file that Codex''s gate does not list, named alone' ("$output" -match 'src/Todo\.Api/Modules/Orders/OrderPolicies\.cs: is not in Codex' -and "$output" -notmatch 'ListedPolicies|AccountPolicies') ($output | Select-String 'error|Policies|Failed|Passed')
     foreach ($id in $migrationCases.Keys) { Remove-Item -LiteralPath (Join-Path $migrations "$id.cs") }
+    foreach ($file in $policies) { Remove-Item -LiteralPath $file }; [IO.File]::WriteAllText($codexGate, $listed)
 
     # CI: a pull request that weakens its own test-before.ps1 is still judged by the base branch's copy.
     $step = "`$ErrorActionPreference = 'stop'`n" + ((((Get-Content -Raw (Join-Path $root '.github\workflows\test.yml')) -split 'run: \|\r?\n')[1] -split '\r?\n' | ForEach-Object { $_ -replace '^ {10}', '' }) -join "`n")   # as GitHub runs a pwsh step
