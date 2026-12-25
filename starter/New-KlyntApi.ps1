@@ -66,6 +66,10 @@ Write-Output "Created $Name in $Path ($($plan.Count - $kept.Count) files)."
 if ($kept.Count) { Write-Output ("Kept existing files (merge the starter's version by hand if needed): " + ($kept -join ', ')) }
 Write-Output 'Next: dotnet test (needs Docker). To try the running API: .\dev.ps1 start. Modules/Accounts is the sign-in: register, log in, log out. First admin, after registering, in the database:'
 Write-Output "  UPDATE accounts SET role = 'Admin' WHERE username = '<username in lower case>';"
-Write-Output 'Then replace the Orders example with the real feature, keeping its shape: delete Modules/Orders, its lines in AppDbContext,'
+Write-Output 'Then replace the Orders example with the real feature, keeping its shape. Start by reading, in Modules/Orders: Features/Create.cs, Features/Get.cs,'
+Write-Output '  Domain/Order.cs, Domain/OrderErrors.cs, Data/OrderConfiguration.cs; Infrastructure/Persistence/AppDbContext.cs; in the tests: OrdersTests.cs,'
+Write-Output '  ApiFactory.cs, TestAuthHandler.cs. When the feature is written, delete Modules/Orders, its using and DbSet in AppDbContext,'
 Write-Output '  Infrastructure/Persistence/Migrations, and OrderTests.cs and OrdersTests.cs in the tests, then run'
 Write-Output "  dotnet ef migrations add Initial --project src/$Name --output-dir Infrastructure/Persistence/Migrations"
+Write-Output 'Elsewhere Orders is only an example: the usage notes at the top of dev.ps1, its Git Bash message, and a comment in ApplicationServices.cs and in ArchitectureTests.cs.'
+if ($Delivery) { Write-Output 'tests/load/load.js and the "read orders" step of deploy.ps1 call /api/orders: point them at the real feature.' }

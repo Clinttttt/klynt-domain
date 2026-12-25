@@ -1,4 +1,5 @@
-// CQRS messages and the validation step, for a project that uses a mediator (Code structure, "Add only when").
+// Mediator messages and the validation step, for a project that uses a mediator (Code structure, "Add only when").
+// Plain Command, Query and Handler classes are already CQRS and need none of this.
 // Copy into Abstractions/Messaging/ (interfaces) and Behaviors/ (ValidationBehavior).
 // Package: MediatR (13+ needs a license key; the Community license is free under USD 5M revenue).
 // Register:
