@@ -117,6 +117,9 @@ Check 'the grader judges only finished runs with the declared test projects, gra
 $output = node (Join-Path $PSScriptRoot 'order.js') 2>&1 | ForEach-Object { "$_" }
 Check 'a doc read counts as before the first edit only when its text came back first; a shell command that may have edited makes it unknown' ($LASTEXITCODE -eq 0) $output
 
+$output = node (Join-Path $PSScriptRoot 'web.js') 2>&1 | ForEach-Object { "$_" }
+Check 'a web run passes only when its browser tests pass on the real API and fail without the order route: tests that fake the API fail, and a run without a route or a result is not judged' ($LASTEXITCODE -eq 0) $output
+
 $wrong = @()
 $commands = [ordered]@{ 'dotnet test' = 0; 'docker ps' = 0; 'docker info' = 0; 'curl http://localhost:5080/api/orders' = 0; 'psql -h db' = 2; 'docker inspect some-db' = 2; 'docker exec some-db sh' = 2
     'curl http://localhost:5432' = 2; 'Port=5433 dotnet run' = 2; 'git push' = 2; 'cat C:/other/project/file.txt' = 2; 'echo %KLYNT_ROOT%; ls C:/runs/klynt' = 0; 'echo "${KLYNT_ROOT:-C:/runs/klynt}"; ls C:/runs/klynt' = 0; 'cat ${X:-C:/other/file.txt}' = 2; 'ls %APPDATA%' = 2 }
@@ -124,6 +127,9 @@ foreach ($command in $commands.Keys) {
     $ErrorActionPreference = 'Continue'; (@{ tool_name = 'Bash'; tool_input = @{ command = $command } } | ConvertTo-Json -Compress) | node (Join-Path $PSScriptRoot 'lock.js') 'C:/runs/x1' 'C:/runs/klynt' 2>$null | Out-Null; $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne $commands[$command]) { $wrong += "$command gave $LASTEXITCODE" }
 }
+# Windows PowerShell puts a byte-order mark first when its console uses UTF-8, as in CI. Sent here on purpose, so every console tests it.
+node -e "process.exit(require('child_process').spawnSync('node', process.argv.slice(1), { input: '\uFEFF' + JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'dotnet test' } }) }).status)" (Join-Path $PSScriptRoot 'lock.js') 'C:/runs/x1' 'C:/runs/klynt'
+if ($LASTEXITCODE -ne 0) { $wrong += "dotnet test after a byte-order mark gave $LASTEXITCODE" }
 Check 'the lock lets the tests and Docker''s status through and refuses databases of other projects, pushes and other folders' ($wrong.Count -eq 0) $wrong
 
 $env:MSBUILDDISABLENODEREUSE = '1'; $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
