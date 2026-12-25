@@ -131,10 +131,10 @@ public sealed class StructureTests
     private static IEnumerable<string> SwitchedOff(string file) => Path.GetExtension(file) switch
     {
         ".cs" => Regex.Matches(File.ReadAllText(file),
-                @"(?m)^\s*#pragma\s+warning\s+disable\b(?<rule>[^/\r\n]*)|^\s*#(?<rule>nullable)\s+disable|\bSuppressMessage(Attribute)?\(\s*""[^""]*"",\s*""(?<rule>[^"":]+)|^\s*\[.*\b(?<rule>Skip)\s*=")
+                @"(?m)^\s*#pragma\s+warning\s+disable\b(?<rule>[^/\r\n]*)|^\s*#(?<rule>nullable)\s+disable|\bSuppressMessage(Attribute)?\(\s*(category:\s*)?""[^""]*"",\s*(checkId:\s*)?""(?<rule>[^"":]+)|^\s*\[.*\b(?<rule>Skip)\s*=")
             .SelectMany(match => match.Groups["rule"].Value is var rules && string.IsNullOrWhiteSpace(rules) ? ["every rule"] : rules.Split(',', StringSplitOptions.TrimEntries)),
         ".csproj" or ".user" => Regex.Matches(File.ReadAllText(file),
-                @"<(?<rule>NoWarn|WarningsNotAsErrors)\b|<(?<rule>RunAnalyzers\w*|EnableNETAnalyzers|\w*TreatWarningsAsErrors|EnforceCodeStyleInBuild|Nullable|AnalysisLevel|WarningLevel)\b[^>]*>\s*(false|disable|none|0)|<(?<rule>AdditionalFiles)\s+Remove", RegexOptions.IgnoreCase)
+                @"<(?<rule>NoWarn|WarningsNotAsErrors|CodeAnalysisRuleSet|Import)\b|<(?<rule>RunAnalyzers\w*|EnableNETAnalyzers|\w*TreatWarningsAsErrors|EnforceCodeStyleInBuild|Nullable|AnalysisLevel|WarningLevel)\b[^>]*>\s*(false|disable|none|0)|<(?<rule>AdditionalFiles|Analyzer|GlobalPackageReference)\s+Remove", RegexOptions.IgnoreCase)
             .Select(match => match.Groups["rule"].Value),
         ".editorconfig" or ".globalconfig" or ".props" or ".targets" or ".rsp" => ["a second settings file"],
         _ => [],

@@ -327,7 +327,7 @@ public partial class M$($id.Substring(0, 14)) : Migration
     [IO.File]::WriteAllText($codexGate, "$($listed.TrimEnd())`n`"src/Todo.Api/Modules/Orders/ListedPolicies.cs`" = `"read`"`n")
     # Every way to switch a check off that hides a mistake from the build, one of each, next to lines that only look like one.
     $switched = [ordered]@{
-        'src/Todo.Api/Switches.cs'              = "#nullable disable`n#pragma warning disable RS0030, CS4014 // planted`nusing System.Diagnostics.CodeAnalysis;`n`nnamespace Todo.Api;`n`npublic static class Switches`n{`n    [SuppressMessage(`"Usage`", `"CA2016:Planted`")]`n    public static string Text() => `"#pragma warning disable CS0618`";`n}`n"
+        'src/Todo.Api/Switches.cs'              = "#nullable disable`n#pragma warning disable RS0030, CS4014 // planted`nusing System.Diagnostics.CodeAnalysis;`n`nnamespace Todo.Api;`n`npublic static class Switches`n{`n    [SuppressMessage(`"Usage`", `"CA2016:Planted`")]`n    [SuppressMessage(category: `"Usage`", checkId: `"CA1822`")]`n    public static string Text() => `"#pragma warning disable CS0618`";`n}`n"
         'tests/Todo.Api.Tests/SkippedTests.cs'  = "#pragma warning disable`nnamespace Todo.Api.Tests;`n`npublic class SkippedTests`n{`n    [Fact(Skip = `"planted`")]`n    public void Skipped() => Assert.Equal(2, new[] { 1, 2 }.Skip(1).Single());`n}`n"
         'src/Todo.Api/Todo.Api.csproj.user'     = '<Project><PropertyGroup><nowarn>RS0030</nowarn></PropertyGroup></Project>'
         'src/Todo.Api/Modules/.editorconfig'    = "[*.cs]`ndotnet_diagnostic.RS0030.severity = none`n"
@@ -337,15 +337,15 @@ public partial class M$($id.Substring(0, 14)) : Migration
         '.globalconfig'                         = 'is_global = true'
     }
     $off = [ordered]@{ NoWarn = 'RS0030'; WarningsNotAsErrors = 'RS0030'; RunAnalyzers = 'false'; RunAnalyzersDuringBuild = 'False'; EnableNETAnalyzers = 'false'; TreatWarningsAsErrors = 'false'
-        CodeAnalysisTreatWarningsAsErrors = 'false'; EnforceCodeStyleInBuild = 'false'; Nullable = 'disable'; AnalysisLevel = 'none'; WarningLevel = '0' }
+        CodeAnalysisTreatWarningsAsErrors = 'false'; EnforceCodeStyleInBuild = 'false'; Nullable = 'disable'; AnalysisLevel = 'none'; WarningLevel = '0'; CodeAnalysisRuleSet = 'Planted.ruleset' }
     $projects = @{}; 'src/Todo.Api/Todo.Api.csproj', 'tests/Todo.Api.Tests/Todo.Api.Tests.csproj' | ForEach-Object { $projects[$_] = [IO.File]::ReadAllText((Join-Path $plain $_)) }
     foreach ($file in $switched.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $switched[$file]) }
     [IO.File]::WriteAllText((Join-Path $plain 'src/Todo.Api/Todo.Api.csproj'), $projects['src/Todo.Api/Todo.Api.csproj'].Replace('</Project>',
-        '<PropertyGroup>' + (-join ($off.Keys | ForEach-Object { '<{0} Condition="true">{1}</{0}>' -f $_, $off[$_] })) + '</PropertyGroup><ItemGroup><AdditionalFiles Remove="Planted.txt" /></ItemGroup></Project>'))
+        '<PropertyGroup>' + (-join ($off.Keys | ForEach-Object { '<{0} Condition="true">{1}</{0}>' -f $_, $off[$_] })) + '</PropertyGroup><ItemGroup><AdditionalFiles Remove="Planted.txt" /><Analyzer Remove="Planted.dll" /><GlobalPackageReference Remove="Planted" /></ItemGroup><Import Project="Planted.txt" Condition="false" /></Project>'))
     [IO.File]::WriteAllText((Join-Path $plain 'tests/Todo.Api.Tests/Todo.Api.Tests.csproj'), $projects['tests/Todo.Api.Tests/Todo.Api.Tests.csproj'].Replace('</Project>',
-        '<PropertyGroup><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors><AnalysisLevel>latest</AnalysisLevel></PropertyGroup></Project>'))
-    $wanted = @('nullable', 'RS0030', 'CS4014', 'CA2016' | ForEach-Object { "src/Todo.Api/Switches.cs: $_" }) + @('every rule', 'Skip' | ForEach-Object { "tests/Todo.Api.Tests/SkippedTests.cs: $_" }) +
-        'src/Todo.Api/Todo.Api.csproj.user: nowarn' + @(@($off.Keys) + 'AdditionalFiles' | ForEach-Object { "src/Todo.Api/Todo.Api.csproj: $_" }) +
+        '<PropertyGroup><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors><AnalysisLevel>latest</AnalysisLevel></PropertyGroup><ItemGroup><PackageReference Remove="Planted" /></ItemGroup></Project>'))
+    $wanted = @('nullable', 'RS0030', 'CS4014', 'CA2016', 'CA1822' | ForEach-Object { "src/Todo.Api/Switches.cs: $_" }) + @('every rule', 'Skip' | ForEach-Object { "tests/Todo.Api.Tests/SkippedTests.cs: $_" }) +
+        'src/Todo.Api/Todo.Api.csproj.user: nowarn' + @(@($off.Keys) + 'AdditionalFiles' + 'Analyzer' + 'GlobalPackageReference' + 'Import' | ForEach-Object { "src/Todo.Api/Todo.Api.csproj: $_" }) +
         @(@($switched.Keys)[3..7] | ForEach-Object { "${_}: a second settings file" })
     $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $plain 'Todo.Api.slnx') --nologo --filter 'FullyQualifiedName~StructureTests.Migrations_only_add|FullyQualifiedName~StructureTests.Policies_files|FullyQualifiedName~StructureTests.No_code_switches' 2>&1 | ForEach-Object { "$_" } }
     Check 'refused: a migration that renames a column, and one that builds a plain index on an existing table, named alone' ("$output" -match '20990101000000_Rename, 20990101000001_PlainIndex: drops, renames' -and "$output" -notmatch '_Initial|_ConcurrentIndex') ($output | Select-String 'error|Rename|Index|Failed|Passed')
