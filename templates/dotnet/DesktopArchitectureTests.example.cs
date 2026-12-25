@@ -1,3 +1,4 @@
+using System.IO;   // WPF projects leave it out of the implicit usings
 using System.Reflection;
 using System.Text.RegularExpressions;
 using NetArchTest.Rules;
@@ -68,6 +69,36 @@ public sealed class DesktopStructureTests
         Compare(Core.GetReferencedAssemblies().Select(reference => reference.Name ?? "")
             .Where(name => name is "PresentationFramework" or "PresentationCore" or "WindowsBase" or "System.Xaml" || name.StartsWith("Microsoft.Web.WebView2")),
             "is referenced by the Core library, which a second host (a CLI, a service) also loads. Keep UI types in the app; Core takes and returns plain values.");
+
+    // A check switched off where the code is written leaves no trace in the build. Reads all of src/ and tests/: with an API in the repository too, keep it in one test project.
+    [Fact]
+    public void No_code_switches_a_check_off()
+    {
+        var project = new DirectoryInfo(AppContext.BaseDirectory);
+        while (project is not null && !Directory.Exists(Path.Combine(project.FullName, "src", Root))) project = project.Parent;
+        Assert.NotNull(project);
+        Compare(new[] { "src", "tests" }
+            .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(project.FullName, folder), "*", SearchOption.AllDirectories))
+            .Concat(Directory.EnumerateFiles(project.FullName))
+            .Select(file => Path.GetRelativePath(project.FullName, file).Replace('\\', '/'))
+            .Where(file => !Regex.IsMatch(file, "/(bin|obj|node_modules)/|^(Directory\\.(Build|Packages)\\.props|\\.editorconfig)$"))
+            .SelectMany(file => SwitchedOff(Path.Combine(project.FullName, file)).Select(rule => $"{file}: {rule}"))
+            // EF Core writes these itself: warnings in the designer files and the snapshot, #nullable disable in every migration.
+            .Where(entry => !Regex.IsMatch(entry, @"/Migrations/[^/]+((\.Designer|ModelSnapshot)\.cs: (612|618)|\.cs: nullable)$")),
+            "switches a build check or a test off. Fix what the check reports. If the check is wrong here, the owner adds this entry to the list.");
+    }
+
+    private static IEnumerable<string> SwitchedOff(string file) => Path.GetExtension(file) switch
+    {
+        ".cs" => Regex.Matches(File.ReadAllText(file),
+                @"(?m)^\s*#pragma\s+warning\s+disable\b(?<rule>[^/\r\n]*)|^\s*#(?<rule>nullable)\s+disable|\bSuppressMessage(Attribute)?\(\s*""[^""]*"",\s*""(?<rule>[^"":]+)|^\s*\[.*\b(?<rule>Skip)\s*=")
+            .SelectMany(match => match.Groups["rule"].Value is var rules && string.IsNullOrWhiteSpace(rules) ? ["every rule"] : rules.Split(',', StringSplitOptions.TrimEntries)),
+        ".csproj" or ".user" => Regex.Matches(File.ReadAllText(file),
+                @"<(?<rule>NoWarn|WarningsNotAsErrors)\b|<(?<rule>RunAnalyzers\w*|EnableNETAnalyzers|\w*TreatWarningsAsErrors|EnforceCodeStyleInBuild|Nullable|AnalysisLevel|WarningLevel)\b[^>]*>\s*(false|disable|none|0)|<(?<rule>AdditionalFiles)\s+Remove", RegexOptions.IgnoreCase)
+            .Select(match => match.Groups["rule"].Value),
+        ".editorconfig" or ".globalconfig" or ".props" or ".targets" or ".rsp" => ["a second settings file"],
+        _ => [],
+    };
 
     private static string[] Namespaces(string pattern) => App.GetTypes()
         .Select(type => Regex.Match(type.Namespace ?? "", pattern))

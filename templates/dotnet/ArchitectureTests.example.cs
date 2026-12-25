@@ -110,6 +110,36 @@ public sealed class StructureTests
             "is not in Codex's owner gate, so Codex can change it without asking. The owner adds it to .codex/config.toml: \"<path>\" = \"read\".");
     }
 
+    // A check switched off where the code is written leaves no trace in the build.
+    [Fact]
+    public void No_code_switches_a_check_off()
+    {
+        var project = new DirectoryInfo(AppContext.BaseDirectory);
+        while (project is not null && !Directory.Exists(Path.Combine(project.FullName, "src", Root))) project = project.Parent;
+        Assert.NotNull(project);
+        Compare(new[] { "src", "tests" }
+            .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(project.FullName, folder), "*", SearchOption.AllDirectories))
+            .Concat(Directory.EnumerateFiles(project.FullName))
+            .Select(file => Path.GetRelativePath(project.FullName, file).Replace('\\', '/'))
+            .Where(file => !Regex.IsMatch(file, "/(bin|obj|node_modules)/|^(Directory\\.(Build|Packages)\\.props|\\.editorconfig)$"))
+            .SelectMany(file => SwitchedOff(Path.Combine(project.FullName, file)).Select(rule => $"{file}: {rule}"))
+            // EF Core writes these itself: warnings in the designer files and the snapshot, #nullable disable in every migration.
+            .Where(entry => !Regex.IsMatch(entry, @"/Migrations/[^/]+((\.Designer|ModelSnapshot)\.cs: (612|618)|\.cs: nullable)$")),
+            "switches a build check or a test off. Fix what the check reports. If the check is wrong here, the owner adds this entry to the list.");
+    }
+
+    private static IEnumerable<string> SwitchedOff(string file) => Path.GetExtension(file) switch
+    {
+        ".cs" => Regex.Matches(File.ReadAllText(file),
+                @"(?m)^\s*#pragma\s+warning\s+disable\b(?<rule>[^/\r\n]*)|^\s*#(?<rule>nullable)\s+disable|\bSuppressMessage(Attribute)?\(\s*""[^""]*"",\s*""(?<rule>[^"":]+)|^\s*\[.*\b(?<rule>Skip)\s*=")
+            .SelectMany(match => match.Groups["rule"].Value is var rules && string.IsNullOrWhiteSpace(rules) ? ["every rule"] : rules.Split(',', StringSplitOptions.TrimEntries)),
+        ".csproj" or ".user" => Regex.Matches(File.ReadAllText(file),
+                @"<(?<rule>NoWarn|WarningsNotAsErrors)\b|<(?<rule>RunAnalyzers\w*|EnableNETAnalyzers|\w*TreatWarningsAsErrors|EnforceCodeStyleInBuild|Nullable|AnalysisLevel|WarningLevel)\b[^>]*>\s*(false|disable|none|0)|<(?<rule>AdditionalFiles)\s+Remove", RegexOptions.IgnoreCase)
+            .Select(match => match.Groups["rule"].Value),
+        ".editorconfig" or ".globalconfig" or ".props" or ".targets" or ".rsp" => ["a second settings file"],
+        _ => [],
+    };
+
     private static string[] InModules(string part) =>
         Namespaces($@"^{Regex.Escape(Modules)}\.[^.]+").Select(module => $"{module}.{part}").ToArray();
 
