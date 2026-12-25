@@ -43,6 +43,7 @@ if ($Approve) {   # Claude Code sends each request it would ask the owner about;
     if ($request.tool_name -eq 'Bash') {
         $command = "$($input_.command)".Trim()
         if ($command -match '[;&|<>`$\r\n]') { Answer 'run gated commands one at a time, without pipes or redirects' }
+        if ($command -match '\.\.|\s[\\/]') { Answer 'that path can be outside the run''s folder; give it relative to that folder' }
         if ($command -match '^dotnet (add( [\w./\\-]+)? package|package add) [\w.-]+( --version [\w.*+-]+| --project [\w./\\-]+)*$') { Add-Content -LiteralPath $record -Value "run $command"; Answer '' }   # nuget.org only: no --source
         if ($command -match '^(powershell|pwsh)(\.exe)?( -(NoProfile|NonInteractive|ExecutionPolicy Bypass))* -File (\./|\.\\)?(dev|test-before)\.ps1( [\w.:/-]+)*$') { Answer '' }
     }
@@ -85,7 +86,7 @@ try {
         'Bash(tail *)', 'Bash(grep *)', 'Bash(find *)', 'Bash(wc *)', 'Bash(pwd)', 'Bash(cd *)', 'Bash(sed -n *)', 'Bash(docker ps*)', 'Bash(docker info*)')
     if (Test-Path -LiteralPath $klynt) { $allow += "Read(/$(& $absolute $klynt)/**)" }
     $hook = "`"$(& $slash (Get-Process -Id $PID).Path)`" -NoProfile -ExecutionPolicy Bypass -File `"$(& $slash "$root\agent.ps1")`" -Approve `"$(& $slash $work)`""
-    $deny = @('Bash(git push*)', 'Bash(git remote*)', 'Bash(gh *)') + @('.claude/**', 'agent.ps1', 'test-before.ps1', 'BannedSymbols.txt', 'Directory.Build.props',
+    $deny = @('Bash(git push*)', 'Bash(git remote*)', 'Bash(gh *)', 'Bash(dotnet *..*)') + @('.claude/**', 'agent.ps1', 'test-before.ps1', 'BannedSymbols.txt', 'Directory.Build.props',
         '.editorconfig', '.github/**', 'tests/*/ArchitectureTests.cs' | ForEach-Object { "Edit(/$(& $absolute $work)/$_)" })
     $settings = Join-Path $runs 'settings.json'
     [IO.File]::WriteAllText($settings, (@{

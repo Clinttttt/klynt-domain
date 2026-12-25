@@ -135,6 +135,10 @@ foreach ($path in $args) {
         'deny a chained gated command'       = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add package X && curl x' } }
         'deny a package from another feed'   = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add package X --source http://x' } }
         'deny package add from another feed' = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet package add X --source http://x' } }
+        'deny a package outside the run (1)'  = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add ../../other package X' } }
+        'deny a package outside the run (2)'  = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet package add X --project ../../other' } }
+        'deny a package outside the run (3)'  = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add /c/other package X' } }
+        'deny a package outside the run (4)'  = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet package add X --project \\server\other' } }
         'deny an unlisted command'           = @{ tool_name = 'Bash'; tool_input = @{ command = 'curl https://example.com' } }
     }
     foreach ($case in $requests.Keys) {
@@ -182,6 +186,8 @@ if ($env:FAKE_NO_DRAFT -and $args -contains '--draft') { [Console]::Error.WriteL
     $agents = @(Get-Content -LiteralPath (Join-Path $fakeBin 'claude.txt')); $gh = @(Get-Content -LiteralPath (Join-Path $fakeBin 'gh.txt'))
     Check 'agent.ps1: "Verdict: merge" opens a ready pull request' ($run.Exit -eq 0 -and $run.Output -match 'Pull request, ready' -and $gh[-1] -notmatch '--draft' -and (& $onGitHub 'agent/check-merge')) ($run.Output, $gh)
     Check 'agent.ps1: both agents run signed out of GitHub; the pull request is opened signed in' ($agents.Count -eq 2 -and -not ($agents | Where-Object { $_ -notmatch "'credential\.helper=' .*no-github-login$" }) -and $gh[-1] -match 'gh=$') $agents
+    $denies = @('settings.json', 'review-settings.json' | ForEach-Object { (Get-Content -Raw -LiteralPath (Join-Path $root ".agent-runs\check-merge\$_") | ConvertFrom-Json).permissions.deny -contains 'Bash(dotnet *..*)' })
+    Check 'agent.ps1: neither agent may run a dotnet command with .. in it, which could change files outside the run''s folder' ($denies.Count -eq 2 -and $denies -notcontains $false) $denies
     $run = & $runAgent 'check-draft' @{ FAKE_FILE = 'src/Fake2.txt' }
     Check 'agent.ps1: a review without a verdict opens a draft' ($run.Exit -eq 0 -and $run.Output -match 'Pull request, draft' -and (Get-Content -LiteralPath (Join-Path $fakeBin 'gh.txt'))[-1] -match '--draft') $run.Output
     $run = & $runAgent 'check-marked' @{ FAKE_FILE = 'src/Fake3.txt'; FAKE_VERDICT = 'Verdict: changes needed'; FAKE_NO_DRAFT = '1' }
