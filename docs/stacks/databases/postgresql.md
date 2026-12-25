@@ -31,7 +31,7 @@ House choices and pitfalls for PostgreSQL. Examples use Npgsql and EF Core; the 
 ## Transactions and concurrency
 
 - The default isolation is Read Committed: two requests can read the same row and the second write silently overwrites the first (lost update). Prevent it with the EF concurrency token (`Property<uint>("Version").IsRowVersion()` in the entity's configuration, which Npgsql maps to `xmin`; its migration adds no column), a conditional `UPDATE ... WHERE status = 'expected'`, or `SELECT ... FOR UPDATE`.
-- Job queues and outbox relays claim rows with `FOR UPDATE SKIP LOCKED`.
+- Job queues and outbox relays claim rows with `FOR UPDATE SKIP LOCKED`. The lock ends at the commit, so a job holds it in the transaction that saves its result; otherwise a second worker can repeat the work ([Large file import](../../architecture/patterns/file-import.md)).
 - Serializable isolation needs a retry of the whole transaction on SQLSTATE `40001`.
 - With EF's `EnableRetryOnFailure`, an explicit transaction runs inside `db.Database.CreateExecutionStrategy().ExecuteAsync(...)`, so a retry repeats all of it; EF throws on a transaction started outside one.
 - Keep transactions short: no HTTP calls, file I/O or user waits inside one.
