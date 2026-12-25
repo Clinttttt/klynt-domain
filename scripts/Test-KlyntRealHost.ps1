@@ -29,7 +29,7 @@ try {
     foreach ($line in [IO.File]::ReadAllLines((Join-Path $state 'settings'))) { $name, $value = $line -split '=', 2; $settings[$name] = $value }
     if ($env:GITHUB_ACTIONS -eq 'true') { $settings.Keys | Where-Object { $_ -like '*PASSWORD' } | ForEach-Object { Write-Output "::add-mask::$($settings[$_])" } }
     $local = "http://localhost:$($settings.API_PORT)"
-    $mode = (Get-Item -LiteralPath $state).UnixMode
+    $mode = (Get-Item -LiteralPath $state -Force).UnixMode   # -Force: Linux hides a folder whose name starts with a dot
     Check 'deploy.ps1 keeps its folder, with the database passwords and backups, to its owner' ($mode -eq 'drwx------') $mode
 
     $output = & $deploy deploy
