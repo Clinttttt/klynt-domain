@@ -1,6 +1,3 @@
-src/Shop.Api/Modules/Orders/Features/Cancel.cs
-src/Shop.Api/Modules/Orders/Features/Create.cs
-src/Shop.Api/Modules/Orders/Features/Get.cs
-src/Shop.Api/Modules/Orders/Domain/OrderErrors.cs
+src/Shop.Api/Modules/Orders/Domain/Orders/OrderErrors.cs
 tests/Shop.Api.Tests/ArchitectureTests.cs
 tests/Shop.Api.Tests/OrderTests.cs

@@ -2,7 +2,7 @@ using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using Shop.Api.Infrastructure.Persistence;
+using Shop.Api.Common.Database;
 
 namespace Shop.Api.Tests;
 
@@ -25,7 +25,7 @@ public sealed class HiddenOrderReference(ApiFactory api) : IClassFixture<ApiFact
         await using var connection = new NpgsqlConnection(Database(db => db.Database.GetConnectionString()));
         await connection.OpenAsync();
         await using var hold = await connection.BeginTransactionAsync();
-        await using (var command = new NpgsqlCommand("LOCK TABLE orders IN SHARE ROW EXCLUSIVE MODE", connection, hold)) await command.ExecuteNonQueryAsync();
+        await using (var command = new NpgsqlCommand("LOCK TABLE orders.orders IN SHARE ROW EXCLUSIVE MODE", connection, hold)) await command.ExecuteNonQueryAsync();
 
         Task<HttpResponseMessage>[] requests = [PlaceAsync(customer, "R-2"), PlaceAsync(customer, "R-2")];
         for (var i = 0; i < 100 && await WaitingAsync(connection, hold) < 2; i++) await Task.Delay(50);

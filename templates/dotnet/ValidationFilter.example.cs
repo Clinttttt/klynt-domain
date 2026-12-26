@@ -1,6 +1,6 @@
 using FluentValidation;
 
-namespace Project.Api.Infrastructure.Http;
+namespace Project.Api.Common.Web;
 
 internal sealed class ValidationFilter<TRequest>(IValidator<TRequest> validator) : IEndpointFilter
 {

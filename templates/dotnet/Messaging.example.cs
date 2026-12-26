@@ -1,9 +1,9 @@
 using FluentValidation;
 using FluentValidation.Results;
 using MediatR;
-using Project.Api.Domain.Common;
+using Project.Api.Common.Domain;
 
-namespace Project.Api.Abstractions.Messaging;
+namespace Project.Api.Common.Messaging;
 
 public interface ICommand : IRequest<Result>;
 public interface ICommand<TResponse> : IRequest<Result<TResponse>>;

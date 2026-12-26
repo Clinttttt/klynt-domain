@@ -1,14 +1,15 @@
-using Project.Api.Abstractions;
-using Project.Api.DependencyInjection;
-using Project.Api.Infrastructure.Http;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Project.Api.Common;
+using Project.Api.Common.Auth;
+using Project.Api.Modules.Accounts;
+using Project.Api.Modules.Orders;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services
-    .AddApplication()
-    .AddPersistence(builder.Configuration)
-    .AddAuthenticationAndAuthorization(builder.Configuration);
+    .AddCommon(builder.Configuration)
+    .AddAccountsModule(builder.Configuration)
+    .AddOrdersModule();
 builder.AddTelemetry();
 
 var app = builder.Build();
@@ -31,7 +32,9 @@ if (app.Environment.IsDevelopment())
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") })
     .AllowAnonymous();
-app.MapEndpoints();
+
+app.MapAccountsEndpoints();
+app.MapOrdersEndpoints();
 app.Run();
 
 public partial class Program;

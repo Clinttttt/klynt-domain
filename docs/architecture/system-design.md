@@ -27,12 +27,12 @@ Fixing a wrong boundary inside one solution is a refactor; across services it is
 
 ## Modules
 
-A module is a business capability (Orders, Billing), not an entity or a table. It starts as a folder, `Modules/Orders`, in the one project ([.NET API](backend/dotnet-api.md)): all modules share one `AppDbContext` and one set of migrations. It becomes a project when the modular monolith row above applies. Then:
+A module is a business capability (Orders, Billing), not an entity or a table. It starts as a folder, `Modules/Orders`, in the one project ([.NET API](backend/dotnet-api.md)): all modules share one `AppDbContext` and one set of migrations, each module has its own schema, and others use only its `Contracts/`. It becomes a project when the modular monolith row above applies. Then:
 
-- One database, one schema per module, one `DbContext` per module that maps only its tables, with its own migrations history table.
-- A `{Module}.PublicApi` project is the only way in: one interface plus request and response records. The implementation is `internal sealed`. Extracting a service later turns that interface into an HTTP client.
-- Inside, it keeps its `Domain`, `Data` and `Features` folders.
-- A module writes only its own tables. Cross-module reads go through the other module's public API; add batch methods to avoid N+1; copy rarely changing data into your own schema through events.
+- One `DbContext` per module that maps only its schema, with its own migrations history table.
+- `Contracts/` becomes a `{Module}.Contracts` project and stays the only way in: one interface plus request and response records. The implementation is `internal sealed`. Extracting a service later turns that interface into an HTTP client.
+- Inside, it keeps its `Domain`, `Database` and `Features` folders.
+- A module writes only its own tables. Cross-module reads go through the other module's contracts; add batch methods to avoid N+1; copy rarely changing data into your own schema through events.
 - One database is not one transaction: a transaction across two `DbContext`s needs one shared connection. Pick consistency by the cost of being wrong: one transaction where a mistake costs money (selling the last item twice), events with an outbox where a retry later is fine (a carrier notification).
 - Architecture tests guard module references. The compiler accepts a "just for today" reference, and agents take the same shortcut.
 - Extract a module only when it needs its own team, release schedule or scaling: first its own host project in the same solution, then HTTP instead of method calls, then a message broker.

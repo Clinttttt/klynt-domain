@@ -2,7 +2,7 @@
 #   .\dev.ps1 start                              database, migrations, API, and two accounts: user and admin
 #   .\dev.ps1 send user POST api/orders '{"reference":"A-1","quantity":2}'
 #                                                one request as user, admin or nobody: the answer, then what the API logged
-#   .\dev.ps1 sql "SELECT * FROM orders"         what is in the database
+#   .\dev.ps1 sql "SELECT * FROM orders.orders"  what is in the database
 #   .\dev.ps1 stop                               removes everything
 # After a code change, start again: it rebuilds and begins with an empty database. Tests can run meanwhile.
 # From Git Bash: powershell -NoProfile -ExecutionPolicy Bypass -File dev.ps1 start
@@ -14,6 +14,7 @@ $project = Join-Path $PSScriptRoot 'src/Project.Api'
 $state = Join-Path $PSScriptRoot '.dev'
 $log = Join-Path $state 'api.log'
 $password = 'throwaway-database-only'
+$jwt = "--Jwt:SecretKey $([guid]::NewGuid().ToString('N') * 2) --Jwt:ExpirationInMinutes 1440"   # a day, so send stays signed in
 
 function Run([scriptblock]$command) {   # a program that fails stops the script
     $ErrorActionPreference = 'Continue'
@@ -58,7 +59,7 @@ switch ($Action) {
         Run { dotnet publish $project --no-build -c Debug -o "$state/app" } | Out-Null   # its own copy, so the tests can rebuild while it runs
         New-Item -ItemType File -Path $log | Out-Null
         # cmd writes the log: with Start-Process -Redirect, the API would keep this script's output open and whoever reads it would wait forever
-        $command = "/c dotnet Project.Api.dll --environment Development --urls http://127.0.0.1:0 --SignInAttemptsPerMinute 1000 --ConnectionStrings:Default $connection > ..\api.log 2>&1"
+        $command = "/c dotnet Project.Api.dll --environment Development --urls http://127.0.0.1:0 --SignInAttemptsPerMinute 1000 $jwt --ConnectionStrings:Default $connection > ..\api.log 2>&1"
         $process = Start-Process cmd $command -WorkingDirectory "$state/app" -WindowStyle Hidden -PassThru
         [IO.File]::WriteAllText("$state/process", "$($process.Id)|$($process.StartTime.Ticks)")
         for ($i = 0; $i -lt 120 -and -not $url; $i++) {
@@ -71,7 +72,7 @@ switch ($Action) {
         foreach ($name in 'user', 'admin') {
             $json = "{""username"":""$name"",""password"":""$password""}"
             Send $name POST api/auth/register $json | Out-Null
-            if ($name -eq 'admin') { Run { docker exec $container psql -qU postgres -c "UPDATE accounts SET role = 'Admin' WHERE username = 'admin'" } | Out-Null }
+            if ($name -eq 'admin') { Run { docker exec $container psql -qU postgres -c "UPDATE accounts.accounts SET role = 'Admin' WHERE username = 'admin'" } | Out-Null }
             $answer = Send $name POST api/auth/login $json
             if ("$answer" -notmatch '^HTTP/\S+ 200') { throw "Could not sign in as ${name}:`n$($answer -join "`n")" }
         }

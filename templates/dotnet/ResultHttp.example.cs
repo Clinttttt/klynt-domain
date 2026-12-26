@@ -2,9 +2,9 @@ using System.Reflection;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Mvc;
-using Project.Api.Domain.Common;
+using Project.Api.Common.Domain;
 
-namespace Project.Api.Infrastructure.Http;
+namespace Project.Api.Common.Web;
 
 public static class ResultHttp
 {

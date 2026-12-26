@@ -1,7 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Project.Api.Infrastructure.Http;
+namespace Project.Api.Common.Web;
 
 [ApiController]
 [Route("api/[controller]")]

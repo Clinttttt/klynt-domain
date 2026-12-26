@@ -1,11 +1,10 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Shop.Api.Abstractions;
-using Shop.Api.Infrastructure.Authentication;
-using Shop.Api.Infrastructure.Http;
-using Shop.Api.Infrastructure.Persistence;
-using Shop.Api.Modules.Orders.Domain;
+using Shop.Api.Common.Auth;
+using Shop.Api.Common.Database;
+using Shop.Api.Common.Web;
+using Shop.Api.Modules.Orders.Domain.Orders;
 
 namespace Shop.Api.Modules.Orders;
 

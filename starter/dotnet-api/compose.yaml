@@ -1,4 +1,4 @@
-# The production-like stack that deploy.ps1 runs: the API image, PostgreSQL and a telemetry dashboard, with data and sign-in keys in volumes.
+# The production-like stack that deploy.ps1 runs: the API image, PostgreSQL and a telemetry dashboard, with data and CSRF keys in volumes.
 services:
   db:
     image: postgres:18-alpine
@@ -24,15 +24,16 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       # Its own role reads and writes rows only: it cannot change the schema or run programs on the database server.
       ConnectionStrings__Default: Host=db;Database=${DB_NAME:-postgres};Username=api;Password=${API_DB_PASSWORD}
+      Jwt__SecretKey: ${JWT_SECRET_KEY:?run .\deploy.ps1}   # signs the access tokens; a new key signs everyone out until they refresh
       OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
       # Published on 127.0.0.1 only, so outside requests come through a proxy on the host (Caddy, a tunnel): the sign-in limit
       # counts the client's address from X-Forwarded-For, the last entry only, which the proxy adds and a client cannot set.
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
     env_file:
-      - path: ./.deploy/load.env   # deploy.ps1 load raises the sign-in limit while k6 sends everything from one address
+      - path: ./.deploy/load.env   # deploy.ps1 load raises the sign-in limit and the token's lifetime for k6
         required: false
     volumes:
-      - home:/home/app   # the sign-in keys live in ~/.aspnet; without this volume every deploy signs everyone out
+      - home:/home/app   # the CSRF keys live in ~/.aspnet; without this volume, a deploy makes open pages' CSRF tokens wrong
     ports:
       - 127.0.0.1:${API_PORT:-8080}:8080
     depends_on:

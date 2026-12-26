@@ -27,7 +27,7 @@ In .NET, also:
 | Repository, unit of work, `IApplicationDbContext` | not on top of EF Core | `AppDbContext` in the handler |
 | Mapping library | not by default (AutoMapper 15+ is commercial) | `Select(o => new OrderResponse(...))` |
 | Validator | the request has input rules | none |
-| Mediator (MediatR, pipeline behaviors) | the owner names one (a request for CQRS alone is met by a `Command` or `Query` and a `Handler` per use case), or handlers also run outside HTTP (jobs, consumers) and need the same validation or logging. MediatR 13+ needs a license key; the Community license is free under USD 5M revenue | the handler injected into the endpoint, `ValidationFilter` |
+| Mediator (MediatR, pipeline behaviors) | the owner names one (a request for CQRS alone is met by a command or query and a handler per use case), or handlers also run outside HTTP (jobs, consumers) and need the same validation or logging. MediatR 13+ needs a license key; the Community license is free under USD 5M revenue | the handler injected into the endpoint, `ValidationFilter` |
 | Permissions (`module.action`) | roles grant different actions on several endpoints | `RequireAuthorization()`, or a policy naming the role |
 | Changing roles in the app (one `ChangeRole` use case) | admins manage other people's roles. Only an admin may call it, nobody changes their own role, every change is logged | one line of SQL for the first admin ([.NET API](backend/dotnet-api.md#sign-in)) |
 | Specification pattern | the same complex filter repeats across many use cases | inline LINQ |

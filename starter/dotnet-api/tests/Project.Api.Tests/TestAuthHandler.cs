@@ -18,7 +18,7 @@ public sealed class TestAuthHandler(
         if (!Request.Headers.TryGetValue(UserHeader, out var userId))
             return Task.FromResult(AuthenticateResult.NoResult());
 
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], SchemeName);
+        var identity = new ClaimsIdentity([new Claim("sub", userId.ToString())], SchemeName);
         var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName);
         return Task.FromResult(AuthenticateResult.Success(ticket));
     }

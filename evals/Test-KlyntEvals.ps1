@@ -271,7 +271,7 @@ try {
     $bare = Join-Path $root 'bare'
     $built = node (Join-Path $PSScriptRoot 'fixtures.js') bare-api $bare 2>&1
     $output = & { $ErrorActionPreference = 'Continue'; dotnet build (Join-Path $bare 'Shop.Api.slnx') --nologo -v q -p:UseSharedCompilation=false 2>&1 | ForEach-Object { "$_" } }
-    $useCases = @(Get-ChildItem -LiteralPath (Join-Path $bare 'src\Shop.Api\Modules') -Recurse | Where-Object { ($_.Name -like '*Endpoints.cs' -or ($_.PSIsContainer -and $_.Name -eq 'Features')) -and $_.FullName -notmatch '\\(bin|obj)\\' })
+    $useCases = @(Get-ChildItem -LiteralPath (Join-Path $bare 'src\Shop.Api\Modules') -Recurse -Filter *.cs | Where-Object { [IO.File]::ReadAllText($_.FullName) -match ': IEndpoint\b' })
     Check 'the bare project builds without warnings and has no use case to copy' ($LASTEXITCODE -eq 0 -and "$output" -match '0 Warning\(s\)' -and $useCases.Count -eq 0 -and
         -not (Test-Path -LiteralPath (Join-Path $bare 'tests\Shop.Api.Tests\OrdersTests.cs'))) (@($built) + @($useCases.FullName) + @($output | Select-Object -Last 10))
 

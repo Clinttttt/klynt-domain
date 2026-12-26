@@ -18,7 +18,7 @@ House choices and pitfalls that differ from what a model writes by default. Read
 ## ASP.NET Core
 
 - Endpoints stay thin (Code structure).
-- Validation: input shape in the use case's FluentValidation `Validator` (Code structure, Placement rules), business rules in the domain, uniqueness and relations in the database; each catches what the others cannot. `ValidationBehavior` and `ValidationFilter` replace the unsupported `FluentValidation.AspNetCore` auto-validation package.
+- Validation: input shape in the use case's FluentValidation validator (Code structure, Placement rules), business rules in the domain, uniqueness and relations in the database; each catches what the others cannot. `ValidationBehavior` and `ValidationFilter` replace the unsupported `FluentValidation.AspNetCore` auto-validation package.
 - Errors leave as ProblemDetails. Responses carry the error code and a safe message, never exception text or stack traces.
 - Authorization: `RequireAuthorization(policy)` on the endpoint plus an owner or tenant filter in the handler. Authentication proves identity, not access to this record.
 - Pass the endpoint's `CancellationToken` into every async call.
@@ -38,7 +38,7 @@ House choices and pitfalls that differ from what a model writes by default. Read
 
 - `DbContext` and anything holding it are scoped. A singleton holding a scoped service is a bug; `ValidateScopes` and `ValidateOnBuild` (on in Development) catch it at startup.
 - A `BackgroundService` creates a scope per unit of work through `IServiceScopeFactory`.
-- Assembly scans register the repeating parts once: `AddEndpoints(assembly)`, `AddValidatorsFromAssembly(assembly, includeInternalTypes: true)`, and the mediator's handlers. Without a mediator, one scan registers every class named `Handler` (the starter's `ApplicationServices`). Other interfaces follow the Code structure triggers.
+- Assembly scans register the repeating parts once per module: `AddUseCases(typeof(OrdersModule))` for handlers and validators, `MapEndpoints(typeof(OrdersModule))` for endpoints, and the mediator's own scan when there is one. Other interfaces follow the Code structure triggers.
 
 ## Async and concurrency
 
@@ -63,7 +63,7 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 app.UseStatusCodePages();
 ```
 
-- The starter's `GlobalExceptionHandler : IExceptionHandler` in `Infrastructure/Http/` turns `DbUpdateConcurrencyException` into a 409. Extend it only to translate another specific exception. Since .NET 10 the middleware no longer logs an exception that a handler handles, so the handler logs it.
+- The starter's `GlobalExceptionHandler : IExceptionHandler` in `Common/Web/` turns `DbUpdateConcurrencyException` into a 409. Extend it only to translate another specific exception. Since .NET 10 the middleware no longer logs an exception that a handler handles, so the handler logs it.
 - Catch only to recover, translate or add context.
 
 ## Security
@@ -71,8 +71,8 @@ app.UseStatusCodePages();
 - Secrets live in user-secrets locally (`dotnet user-secrets set ConnectionStrings:Default "Host=localhost;Database=..."`) and a secret store when deployed; never in `appsettings.json`, code, logs or docs.
 - Every query returning user data filters by owner or tenant in the handler. Test the cross-user case: user A asks for user B's id and gets 404.
 - Passwords through ASP.NET Core Identity or `PasswordHasher<T>`, encryption through the Data Protection API; hand-written crypto is never acceptable.
-- Sign-in: the starter's cookie sign-in, or tokens from an identity provider; the API never issues its own JWTs ([.NET API](../../architecture/backend/dotnet-api.md#sign-in)).
-- Permissions (trigger: Code structure): one class maps each role to `module.action` permissions and each endpoint requires one (`templates/dotnet/Permissions.example.cs`).
+- Sign-in: the starter's JWT and refresh token in HttpOnly cookies, or an identity provider ([.NET API](../../architecture/backend/dotnet-api.md#sign-in)).
+- Permissions (trigger: Code structure): each module's `Permissions.cs` maps roles to `module.action` permissions and each endpoint requires one (`Permissions.example.cs` and `PermissionAuthorization.example.cs` in `templates/dotnet/`).
 - Raw SQL through `FromSql($"... {id}")` (parameterized). String concatenation into SQL is an injection bug; the starter's build refuses the `...Raw` methods that allow it.
 
 ## Testing

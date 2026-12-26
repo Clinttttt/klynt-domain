@@ -26,7 +26,11 @@ function Native([scriptblock]$command) { $ErrorActionPreference = 'Continue'; & 
 function Get-FreePort { $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $listener.Start(); $listener.LocalEndpoint.Port; $listener.Stop() }
 function Status([string]$url, [string]$json, [string]$cookies) {   # the HTTP status of one request from this PC
     $options = @('-s', '-o', 'NUL', '-w', '%{http_code}', $url)
-    if ($cookies) { $options += '-b', $cookies, '-c', $cookies }
+    if ($cookies) {
+        $options += '-b', $cookies, '-c', $cookies
+        $token = if (Test-Path -LiteralPath $cookies) { [regex]::Match([IO.File]::ReadAllText($cookies), 'XSRF-TOKEN\s+(\S+)').Groups[1].Value }
+        if ($token) { $options += '-H', "X-XSRF-TOKEN: $token" }
+    }
     if ($json) { $json | & curl.exe @options -H 'Content-Type: application/json' --data-binary '@-' } else { & curl.exe @options }
 }
 function Deploy([string]$commit) {   # deploys a commit of the clone with that commit's deploy.ps1; returns the image tag
@@ -50,7 +54,6 @@ function Attempts([string]$client, [int]$count) {   # failed sign-ins through th
         Native { $json | docker exec -i $client curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary '@-' http://proxy/api/auth/login }
     }
 }
-function Sql([string]$query) { Native { docker compose @files exec -T db psql -U postgres -At -c $query } }
 function Burst {   # 150 users call /health/ready, which opens a database connection, for 20 seconds; returns the failed share in %
     $output = Native { $burst | docker run --rm -i --network $network grafana/k6 run --quiet - }
     $script:statuses = ([regex]::Matches("$output", '\{ status:(\d+) \}\.*:\s*(\d+)') | ForEach-Object { "$($_.Groups[1].Value): $($_.Groups[2].Value)" }) -join ', '
@@ -83,15 +86,15 @@ try {
     $env:IMAGE = $image; $env:API2_PORT = Get-FreePort; $env:PROXY_PORT = Get-FreePort
     $files += '-f', "$PSScriptRoot\two-servers.yaml"
 
-    # Sign-in keys in shared storage: a sign-in on server 1 works on server 2.
+    # CSRF keys in shared storage: someone who signed in on server 1 can change something on server 2.
     Up @{ API2_HOME = 'home2' }
     $cookies = "$work\keys.cookies"; $user = '{"username":"rehearsal_keys","password":"rehearsal-password-1"}'
     $null = Status "http://localhost:$env:API_PORT/api/auth/register" $user $cookies
     $login = Status "http://localhost:$env:API_PORT/api/auth/login" $user $cookies
-    $ownKeys = Status "http://localhost:$env:API2_PORT/api/auth/session" '' $cookies
+    $ownKeys = Status "http://localhost:$env:API2_PORT/api/auth/logout" '{}' $cookies
     Up @{ API2_HOME = 'home' }
-    $sharedKeys = Status "http://localhost:$env:API2_PORT/api/auth/session" '' $cookies
-    Check 'shared keys: signed in on server 1, server 2 answers 200 (with its own keys: 401)' ($login -eq '200' -and $ownKeys -eq '401' -and $sharedKeys -eq '200') "login $login, own keys $ownKeys, shared keys $sharedKeys"
+    $sharedKeys = Status "http://localhost:$env:API2_PORT/api/auth/logout" '{}' $cookies
+    Check 'shared keys: signed in on server 1, a change on server 2 answers 204 (with its own keys: 400)' ($login -eq '200' -and $ownKeys -eq '400' -and $sharedKeys -eq '204') "login $login, own keys $ownKeys, shared keys $sharedKeys"
 
     # Forwarded headers, and limits counted per server. Two client containers have two addresses.
     foreach ($client in $clients) { Native { docker run -d --name $client --network $network --entrypoint sleep curlimages/curl 900 } | Out-Null }
@@ -103,24 +106,16 @@ try {
     $a = @(Attempts $clients[0] 7); $b = @(Attempts $clients[1] 1)
     Check 'without forwarded headers, every client shares the proxy''s limit (the failure the check catches)' ($b[0] -eq '429') "A: $($a -join ' '); B: $($b -join ' ')"
 
-    # Background jobs: the session cleanup runs on both servers at once and still deletes everything, without errors.
-    Up @{ FORWARDED = 'true'; SIGN_IN_LIMIT = '30' }
-    $null = Sql "INSERT INTO account_sessions (id, account_id, expires_at) SELECT gen_random_uuid(), a.id, now() - interval '1 day' FROM accounts a, generate_series(1, 5000) WHERE a.username = 'smoke_check'"
-    $expired = Sql 'SELECT count(*) FROM account_sessions WHERE expires_at <= now()'
-    Up @{ CLEANUP_INTERVAL = '00:00:20' } -Restart
-    Start-Sleep -Seconds 30   # the first cleanup runs one interval after each server starts
-    $left = Sql 'SELECT count(*) FROM account_sessions WHERE expires_at <= now()'
-    $warnings = foreach ($server in 'api', 'api2') { Native { docker logs "$name-$server-1" } | Select-String 'Deleting expired sessions failed' }
-    Check 'jobs on 2 servers: both clean up at once, all 5000 expired sessions go, no errors' ("$expired".Trim() -eq '5000' -and "$left".Trim() -eq '0' -and -not $warnings) "before $expired, after $left, warnings: $warnings"
+    Up @{ FORWARDED = 'true'; SIGN_IN_LIMIT = '30' }   # back to the defaults for the checks below
 
     # Two versions at once, as during a rolling deploy: HEAD on server 1, the older commit on server 2, on HEAD's schema.
     if ($olderTag) {
         Up @{ API2_TAG = $olderTag } @('api2')
         $cookies = "$work\versions.cookies"; $user = '{"username":"rehearsal_versions","password":"rehearsal-password-1"}'
         $register = Status "http://localhost:$env:API_PORT/api/auth/register" $user $cookies   # HEAD writes the account
-        $login = Status "http://localhost:$env:API2_PORT/api/auth/login" $user $cookies         # the older commit reads it and writes a session
-        $session = Status "http://localhost:$env:API_PORT/api/auth/session" '' $cookies         # HEAD reads that session
-        Check "two versions: HEAD ($env:TAG) and $olderTag serve side by side on HEAD's schema and read each other's rows" ($register -eq '201' -and $login -eq '200' -and $session -eq '200') "register on HEAD $register, login on $olderTag $login, session on HEAD $session"
+        $login = Status "http://localhost:$env:API2_PORT/api/auth/login" $user $cookies         # the older commit reads it and writes a refresh token
+        $session = Status "http://localhost:$env:API_PORT/api/auth/refresh" '{}' $cookies       # HEAD reads that token
+        Check "two versions: HEAD ($env:TAG) and $olderTag serve side by side on HEAD's schema and read each other's rows" ($register -eq '201' -and $login -eq '200' -and $session -eq '200') "register on HEAD $register, login on $olderTag $login, refresh on HEAD $session"
         $rollback = Native { & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File "$work\deploy.ps1" rollback }
         $session = Status "http://localhost:$env:API_PORT/api/auth/session" '' $cookies
         Check "rollback with 2 servers: both on $olderTag, still on HEAD's schema, and the sign-in still works" ("$rollback" -match "Rolled back to $olderTag" -and $session -eq '200') "rollback: $rollback; session $session"
@@ -144,7 +139,7 @@ try {
     $ErrorActionPreference = 'Continue'
     if ($Keep) { "Kept $work. To remove it: docker compose -f `"$work\compose.yaml`" -f `"$PSScriptRoot\two-servers.yaml`" down -v, then delete the folder." }
     elseif ($files) {
-        if (-not $env:DB_PASSWORD) { $env:DB_PASSWORD = 'unused' }
+        foreach ($key in 'DB_PASSWORD', 'JWT_SECRET_KEY') { if (-not (Test-Path "env:$key")) { Set-Item "env:$key" 'unused' } }   # compose stops without them
         foreach ($client in $clients) { docker rm -f $client *> $null }
         docker compose @files down -v --remove-orphans *> $null
         foreach ($tag in $built) { if ($before -notcontains $tag) { docker rmi "${image}:$tag" *> $null } }   # only the tags this run added

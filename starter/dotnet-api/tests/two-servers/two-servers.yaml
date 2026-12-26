@@ -12,7 +12,7 @@ x-server: &server
   ASPNETCORE_ENVIRONMENT: Production
   ASPNETCORE_FORWARDEDHEADERS_ENABLED: ${FORWARDED:-true}
   SignInAttemptsPerMinute: ${SIGN_IN_LIMIT:-30}
-  SessionCleanupInterval: ${CLEANUP_INTERVAL:-01:00:00}
+  Jwt__SecretKey: ${JWT_SECRET_KEY:?set by rehearse.ps1}
   ConnectionStrings__Default: Host=db;Database=postgres;Username=api;Password=${API_DB_PASSWORD};Maximum Pool Size=${POOL:-100}
 services:
   db:
@@ -23,7 +23,7 @@ services:
     image: ${IMAGE:-app}:${API2_TAG:-${TAG:-none}}
     environment: *server
     volumes:
-      - ${API2_HOME:-home}:/home/app   # home2 gives server 2 its own sign-in keys: the failure the first check must catch
+      - ${API2_HOME:-home}:/home/app   # home2 gives server 2 its own CSRF keys: the failure the first check must catch
     ports:
       - 127.0.0.1:${API2_PORT:?set by rehearse.ps1}:8080
     depends_on:

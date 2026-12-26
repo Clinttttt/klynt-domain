@@ -39,18 +39,18 @@ A known peak date (a sale, a launch, enrollment) is the one reason to prepare ea
 | Sign-in burst or attack | 429 on sign-in, CPU high, many failed sign-ins | an edge limit (proxy or firewall) on `/api/auth/*` | keep the in-app limits; add MFA if `project.md` requires it | the edge limit, once hosting is chosen |
 | Sudden spike | requests far over normal | let autoscale add servers; shed or queue the expensive work | queue the work (202 and a worker) | the spike test; for a known date, step 7 before it |
 | Steady growth | the monthly comparison with the targets | none needed yet | the next step in the order of moves | compare the signals with `project.md` every month |
-| Tables that keep growing | table size climbs month after month | delete what retention allows, in batches | a cleanup job like `ExpiredSessionCleanup`, then partitioning by time | a retention rule in `project.md` for each growing table |
+| Tables that keep growing | table size climbs month after month | delete what retention allows, in batches | a timed cleanup job, then partitioning by time | a retention rule in `project.md` for each growing table |
 | Database restart or failover | `/health/ready` fails on every server at once; 5xx with SQLSTATE 57P01 or connection errors | wait: commands retry for about 4 seconds, then fail fast until the database is back | zone-redundant high availability when the uptime target needs it | the database restart row in the second-server checklist |
 | A server is down | `/health/ready` fails; requests fail | restart it, or move traffic to the others | at least 2 servers when the uptime target needs it | the uptime target sets the minimum number of servers |
 | Data loss | missing or wrong rows | stop writes to the damaged data | point-in-time restore to a new server, then copy back what was lost | `deploy.ps1 restore-test`, and a recovery time recorded against Data loss |
 
 ## Before the second server
 
-The starter is set up for one server. Before a second one runs, each item passes its check. With `-Delivery`, `tests\two-servers\rehearse.ps1` runs every check on this PC: two servers behind a proxy on one database.
+The starter is set up for one server. Before a second one runs, each item passes its check. With `-Delivery`, `tests\two-servers\rehearse.ps1` runs every check except background jobs, which the starter has none of, on this PC: two servers behind a proxy on one database.
 
 | Item | Check |
 | --- | --- |
-| Sign-in keys in shared storage ([.NET API](backend/dotnet-api.md), Sign-in) | sign in on server 1, then call server 2: 200, not 401 |
+| Data Protection (CSRF) keys in shared storage, and one `Jwt:SecretKey` ([.NET API](backend/dotnet-api.md), Sign-in) | sign in on server 1, then change something on server 2: no 400 or 401 |
 | Forwarded headers | the sign-in limit counts the client's address, not the proxy's |
 | Rate limits count per server | the effective limit is noted (per server times servers), or the limit moves to the edge; `SignInFailures` too |
 | Pool budget | the sum of `Max Pool Size` across servers stays below `max_connections`, with room for migrations and admin |

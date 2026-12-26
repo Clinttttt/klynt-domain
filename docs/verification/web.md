@@ -9,6 +9,6 @@ Three to six journeys run in a real browser against the real API and database. T
   - `proxy.conf.example.mjs` as `proxy.conf.mjs` (Angular; Vite proxies in `vite.config.ts`);
   - `journeys.spec.example.ts` as `e2e/journeys.spec.ts`, rewritten for the project's journeys.
   Add `@playwright/test` as a dev dependency and the script `"e2e": "powershell -NoProfile -ExecutionPolicy Bypass -File ../dev.ps1 start && playwright test"`.
-- **How it runs:** `npm run e2e` starts the API on a new throwaway database with the accounts `user` and `admin`, then Playwright starts the dev server. The dev server proxies `/api` to that API, so the browser sees one origin and the sign-in cookie works. `..\dev.ps1 stop` removes both afterwards.
+- **How it runs:** `npm run e2e` starts the API on a new throwaway database with the accounts `user` and `admin`, then Playwright starts the dev server. The dev server proxies `/api` to that API, so the browser sees one origin and the sign-in cookies work. `..\dev.ps1 stop` removes both afterwards.
 - **Browser:** the config uses the installed Chrome (`channel: 'chrome'`), so a Playwright update downloads nothing. Without Chrome, delete that line and run `npx playwright install chromium`.
 - A journey that cannot find a control by its role and label has found an accessibility bug: fix the label, not the selector.

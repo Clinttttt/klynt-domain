@@ -9,7 +9,7 @@
 #                               it compares row counts with the live database, so run it while nothing writes
 #   .\deploy.ps1 load [-Rate 50] [-Spike | -Soak]
 #                               k6 load test from tests/load/load.js; compare the result with the Scale targets in .klynt/project.md
-#   .\deploy.ps1 stop           stops the containers; data and sign-in keys stay in their volumes
+#   .\deploy.ps1 stop           stops the containers; data and CSRF keys stay in their volumes
 # Migrations must only add (columns, tables, indexes), so the previous version still runs after a rollback; the architecture tests fail on one that does not.
 param(
     [Parameter(Mandatory)][ValidateSet('deploy', 'rollback', 'status', 'backup', 'restore-test', 'load', 'stop')][string]$Action,
@@ -37,14 +37,14 @@ function Invoke-Sql([string]$database, [string]$sql) { Run { $sql | docker compo
 function Read-State([string]$name) { $file = Join-Path $state $name; if (Test-Path -LiteralPath $file) { [IO.File]::ReadAllText($file).Trim() } }
 function Write-State([string]$name, [string]$value) { [IO.File]::WriteAllText((Join-Path $state $name), $value) }
 function Get-FreePort { $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $listener.Start(); $listener.LocalEndpoint.Port; $listener.Stop() }
-function Initialize {   # the first run picks passwords and free ports; later runs reuse them and add any that a newer deploy.ps1 needs
+function Initialize {   # the first run picks secrets and free ports; later runs reuse them and add any that a newer deploy.ps1 needs
     New-Item -ItemType Directory -Force -Path $state | Out-Null
     if (-not $onWindows) { chmod 700 $state }   # it holds the database passwords and the backups
     $settings = Join-Path $state 'settings'
     $values = [ordered]@{}
     if (Test-Path -LiteralPath $settings) { foreach ($line in [IO.File]::ReadAllLines($settings)) { $name, $value = $line -split '=', 2; $values[$name] = $value } }
-    foreach ($name in 'DB_PASSWORD', 'API_DB_PASSWORD', 'SMOKE_PASSWORD') {
-        if (-not $values[$name]) { $bytes = New-Object byte[] 18; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $values[$name] = -join ($bytes | ForEach-Object { $_.ToString('x2') }) }
+    foreach ($name in 'DB_PASSWORD', 'API_DB_PASSWORD', 'SMOKE_PASSWORD', 'JWT_SECRET_KEY') {
+        if (-not $values[$name]) { $bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $values[$name] = -join ($bytes | ForEach-Object { $_.ToString('x2') }) }
     }
     foreach ($name in 'API_PORT', 'DASHBOARD_PORT') { if (-not $values[$name]) { $values[$name] = Get-FreePort } }
     [IO.File]::WriteAllLines($settings, [string[]]@($values.Keys | ForEach-Object { "$_=$($values[$_])" }))
@@ -71,12 +71,15 @@ function Switch-To([string]$tag) {   # replaces the API container and waits unti
     Run { docker compose -f $compose up -d --no-deps api } | Out-Null
     Wait-Ready
 }
-function Grant-ApiRole {   # the API's own role reads and writes rows; every deploy repeats the grants, so new tables are covered
+function Grant-ApiRole {   # the API's own role reads and writes rows; every deploy repeats the grants, so new modules and tables are covered
     Invoke-Sql 'postgres' @"
 DO `$`$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'api') THEN CREATE ROLE api LOGIN; END IF; END `$`$;
 ALTER ROLE api PASSWORD '$env:API_DB_PASSWORD';
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO api;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO api;
+DO `$`$ DECLARE module text; BEGIN
+  FOR module IN SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\_%' AND nspname <> 'information_schema' LOOP
+    EXECUTE format('GRANT USAGE ON SCHEMA %1`$I TO api; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %1`$I TO api; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %1`$I TO api', module);
+  END LOOP;
+END `$`$;
 REVOKE ALL ON "__EFMigrationsHistory" FROM api;
 "@ | Out-Null
 }
@@ -140,8 +143,8 @@ switch ($Action) {
         if (-not $env:TAG) { throw 'Nothing is deployed yet.' }
         $clock = [Diagnostics.Stopwatch]::StartNew()
         $counts = @'
-SELECT string_agg(format('%s=%s', table_name, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM public.%I', table_name), false, true, '')))[1]), ' ' ORDER BY table_name)
-FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE';
+SELECT string_agg(format('%s.%s=%s', table_schema, table_name, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]), ' ' ORDER BY table_schema, table_name)
+FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema') AND table_type = 'BASE TABLE';
 SELECT string_agg(migration_id, ' ' ORDER BY migration_id) FROM "__EFMigrationsHistory";
 '@
         try {
@@ -173,7 +176,7 @@ SELECT string_agg(migration_id, ' ' ORDER BY migration_id) FROM "__EFMigrationsH
     'load' {   # seed realistic data first when the requests read lists
         if (-not $env:TAG) { throw 'Nothing is deployed yet.' }
         $scenario = if ($Spike) { 'spike' } elseif ($Soak) { 'soak' } else { 'capacity' }
-        [IO.File]::WriteAllText((Join-Path $state 'load.env'), "SignInAttemptsPerMinute=1000000`n")   # k6 sends everything from one address
+        [IO.File]::WriteAllText((Join-Path $state 'load.env'), "SignInAttemptsPerMinute=1000000`nJwt__ExpirationInMinutes=1440`n")   # k6 sends everything from one address, and signs in once
         try {
             Switch-To $env:TAG
             # k6 shares the API container's network, so no port forwarder sits between them: Docker Desktop's drops connections under load
@@ -187,5 +190,5 @@ SELECT string_agg(migration_id, ' ' ORDER BY migration_id) FROM "__EFMigrationsH
         }
         exit $exit
     }
-    'stop' { Run { docker compose -f $compose down } | Out-Null; 'Stopped. Data and sign-in keys stay in their volumes; docker compose down -v removes them.' }
+    'stop' { Run { docker compose -f $compose down } | Out-Null; 'Stopped. Data and CSRF keys stay in their volumes; docker compose down -v removes them.' }
 }

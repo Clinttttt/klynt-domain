@@ -2,11 +2,10 @@
   "permissions": {
     "ask": [
       "Edit(/src/Project.Api/Modules/Accounts/**)",
+      "Edit(/src/Project.Api/Modules/*/Permissions.cs)",
       "Edit(/src/Project.Api/Modules/**/*Policies.cs)",
-      "Edit(/src/Project.Api/Infrastructure/Authentication/**)",
-      "Edit(/src/Project.Api/Infrastructure/Http/Csrf.cs)",
-      "Edit(/src/Project.Api/DependencyInjection/AuthenticationServices.cs)",
-      "Edit(/src/Project.Api/Infrastructure/Persistence/Migrations/**)",
+      "Edit(/src/Project.Api/Common/Auth/**)",
+      "Edit(/src/Project.Api/Common/Database/Migrations/**)",
       "Edit(/Directory.Build.props)",
       "Edit(/Directory.Packages.props)",
       "Edit(/BannedSymbols.txt)",

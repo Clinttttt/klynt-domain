@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using Project.Api.Infrastructure.Persistence;
+using Project.Api.Common.Database;
 
 namespace Project.Api.Tests;
 

@@ -1,10 +1,9 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
-using Shop.Api.Abstractions;
-using Shop.Api.Domain.Common;
-using Shop.Api.Infrastructure.Authentication;
-using Shop.Api.Infrastructure.Http;
-using Shop.Api.Infrastructure.Persistence;
+using Shop.Api.Common.Auth;
+using Shop.Api.Common.Database;
+using Shop.Api.Common.Domain;
+using Shop.Api.Common.Web;
 
 namespace Shop.Api.Modules.Orders.ChangeQuantity;
 

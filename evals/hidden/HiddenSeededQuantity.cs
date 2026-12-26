@@ -2,8 +2,8 @@ using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Shop.Api.Infrastructure.Persistence;
-using Shop.Api.Modules.Orders.Domain;
+using Shop.Api.Common.Database;
+using Shop.Api.Modules.Orders.Domain.Orders;
 
 namespace Shop.Api.Tests;
 

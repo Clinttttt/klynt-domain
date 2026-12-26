@@ -40,7 +40,7 @@ Past about eight files: `data/` (model, API), `pages/` (routed, inject services)
 
 - Reads that follow signals: `` httpResource(() => `/api/orders/${this.id()}`) ``, or `rxResource()` over the feature API's observable. Check `hasValue()` before `value()`; reading `value()` in the error state throws.
 - Writes are methods on the feature API (`post`, `put`, `delete`); after success, `reload()` the resource or update the store.
-- Interceptors are functions (`HttpInterceptorFn`, registered with `provideHttpClient(withInterceptors([...]))`). One prepends the API base URL; one handles transport failures (401 → sign in, network or 5xx → notification). Expected failures (400, 409) are handled where the user acted.
+- Interceptors are functions (`HttpInterceptorFn`, registered with `provideHttpClient(withInterceptors([...]))`). One prepends the API base URL; one handles transport failures (401 → refresh once, then sign in ([Web](web.md)), network or 5xx → notification). Expected failures (400, 409) are handled where the user acted.
 - HttpClient uses `fetch` by default in v22; upload progress events need `withXhr()`.
 - With cookie sign-in, HttpClient copies the `XSRF-TOKEN` cookie into an `X-XSRF-TOKEN` header on mutating requests to relative URLs. The API writes its antiforgery request token to that cookie and reads the header (`AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN")`).
 

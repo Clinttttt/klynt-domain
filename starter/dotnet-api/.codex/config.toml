@@ -9,13 +9,11 @@ default_permissions = "owner-gate"
 description = "Write the project; ask the owner before sign-in, migrations, packages, checks, CI and releases."
 extends = ":workspace"   # keeps .git, .agents and .codex read-only
 
-# Exact files and whole folders only, no wildcards: add each new module's policies file by name.
+# Exact files and whole folders only, no wildcards: add each new module's Permissions.cs or policies file by name.
 [permissions.owner-gate.filesystem.":workspace_roots"]
 "src/Project.Api/Modules/Accounts" = "read"
-"src/Project.Api/Infrastructure/Authentication" = "read"
-"src/Project.Api/Infrastructure/Http/Csrf.cs" = "read"
-"src/Project.Api/DependencyInjection/AuthenticationServices.cs" = "read"
-"src/Project.Api/Infrastructure/Persistence/Migrations" = "read"
+"src/Project.Api/Common/Auth" = "read"
+"src/Project.Api/Common/Database/Migrations" = "read"
 "Directory.Build.props" = "read"
 "Directory.Packages.props" = "read"
 "BannedSymbols.txt" = "read"

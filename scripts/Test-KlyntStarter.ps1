@@ -52,7 +52,7 @@ try {
     & (Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $plain | Out-Null
     if ($plantedNew) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
     Check 'the starter copy skips what its gitignore lists, such as .deploy/' (-not (Test-Path -LiteralPath (Join-Path $root '.deploy')) -and -not (Test-Path -LiteralPath (Join-Path $plain '.deploy'))) (Get-ChildItem -Force $root)
-    $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load', 'tests\two-servers', '.klynt\incidents.md', 'src\Todo.Api\DependencyInjection\TelemetryServices.cs'
+    $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load', 'tests\two-servers', '.klynt\incidents.md', 'src\Todo.Api\Common\TelemetryServices.cs'
     Check 'without -Delivery: no CI, Dependabot, deploy, load tests, second-server rehearsal, incident log or telemetry' (-not ($extras | Where-Object { Test-Path -LiteralPath (Join-Path $plain $_) })) $extras
     $telemetry = 'src\Todo.Api\Program.cs', 'src\Todo.Api\Todo.Api.csproj', 'Directory.Packages.props' | Where-Object { (Get-Content -Raw (Join-Path $plain $_)) -match 'OpenTelemetry|AddTelemetry' }
     Check 'without -Delivery: no OpenTelemetry package or call' (-not $telemetry -and ($telemetry = 'src\Todo.Api\Program.cs', 'Directory.Packages.props' | Where-Object { (Get-Content -Raw (Join-Path $root $_)) -match 'AddTelemetry|OpenTelemetry\.Extensions\.Hosting' }).Count -eq 2) $telemetry
@@ -62,13 +62,13 @@ try {
     $output = Build
     Check 'a new project builds clean' ($LASTEXITCODE -eq 0) ($output | Select-String ': error ')
     $gate = Get-Content -Raw (Join-Path $root '.claude\settings.json') | ConvertFrom-Json
-    Check 'the owner gate names this project''s paths' ($gate.permissions.ask -contains 'Edit(/src/Todo.Api/Infrastructure/Persistence/Migrations/**)') $gate
+    Check 'the owner gate names this project''s paths' ($gate.permissions.ask -contains 'Edit(/src/Todo.Api/Common/Database/Migrations/**)') $gate
 
-    # The same gate for Codex. It takes no wildcards (an architecture test covers *Policies.cs, below) and protects .codex by itself.
+    # The same gate for Codex. It takes no wildcards (an architecture test covers Permissions.cs and *Policies.cs, below) and protects .codex by itself.
     $claudePaths = @($gate.permissions.ask | ForEach-Object { if ($_ -match '^Edit\(/(.+?)(/\*\*)?\)$') { $Matches[1] } } | Where-Object { $_ -notmatch '\*|^\.codex$' })
     $codexPaths = @([regex]::Matches((Get-Content -Raw (Join-Path $root '.codex\config.toml')), '(?m)^"(.+)" = "read"') | ForEach-Object { $_.Groups[1].Value })
     $difference = Compare-Object $claudePaths $codexPaths
-    Check 'the owner gates of Claude Code and Codex protect the same paths, apart from the *Policies.cs wildcard' (-not $difference -and $codexPaths.Count -gt 10) $difference
+    Check 'the owner gates of Claude Code and Codex protect the same paths, apart from the wildcards' (-not $difference -and $codexPaths.Count -gt 10) $difference
     Check 'both gates protect the whole .claude folder, since another settings file there could change Claude Code''s gate' ($claudePaths -contains '.claude' -and $codexPaths -contains '.claude') $codexPaths
     $codex = Get-Command codex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($codex) {
@@ -105,9 +105,9 @@ foreach ($path in $args) {
                 if ("$decision" -ne $commands[$command]) { "$command -> '$decision', not '$($commands[$command])'" }
             })
             Check 'Codex asks before every command that Claude Code''s gate names, and not before others' (-not $wrong -and $commands.Count -gt 6) $wrong
-            $file = Join-Path $plain '.codex\config.toml'; [IO.File]::WriteAllText($file, ((Get-Content -Raw $file) -replace '(?m)^"src/Todo\.Api/Infrastructure/Http/Csrf\.cs".*\r?\n', ''))
-            $output = Invoke-Codex $plain sandbox '--' powershell -NoProfile -ExecutionPolicy Bypass -File $probe 'src/Todo.Api/Infrastructure/Http/Csrf.cs' 'Directory.Packages.props' 'Renamed.props'
-            Check 'a path missing from Codex''s gate shows up as writable, and a gated file that is gone as missing' (($output -join '|') -eq 'WRITE src/Todo.Api/Infrastructure/Http/Csrf.cs|REFUSED Directory.Packages.props|MISSING Renamed.props') $output
+            $file = Join-Path $plain '.codex\config.toml'; [IO.File]::WriteAllText($file, ((Get-Content -Raw $file) -replace '(?m)^"src/Todo\.Api/Common/Auth".*\r?\n', ''))
+            $output = Invoke-Codex $plain sandbox '--' powershell -NoProfile -ExecutionPolicy Bypass -File $probe 'src/Todo.Api/Common/Auth' 'Directory.Packages.props' 'Renamed.props'
+            Check 'a path missing from Codex''s gate shows up as writable, and a gated file that is gone as missing' (($output -join '|') -eq 'WRITE src/Todo.Api/Common/Auth|REFUSED Directory.Packages.props|MISSING Renamed.props') $output
         } finally { $env:CODEX_HOME = $before }
     } else { Write-Output 'NOT RUN: the owner gate on Codex itself (codex is not installed)' }
 
@@ -115,7 +115,7 @@ foreach ($path in $args) {
     $work = Join-Path $root '.agent-runs\check\work'
     New-Item -ItemType Directory -Force -Path $work | Out-Null
     $requests = [ordered]@{
-        'allow a migration edit in the run'  = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\src\Todo.Api\Infrastructure\Persistence\Migrations\1_A.cs" } }
+        'allow a migration edit in the run'  = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\src\Todo.Api\Common\Database\Migrations\1_A.cs" } }
         'allow dotnet add'                   = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add src/Todo.Api package Humanizer' } }
         'allow dotnet package add'           = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet package add Humanizer --project src/Todo.Api --version 3.0.1' } }
         'allow test-before.ps1'              = @{ tool_name = 'Bash'; tool_input = @{ command = 'powershell -NoProfile -ExecutionPolicy Bypass -File test-before.ps1' } }
@@ -147,7 +147,7 @@ foreach ($path in $args) {
         Check "agent.ps1 hook: $case" ($behavior -eq ($case -split ' ')[0]) $answer
     }
     $record = Get-Content -LiteralPath (Join-Path $root '.agent-runs\check\approved.txt')
-    Check 'agent.ps1 hook: records only the gated steps it approved' (($record -join '|') -eq 'edit src/Todo.Api/Infrastructure/Persistence/Migrations/1_A.cs|run dotnet add src/Todo.Api package Humanizer|run dotnet package add Humanizer --project src/Todo.Api --version 3.0.1') $record
+    Check 'agent.ps1 hook: records only the gated steps it approved' (($record -join '|') -eq 'edit src/Todo.Api/Common/Database/Migrations/1_A.cs|run dotnet add src/Todo.Api package Humanizer|run dotnet package add Humanizer --project src/Todo.Api --version 3.0.1') $record
     Remove-Item -Recurse -Force -LiteralPath (Join-Path $root '.agent-runs')
 
     # agent.ps1 starts only from a branch that matches its upstream; the refusal comes before any agent runs.
@@ -210,9 +210,10 @@ if ($env:FAKE_NO_DRAFT -and $args -contains '--draft') { [Console]::Error.WriteL
     # The C# templates the generator does not copy: built in this project with a test of who holds a permission, then taken out again.
     $templates = Join-Path $PSScriptRoot '..\templates\dotnet'
     $added = [ordered]@{
-        'Permissions.example.cs'       = 'src\Todo.Api\Infrastructure\Authentication\Permissions.cs'
-        'Messaging.example.cs'         = 'src\Todo.Api\Abstractions\Messaging\Messaging.cs'
-        'ApiBaseController.example.cs' = 'src\Todo.Api\Infrastructure\Http\ApiBaseController.cs'
+        'PermissionAuthorization.example.cs' = 'src\Todo.Api\Common\Auth\PermissionAuthorization.cs'
+        'Permissions.example.cs'             = 'src\Todo.Api\Modules\Orders\Permissions.cs'
+        'Messaging.example.cs'               = 'src\Todo.Api\Common\Messaging\Messaging.cs'
+        'ApiBaseController.example.cs'       = 'src\Todo.Api\Common\Web\ApiBaseController.cs'
     }
     $unbuilt = 'DesktopArchitectureTests.example.cs', 'DesktopSmokeTest.example.cs'   # they need a WPF app
     $names = @(Get-ChildItem -LiteralPath $templates -Filter *.cs | ForEach-Object { $_.Name })
@@ -234,7 +235,8 @@ if ($env:FAKE_NO_DRAFT -and $args -contains '--draft') { [Console]::Error.WriteL
     [IO.File]::WriteAllText($permissionTests, @'
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
-using Todo.Api.Infrastructure.Authentication;
+using Todo.Api.Common.Auth;
+using Todo.Api.Modules.Orders;
 
 namespace Todo.Api.Tests;
 
@@ -248,14 +250,15 @@ public sealed class PermissionTests
     public async Task Only_a_role_that_holds_the_permission_may_update(string roleType, string role, bool allowed)
     {
         var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(roleType, role)], "Test", ClaimTypes.Name, roleType));
-        var context = new AuthorizationHandlerContext([new PermissionAuthorizeAttribute(Permissions.OrdersUpdate)], user, resource: null);
-        await new PermissionAuthorizationHandler().HandleAsync(context);
+        var context = new AuthorizationHandlerContext([new PermissionAuthorizeAttribute(Permissions.Update)], user, resource: null);
+        await new PermissionAuthorizationHandler(Permissions.ByRole).HandleAsync(context);
         Assert.Equal(allowed, context.HasSucceeded);
     }
 }
 '@)
-    $packages = Join-Path $root 'Directory.Packages.props'; $project = Join-Path $root 'src\Todo.Api\Todo.Api.csproj'
-    $before = @{ $packages = [IO.File]::ReadAllText($packages); $project = [IO.File]::ReadAllText($project) }
+    $packages = Join-Path $root 'Directory.Packages.props'; $project = Join-Path $root 'src\Todo.Api\Todo.Api.csproj'; $rootGate = Join-Path $root '.codex\config.toml'
+    $before = @{ $packages = [IO.File]::ReadAllText($packages); $project = [IO.File]::ReadAllText($project); $rootGate = [IO.File]::ReadAllText($rootGate) }
+    [IO.File]::WriteAllText($rootGate, "$($before[$rootGate].TrimEnd())`n`"src/Todo.Api/Modules/Orders/Permissions.cs`" = `"read`"`n")
     [IO.File]::WriteAllText($packages, $before[$packages].Replace('</Project>', '<ItemGroup><PackageVersion Include="MediatR" Version="12.5.0" /></ItemGroup></Project>'))   # the last version without a license key
     [IO.File]::WriteAllText($project, $before[$project].Replace('</Project>', '<ItemGroup><PackageReference Include="MediatR" /></ItemGroup></Project>'))
     $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $root 'Todo.Api.slnx') --nologo --logger 'console;verbosity=normal' --filter 'FullyQualifiedName~PermissionTests|FullyQualifiedName~StructureTests' 2>&1 | ForEach-Object { "$_" } }
@@ -269,7 +272,7 @@ public sealed class PermissionTests
     foreach ($arguments in @('init', '-q'), @('add', '-A'), @('-c', 'user.name=klynt-test', '-c', 'user.email=klynt-test@example.invalid', 'commit', '-qm', 'Start')) {
         $ErrorActionPreference = 'Continue'; & git -C $plain @arguments 2>&1 | Out-Null; $ErrorActionPreference = 'Stop'
     }
-    $order = Join-Path $plain 'src\Todo.Api\Modules\Orders\Domain\Order.cs'
+    $order = Join-Path $plain 'src\Todo.Api\Modules\Orders\Domain\Orders\Order.cs'
     [IO.File]::WriteAllText($order, [IO.File]::ReadAllText($order).Replace('Reference = reference,', 'Reference = reference.Trim(),').Replace(
         '    public Result Cancel(', "    public bool IsOpen => Status == OrderStatus.Placed;`n`n    public Result Cancel("))
     $orderTests = Join-Path $plain 'tests\Todo.Api.Tests\OrderTests.cs'
@@ -299,18 +302,18 @@ public sealed class PermissionTests
 
     # A migration that renames a column breaks the previous version after a rollback, and a plain index on an existing table blocks
     # its writes while it builds. The architecture tests must name both, and not the concurrent index or the first migration.
-    $migrations = Join-Path $plain 'src\Todo.Api\Infrastructure\Persistence\Migrations'
+    $migrations = Join-Path $plain 'src\Todo.Api\Common\Database\Migrations'
     $migrationCases = [ordered]@{
-        '20990101000000_Rename'          = 'migrationBuilder.RenameColumn(name: "reference", table: "orders", newName: "code")'
-        '20990101000001_PlainIndex'      = 'migrationBuilder.CreateIndex(name: "ix_orders_quantity", table: "orders", column: "quantity")'
-        '20990101000002_ConcurrentIndex' = 'migrationBuilder.CreateIndex(name: "ix_orders_status", table: "orders", column: "status").Annotation("Npgsql:CreatedConcurrently", true)'
+        '20990101000000_Rename'          = 'migrationBuilder.RenameColumn(name: "reference", schema: "orders", table: "orders", newName: "code")'
+        '20990101000001_PlainIndex'      = 'migrationBuilder.CreateIndex(name: "ix_orders_quantity", schema: "orders", table: "orders", column: "quantity")'
+        '20990101000002_ConcurrentIndex' = 'migrationBuilder.CreateIndex(name: "ix_orders_status", schema: "orders", table: "orders", column: "status").Annotation("Npgsql:CreatedConcurrently", true)'
     }
     foreach ($id in $migrationCases.Keys) {
         [IO.File]::WriteAllText((Join-Path $migrations "$id.cs"), @"
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
-namespace Todo.Api.Infrastructure.Persistence.Migrations;
+namespace Todo.Api.Common.Database.Migrations;
 
 [DbContext(typeof(AppDbContext))]
 [Migration("$id")]
@@ -320,13 +323,12 @@ public partial class M$($id.Substring(0, 14)) : Migration
 }
 "@)
     }
-    # Three new policies files: one unlisted, one listed by name, one inside a listed folder.
-    $modules = Join-Path $plain 'src\Todo.Api\Modules'; $policies = 'Orders\Shared\OrderPolicies.cs', 'Orders\Shared\ListedPolicies.cs', 'Accounts\Shared\AccountPolicies.cs' | ForEach-Object { Join-Path $modules $_ }
+    # Four new files that decide who may do what: two unlisted, one listed by name, one inside a listed folder.
+    $modules = Join-Path $plain 'src\Todo.Api\Modules'; $policies = 'Orders\Permissions.cs', 'Orders\Features\Orders\OrderPolicies.cs', 'Orders\Features\Orders\ListedPolicies.cs', 'Accounts\Features\Authentication\AccountPolicies.cs' | ForEach-Object { Join-Path $modules $_ }
     $codexGate = Join-Path $plain '.codex\config.toml'; $listed = [IO.File]::ReadAllText($codexGate)
-    New-Item -ItemType Directory -Path (Join-Path $modules 'Orders\Shared') | Out-Null
     foreach ($file in $policies) { [IO.File]::WriteAllText($file, "namespace Todo.Api;`n") }
-    [IO.File]::WriteAllText($codexGate, "$($listed.TrimEnd())`n`"src/Todo.Api/Modules/Orders/Shared/ListedPolicies.cs`" = `"read`"`n")
-    # A folder no module has, one of each kind of comment next to text that only looks like one, and two services that start by themselves in a use case.
+    [IO.File]::WriteAllText($codexGate, "$($listed.TrimEnd())`n`"src/Todo.Api/Modules/Orders/Features/Orders/ListedPolicies.cs`" = `"read`"`n")
+    # A folder no module has, one of each kind of comment next to text that only looks like one, and one break of each boundary between modules next to an allowed use.
     $misplaced = [ordered]@{
         'src/Todo.Api/Modules/Orders/Helpers/Planted.cs' = @'
 // line
@@ -350,24 +352,34 @@ internal static class Planted
     public static int Divide(int a, int b) => a / b / 2;
 }
 '@
-        'src/Todo.Api/Modules/Orders/Features/PlantedJob.cs' = @'
-namespace Todo.Api.Modules.Orders.Features.PlantedJob;
+        'src/Todo.Api/Modules/Orders/Features/Orders/PlantedUses.cs' = @'
+namespace Todo.Api.Modules.Orders.Features.Orders;
 
-internal sealed class Timed : BackgroundService
+internal sealed class UsesAnotherModule
 {
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.CompletedTask;
+    public Type Entity => typeof(Accounts.Domain.Accounts.Account);
 }
 
-internal sealed class Direct : IHostedService
+internal sealed class UsesAnotherModulesRoot
 {
-    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Type Module => typeof(Accounts.AccountsModule);
+}
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+internal sealed class UsesContracts
+{
+    public Type Roles => typeof(Accounts.Contracts.Roles);
+}
+
+internal sealed class PlantedHandler(CancelOrderHandler other)
+{
+    public object Handle() => other;
 }
 '@
+        'src/Todo.Api/Modules/Orders/Contracts/PlantedContract.cs' = "namespace Todo.Api.Modules.Orders.Contracts;`n`ninternal sealed record PlantedContract(Domain.Orders.Order Order);`n"
+        'src/Todo.Api/Common/Web/PlantedCommon.cs' = "namespace Todo.Api.Common.Web;`n`ninternal sealed class PlantedCommon`n{`n    public Type Role => typeof(Modules.Accounts.Contracts.Roles);`n}`n"
         'src/Todo.Api/Modules/Orders/Loose.cs' = "namespace Todo.Api.Modules.Orders;`n"
     }
-    New-Item -ItemType Directory -Path (Join-Path $modules 'Orders\Helpers') | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $modules 'Orders\Helpers'), (Join-Path $modules 'Orders\Contracts') | Out-Null
     foreach ($file in $misplaced.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $misplaced[$file]) }
     # Every known way to switch a check off that hides a mistake from the build, one of each, next to lines that only look like one.
     $switched = [ordered]@{
@@ -391,9 +403,10 @@ internal sealed class Direct : IHostedService
     $wanted = @('nullable', 'RS0030', 'CS4014', 'CA2016', 'CA1822', 'CA1305' | ForEach-Object { "src/Todo.Api/Switches.cs: $_" }) + @('every rule', 'Skip' | ForEach-Object { "tests/Todo.Api.Tests/SkippedTests.cs: $_" }) +
         'src/Todo.Api/Todo.Api.csproj.user: nowarn' + @(@($off.Keys) + 'AdditionalFiles' + 'Analyzer' + 'GlobalPackageReference' + 'Import' | ForEach-Object { "src/Todo.Api/Todo.Api.csproj: $_" }) +
         @(@($switched.Keys)[3..7] | ForEach-Object { "${_}: a second settings file" })
-    $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $plain 'Todo.Api.slnx') --nologo --filter 'FullyQualifiedName~StructureTests.Migrations_only_add|FullyQualifiedName~StructureTests.Policies_files|FullyQualifiedName~StructureTests.No_code_switches|FullyQualifiedName~StructureTests.Modules_have|FullyQualifiedName~StructureTests.Hosted_services|FullyQualifiedName~StructureTests.Code_has' 2>&1 | ForEach-Object { "$_" } }
+    $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $plain 'Todo.Api.slnx') --nologo --filter 'FullyQualifiedName~StructureTests.Migrations_only_add|FullyQualifiedName~StructureTests.Permission_and_policy|FullyQualifiedName~StructureTests.No_code_switches|FullyQualifiedName~StructureTests.Modules_have|FullyQualifiedName~StructureTests.Modules_use|FullyQualifiedName~StructureTests.Contracts_show|FullyQualifiedName~StructureTests.Common_does|FullyQualifiedName~StructureTests.Handlers_do_not_call|FullyQualifiedName~StructureTests.Code_has' 2>&1 | ForEach-Object { "$_" } }
     Check 'refused: a migration that renames a column, and one that builds a plain index on an existing table, named alone' ("$output" -match '20990101000000_Rename, 20990101000001_PlainIndex: drops, renames' -and "$output" -notmatch '_Initial|_ConcurrentIndex') ($output | Select-String 'error|Rename|Index|Failed|Passed')
-    Check 'refused: a policies file that Codex''s gate does not list, named alone' ("$output" -match 'src/Todo\.Api/Modules/Orders/Shared/OrderPolicies\.cs: is not in Codex' -and "$output" -notmatch 'ListedPolicies|AccountPolicies') ($output | Select-String 'error|Policies|Failed|Passed')
+    $named = @($output | ForEach-Object { if ($_ -match '^\s*(src/.+): is not in Codex') { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
+    Check 'refused: a permissions and a policies file that Codex''s gate does not list, named alone' (($named -join '|') -eq 'src/Todo.Api/Modules/Orders/Features/Orders/OrderPolicies.cs|src/Todo.Api/Modules/Orders/Permissions.cs') ($named, ($output | Select-String 'error|Policies|Failed|Passed'))
     $named = @($output | ForEach-Object { if ($_ -match '^\s*(src/.+): switches a build check or a test off') { $Matches[1] -split ', ' } } | Select-Object -Unique)
     $difference = @(Compare-Object $wanted $named | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
     Check 'refused: every known way to switch a build check or a test off, each named with its file, and nothing else' ($difference.Count -eq 0) ($difference, ($output | Select-String 'error|switches a build check'))
@@ -401,14 +414,22 @@ internal sealed class Direct : IHostedService
     $named = @($output | ForEach-Object { if ($_ -match '^\s*(src/.+): is a comment') { $Matches[1] -split ', (?=src/|tests/)' } } | Select-Object -Unique)
     $difference = @(Compare-Object $wanted $named | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
     Check 'refused: every kind of comment, each named with its file, and no text that only looks like one' ($difference.Count -eq 0) ($difference, ($output | Select-String 'error|is a comment'))
-    $named = @($output | ForEach-Object { if ($_ -match '^\s*(src/.+): is outside a module''s five folders') { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
-    Check 'refused: a file loose in a module and one in a folder of its own, named alone' (($named -join '|') -eq 'src/Todo.Api/Modules/Orders/Helpers/Planted.cs|src/Todo.Api/Modules/Orders/Loose.cs') ($named, ($output | Select-String 'error|five folders'))
-    $named = @($output | ForEach-Object { if ($_ -match '^\s*(Todo\.Api\..+): starts by itself') { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
-    Check 'refused: two services that start by themselves in a use case, named alone' (($named -join '|') -eq 'Todo.Api.Modules.Orders.Features.PlantedJob.Direct|Todo.Api.Modules.Orders.Features.PlantedJob.Timed') ($named, ($output | Select-String 'error|starts by itself'))
-    foreach ($file in $misplaced.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; Remove-Item -LiteralPath (Join-Path $modules 'Orders\Helpers')
+    $named = @($output | ForEach-Object { if ($_ -match '^\s*(src/.+): is outside a module''s layout') { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
+    Check 'refused: a file loose in a module and one in a folder of its own, named alone' (($named -join '|') -eq 'src/Todo.Api/Modules/Orders/Helpers/Planted.cs|src/Todo.Api/Modules/Orders/Loose.cs') ($named, ($output | Select-String 'error|module''s layout'))
+    $boundaries = [ordered]@{
+        'uses the inside of another module' = 'Todo.Api.Modules.Orders.Features.Orders.UsesAnotherModule|Todo.Api.Modules.Orders.Features.Orders.UsesAnotherModulesRoot'
+        'is a contract that uses an entity' = 'Todo.Api.Modules.Orders.Contracts.PlantedContract'
+        'uses a module\. Common'            = 'Todo.Api.Common.Web.PlantedCommon'
+        'calls another use case'            = 'Todo.Api.Modules.Orders.Features.Orders.PlantedHandler'
+    }
+    foreach ($broken in $boundaries.Keys) {
+        $named = @($output | ForEach-Object { if ($_ -match "^\s*(Todo\.Api\..+): $broken") { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
+        Check "refused: a type that $($broken -replace '\\', ''), named alone" (($named -join '|') -eq $boundaries[$broken]) ($named, ($output | Select-String "error|$broken"))
+    }
+    foreach ($file in $misplaced.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; Remove-Item -LiteralPath (Join-Path $modules 'Orders\Helpers'), (Join-Path $modules 'Orders\Contracts')
     foreach ($file in $switched.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; foreach ($file in $projects.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $projects[$file]) }
     foreach ($id in $migrationCases.Keys) { Remove-Item -LiteralPath (Join-Path $migrations "$id.cs") }
-    foreach ($file in $policies) { Remove-Item -LiteralPath $file }; Remove-Item -LiteralPath (Join-Path $modules 'Orders\Shared'); [IO.File]::WriteAllText($codexGate, $listed)
+    foreach ($file in $policies) { Remove-Item -LiteralPath $file }; [IO.File]::WriteAllText($codexGate, $listed)
 
     # CI: a pull request that weakens its own test-before.ps1 is still judged by the base branch's copy.
     $step = "`$ErrorActionPreference = 'stop'`n" + ((((Get-Content -Raw (Join-Path $root '.github\workflows\test.yml')) -split 'run: \|\r?\n')[1] -split '\r?\n' | ForEach-Object { $_ -replace '^ {10}', '' }) -join "`n")   # as GitHub runs a pwsh step
@@ -427,7 +448,7 @@ internal sealed class Direct : IHostedService
         Check 'dev.ps1 starts the API' ($LASTEXITCODE -eq 0) $output
         $output = & $dev send user POST api/orders '{"reference":"A-1","quantity":2}'
         Check 'dev.ps1 sends a signed-in request and shows its SQL' ("$output" -match '^HTTP/\S+ 201' -and "$output" -match 'INSERT INTO orders') $output
-        $output = & $dev sql 'SELECT reference FROM orders'
+        $output = & $dev sql 'SELECT reference FROM orders.orders'
         Check 'dev.ps1 reads the database' ("$output" -match 'A-1') $output
         $output = & (Join-Path $root 'deploy.ps1') deploy
         Check 'deploy.ps1 deploys and passes its smoke test' ($LASTEXITCODE -eq 0) $output
@@ -435,24 +456,24 @@ internal sealed class Direct : IHostedService
         $sql = { param([string]$user, [string]$command) $ErrorActionPreference = 'Continue'
             $password = if ($user -eq 'api') { $env:API_DB_PASSWORD } else { $env:DB_PASSWORD }
             & docker compose -f (Join-Path $root 'compose.yaml') exec -T -e "PGPASSWORD=$password" db psql -h localhost -U $user -d postgres -At -c $command 2>&1 | ForEach-Object { "$_" } }
-        $create = & $sql api 'CREATE TABLE planted (id int)'; $program = & $sql api "COPY orders FROM PROGRAM 'id'"
+        $create = & $sql api 'CREATE TABLE planted (id int)'; $program = & $sql api "COPY orders.orders FROM PROGRAM 'id'"
         Check 'the API''s database role cannot change the schema or run a program on the server' ("$create" -match 'permission denied for schema public' -and "$program" -match 'pg_execute_server_program') ($create, $program)
         $output = & (Join-Path $root 'deploy.ps1') backup
         Check 'deploy.ps1 backup writes a dump' ($LASTEXITCODE -eq 0 -and (Get-ChildItem -LiteralPath (Join-Path $root '.deploy\backups') -Filter '*.dump')) $output
         $output = & (Join-Path $root 'deploy.ps1') restore-test
         Check 'deploy.ps1 restore-test restores it, finds the same rows, and passes the smoke test on it' ($LASTEXITCODE -eq 0 -and "$output" -match 'the smoke test passes' -and -not (& $sql postgres "SELECT 1 FROM pg_database WHERE datname = 'restore_test'")) $output
-        $smoke = & $sql postgres "SELECT username FROM accounts WHERE username LIKE 'smoke%'"
+        $smoke = & $sql postgres "SELECT username FROM accounts.accounts WHERE username LIKE 'smoke%'"
         Check 'the smoke test signs in as one fixed account, so deploys leave no extra accounts' ("$smoke" -eq 'smoke_check') $smoke
         $current = [IO.File]::ReadAllText((Join-Path $root '.deploy\current'))
         $output = & { $ErrorActionPreference = 'Continue'; & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tests\two-servers\rehearse.ps1') 2>&1 | ForEach-Object { "$_" } }
-        $exit = $LASTEXITCODE; $left = & $sql postgres "SELECT count(*) FROM accounts WHERE username LIKE 'rehearsal%'"
+        $exit = $LASTEXITCODE; $left = & $sql postgres "SELECT count(*) FROM accounts.accounts WHERE username LIKE 'rehearsal%'"
         Check 'the second-server rehearsal passes every check, on a clone that leaves this deploy alone' ($exit -eq 0 -and "$output" -match 'SUMMARY: all passed' -and "$output" -notmatch 'NOT RUN' -and "$left" -eq '0' -and [IO.File]::ReadAllText((Join-Path $root '.deploy\current')) -eq $current) ($output, "rehearsal accounts in this deploy: $left")
     } else { Write-Output 'NOT RUN: dev.ps1 and deploy.ps1 (no Linux containers: Docker is off, or this is a Windows runner)' }
 } finally {
     if (Test-Path -LiteralPath $dev) { & $dev stop }
     if (Test-Path -LiteralPath (Join-Path $root '.deploy')) {   # its containers, volumes and image
         $ErrorActionPreference = 'Continue'   # docker reports progress on stderr
-        $env:DB_PASSWORD = 'unused'; docker compose -f (Join-Path $root 'compose.yaml') down -v *> $null
+        $env:DB_PASSWORD = $env:JWT_SECRET_KEY = 'unused'; docker compose -f (Join-Path $root 'compose.yaml') down -v *> $null
         docker images todo.api -q | ForEach-Object { docker rmi -f $_ *> $null }
     }
     if ($plantedNew -and (Test-Path -LiteralPath (Split-Path $planted))) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }

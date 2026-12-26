@@ -27,7 +27,7 @@ Correctness rules for work that crosses a process, a transaction or time. Defaul
 Use when an event must not be lost after its state change commits.
 
 - Write the state change and the outbox row in the same transaction.
-- A background relay (`BackgroundService` in a `Background/` folder, one DI scope per batch) reads unsent rows, publishes, then marks them sent. A crash between publish and mark produces a duplicate, so consumers deduplicate by message id.
+- A background relay (`BackgroundService`, one DI scope per batch) reads unsent rows, publishes, then marks them sent. A crash between publish and mark produces a duplicate, so consumers deduplicate by message id.
 - With several relays, claim rows with `FOR UPDATE SKIP LOCKED` (PostgreSQL) or a claim column.
 - Bound retries, alert on rows stuck unsent, delete sent rows on a schedule.
 

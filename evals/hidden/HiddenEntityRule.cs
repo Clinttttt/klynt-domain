@@ -1,6 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using Shop.Api.Modules.Orders.Domain;
+using Shop.Api.Modules.Orders.Domain.Orders;
 
 namespace Shop.Api.Tests;
 
