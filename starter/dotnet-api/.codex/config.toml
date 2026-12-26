@@ -11,8 +11,9 @@ extends = ":workspace"   # keeps .git, .agents and .codex read-only
 
 # Exact files and whole folders only, no wildcards: add each new module's Permissions.cs or policies file by name.
 [permissions.owner-gate.filesystem.":workspace_roots"]
-"src/Project.Api/Modules/Accounts" = "read"
+"src/Project.Api/Modules/Users" = "read"
 "src/Project.Api/Common/Auth" = "read"
+"src/Project.Api/Common/Web/RateLimiting.cs" = "read"
 "src/Project.Api/Common/Database/Migrations" = "read"
 "Directory.Build.props" = "read"
 "Directory.Packages.props" = "read"

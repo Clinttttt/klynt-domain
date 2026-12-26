@@ -23,4 +23,4 @@ Sign-in and roles, authorization policies, migrations (editing, applying, removi
 
 - A second agent reviews only the changes made by `agent.ps1` runs.
 - Signing out ends the refresh token, and a role change applies at the next refresh; an access token already issued keeps working until it expires, 15 minutes at most.
-- `SignInFailures` counts in each server's memory, so each extra server allows 5 more failed sign-ins per username.
+- `FailedLogins` counts in each server's memory, so each extra server allows 5 more failed sign-ins per username.

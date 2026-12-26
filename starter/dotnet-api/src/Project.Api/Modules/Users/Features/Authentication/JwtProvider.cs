@@ -5,15 +5,15 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Project.Api.Common.Auth;
-using Project.Api.Modules.Accounts.Domain.Accounts;
+using Project.Api.Modules.Users.Domain.Users;
 
-namespace Project.Api.Modules.Accounts.Features.Authentication;
+namespace Project.Api.Modules.Users.Features.Authentication;
 
 internal sealed class JwtProvider(IOptions<JwtOptions> options, TimeProvider clock)
 {
     private readonly JwtOptions jwt = options.Value;
 
-    public string CreateToken(Account account)
+    public string CreateToken(User user)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SecretKey));
         var now = clock.GetUtcNow().UtcDateTime;
@@ -24,9 +24,9 @@ internal sealed class JwtProvider(IOptions<JwtOptions> options, TimeProvider clo
             Audience = jwt.Audience,
             Subject = new ClaimsIdentity(
             [
-                new Claim("sub", account.Id.ToString()),
-                new Claim("name", account.Username),
-                new Claim("role", account.Role),
+                new Claim("sub", user.Id.ToString()),
+                new Claim("name", user.Username),
+                new Claim("role", user.Role),
             ]),
             IssuedAt = now,
             NotBefore = now,

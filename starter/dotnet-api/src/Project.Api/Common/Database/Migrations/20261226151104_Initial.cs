@@ -12,26 +12,10 @@ namespace Project.Api.Common.Database.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "accounts");
-
-            migrationBuilder.EnsureSchema(
                 name: "orders");
 
-            migrationBuilder.CreateTable(
-                name: "accounts",
-                schema: "accounts",
-                columns: table => new
-                {
-                    id = table.Column<Guid>(type: "uuid", nullable: false),
-                    username = table.Column<string>(type: "text", nullable: false),
-                    password_hash = table.Column<string>(type: "text", nullable: false),
-                    role = table.Column<string>(type: "text", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("pk_accounts", x => x.id);
-                    table.CheckConstraint("ck_accounts_role", "role IN ('User', 'Admin')");
-                });
+            migrationBuilder.EnsureSchema(
+                name: "users");
 
             migrationBuilder.CreateTable(
                 name: "orders",
@@ -53,12 +37,28 @@ namespace Project.Api.Common.Database.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "refresh_tokens",
-                schema: "accounts",
+                name: "users",
+                schema: "users",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
-                    account_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    username = table.Column<string>(type: "text", nullable: false),
+                    password_hash = table.Column<string>(type: "text", nullable: false),
+                    role = table.Column<string>(type: "text", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_users", x => x.id);
+                    table.CheckConstraint("ck_users_role", "role IN ('User', 'Admin')");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "refresh_tokens",
+                schema: "users",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    user_id = table.Column<Guid>(type: "uuid", nullable: false),
                     token_hash = table.Column<string>(type: "text", nullable: false),
                     expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
@@ -66,20 +66,13 @@ namespace Project.Api.Common.Database.Migrations
                 {
                     table.PrimaryKey("pk_refresh_tokens", x => x.id);
                     table.ForeignKey(
-                        name: "fk_refresh_tokens_accounts_account_id",
-                        column: x => x.account_id,
-                        principalSchema: "accounts",
-                        principalTable: "accounts",
+                        name: "fk_refresh_tokens_users_user_id",
+                        column: x => x.user_id,
+                        principalSchema: "users",
+                        principalTable: "users",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
                 });
-
-            migrationBuilder.CreateIndex(
-                name: "ix_accounts_username",
-                schema: "accounts",
-                table: "accounts",
-                column: "username",
-                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_orders_customer_id",
@@ -88,16 +81,23 @@ namespace Project.Api.Common.Database.Migrations
                 column: "customer_id");
 
             migrationBuilder.CreateIndex(
-                name: "ix_refresh_tokens_account_id",
-                schema: "accounts",
-                table: "refresh_tokens",
-                column: "account_id");
-
-            migrationBuilder.CreateIndex(
                 name: "ix_refresh_tokens_token_hash",
-                schema: "accounts",
+                schema: "users",
                 table: "refresh_tokens",
                 column: "token_hash",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_refresh_tokens_user_id",
+                schema: "users",
+                table: "refresh_tokens",
+                column: "user_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_users_username",
+                schema: "users",
+                table: "users",
+                column: "username",
                 unique: true);
         }
 
@@ -110,11 +110,11 @@ namespace Project.Api.Common.Database.Migrations
 
             migrationBuilder.DropTable(
                 name: "refresh_tokens",
-                schema: "accounts");
+                schema: "users");
 
             migrationBuilder.DropTable(
-                name: "accounts",
-                schema: "accounts");
+                name: "users",
+                schema: "users");
         }
     }
 }

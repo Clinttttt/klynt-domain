@@ -71,10 +71,10 @@ switch ($Action) {
 
         foreach ($name in 'user', 'admin') {
             $json = "{""username"":""$name"",""password"":""$password""}"
-            Send $name POST api/auth/register $json | Out-Null
-            if ($name -eq 'admin') { Run { docker exec $container psql -qU postgres -c "UPDATE accounts.accounts SET role = 'Admin' WHERE username = 'admin'" } | Out-Null }
-            $answer = Send $name POST api/auth/login $json
-            if ("$answer" -notmatch '^HTTP/\S+ 200') { throw "Could not sign in as ${name}:`n$($answer -join "`n")" }
+            Send $name POST api/users/register $json | Out-Null
+            if ($name -eq 'admin') { Run { docker exec $container psql -qU postgres -c "UPDATE users.users SET role = 'Admin' WHERE username = 'admin'" } | Out-Null }
+            $answer = Send $name POST api/users/login $json
+            if ("$answer" -notmatch '^HTTP/\S+ 204') { throw "Could not sign in as ${name}:`n$($answer -join "`n")" }
         }
         "Running at $(Read-State 'url') with the accounts user and admin (password: $password). Log: $log"
     }

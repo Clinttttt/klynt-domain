@@ -22,73 +22,6 @@ namespace Project.Api.Common.Database.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("Project.Api.Modules.Accounts.Domain.Accounts.Account", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("PasswordHash")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("password_hash");
-
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("role");
-
-                    b.Property<string>("Username")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("username");
-
-                    b.HasKey("Id")
-                        .HasName("pk_accounts");
-
-                    b.HasIndex("Username")
-                        .IsUnique()
-                        .HasDatabaseName("ix_accounts_username");
-
-                    b.ToTable("accounts", "accounts", t =>
-                        {
-                            t.HasCheckConstraint("ck_accounts_role", "role IN ('User', 'Admin')");
-                        });
-                });
-
-            modelBuilder.Entity("Project.Api.Modules.Accounts.Domain.Accounts.RefreshToken", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("AccountId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("account_id");
-
-                    b.Property<DateTimeOffset>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("expires_at");
-
-                    b.Property<string>("TokenHash")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("token_hash");
-
-                    b.HasKey("Id")
-                        .HasName("pk_refresh_tokens");
-
-                    b.HasIndex("AccountId")
-                        .HasDatabaseName("ix_refresh_tokens_account_id");
-
-                    b.HasIndex("TokenHash")
-                        .IsUnique()
-                        .HasDatabaseName("ix_refresh_tokens_token_hash");
-
-                    b.ToTable("refresh_tokens", "accounts");
-                });
-
             modelBuilder.Entity("Project.Api.Modules.Orders.Domain.Orders.Order", b =>
                 {
                     b.Property<Guid>("Id")
@@ -135,16 +68,83 @@ namespace Project.Api.Common.Database.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Project.Api.Modules.Accounts.Domain.Accounts.RefreshToken", b =>
+            modelBuilder.Entity("Project.Api.Modules.Users.Domain.Users.RefreshToken", b =>
                 {
-                    b.HasOne("Project.Api.Modules.Accounts.Domain.Accounts.Account", "Account")
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("TokenHash")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("token_hash");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_refresh_tokens");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_refresh_tokens_token_hash");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_refresh_tokens_user_id");
+
+                    b.ToTable("refresh_tokens", "users");
+                });
+
+            modelBuilder.Entity("Project.Api.Modules.Users.Domain.Users.User", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("password_hash");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("username");
+
+                    b.HasKey("Id")
+                        .HasName("pk_users");
+
+                    b.HasIndex("Username")
+                        .IsUnique()
+                        .HasDatabaseName("ix_users_username");
+
+                    b.ToTable("users", "users", t =>
+                        {
+                            t.HasCheckConstraint("ck_users_role", "role IN ('User', 'Admin')");
+                        });
+                });
+
+            modelBuilder.Entity("Project.Api.Modules.Users.Domain.Users.RefreshToken", b =>
+                {
+                    b.HasOne("Project.Api.Modules.Users.Domain.Users.User", "User")
                         .WithMany()
-                        .HasForeignKey("AccountId")
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_refresh_tokens_accounts_account_id");
+                        .HasConstraintName("fk_refresh_tokens_users_user_id");
 
-                    b.Navigation("Account");
+                    b.Navigation("User");
                 });
 #pragma warning restore 612, 618
         }

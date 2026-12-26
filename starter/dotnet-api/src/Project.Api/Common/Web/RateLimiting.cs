@@ -2,22 +2,22 @@ using System.Net;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 
-namespace Project.Api.Modules.Accounts.Features.Authentication;
+namespace Project.Api.Common.Web;
 
-internal static class SignInLimits
+internal static class RateLimiting
 {
-    public const string Policy = "sign-in";
+    public const string AuthPolicy = "auth";
 
-    public static IServiceCollection AddSignInLimits(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
         var attemptsPerMinute = configuration.GetValue("SignInAttemptsPerMinute", 30);
         var checksAtOnce = configuration.GetValue("PasswordChecksAtOnce", Environment.ProcessorCount);
 
-        services.AddSingleton<SignInFailures>();
+        services.AddSingleton<FailedLogins>();
         return services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.AddPolicy(Policy, http => AttemptsPerAddress(http, attemptsPerMinute));
+            options.AddPolicy(AuthPolicy, http => AttemptsPerAddress(http, attemptsPerMinute));
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(
                 http => PasswordChecksAtOnce(http, checksAtOnce));
         });
@@ -33,7 +33,7 @@ internal static class SignInLimits
     private static RateLimitPartition<string> PasswordChecksAtOnce(HttpContext http, int limit)
     {
         var policy = http.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
-        return policy == Policy
+        return policy == AuthPolicy
             ? RateLimitPartition.GetConcurrencyLimiter("password-checks", _ => new ConcurrencyLimiterOptions
             {
                 PermitLimit = limit,
@@ -43,7 +43,7 @@ internal static class SignInLimits
     }
 }
 
-internal sealed class SignInFailures : IDisposable
+internal sealed class FailedLogins : IDisposable
 {
     private readonly PartitionedRateLimiter<string> failures = PartitionedRateLimiter.Create<string, string>(username =>
         RateLimitPartition.GetFixedWindowLimiter(username, _ => new FixedWindowRateLimiterOptions

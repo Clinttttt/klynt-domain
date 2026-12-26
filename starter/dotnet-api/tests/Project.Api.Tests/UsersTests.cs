@@ -7,14 +7,15 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Project.Api.Common.Auth;
 using Project.Api.Common.Database;
-using Project.Api.Modules.Accounts.Domain.Accounts;
-using Project.Api.Modules.Accounts.Features.Authentication;
+using Project.Api.Modules.Users.Domain.Users;
+using Project.Api.Modules.Users.Features.Authentication;
 
 namespace Project.Api.Tests;
 
-public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
+public sealed class UsersTests(ApiFactory api) : IClassFixture<ApiFactory>
 {
     private const string Password = "correct horse battery";
 
@@ -25,8 +26,8 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
         var client = await SignInAsync(username);
         Assert.Equal(username, await UsernameAsync(client));
 
-        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/api/auth/logout", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/session")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/api/users/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/users/me")).StatusCode);
     }
 
     [Fact]
@@ -36,9 +37,9 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
         var firstToken = RefreshCookie(await LoginAsync(api.ClientFor(null), username, Password));
 
         var refreshed = await RefreshAsync(firstToken);
-        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, refreshed.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(firstToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(RefreshCookie(refreshed))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await RefreshAsync(RefreshCookie(refreshed))).StatusCode);
     }
 
     [Fact]
@@ -47,9 +48,9 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
         var token = RefreshCookie(await LoginAsync(api.ClientFor(null), await RegisterAsync(), Password));
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => RefreshAsync(token)));
-        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.NoContent);
         Assert.All(responses, response => Assert.Contains(response.StatusCode,
-            new[] { HttpStatusCode.OK, HttpStatusCode.Unauthorized, HttpStatusCode.Conflict }));
+            new[] { HttpStatusCode.NoContent, HttpStatusCode.Unauthorized, HttpStatusCode.Conflict }));
     }
 
     [Fact]
@@ -62,7 +63,7 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
 
         var response = await RefreshAsync(token);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("Accounts.InvalidRefreshToken", await CodeAsync(response));
+        Assert.Equal("Users.InvalidRefreshToken", await CodeAsync(response));
     }
 
     [Fact]
@@ -71,7 +72,7 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
         var username = await RegisterAsync();
         var token = RefreshCookie(await LoginAsync(api.ClientFor(null), username, Password));
 
-        var signedOut = await PostWithCookieAsync("/api/auth/logout", token);
+        var signedOut = await PostWithCookieAsync("/api/users/logout", token);
         Assert.Equal(HttpStatusCode.NoContent, signedOut.StatusCode);
         Assert.All(signedOut.Headers.GetValues("Set-Cookie"), cookie =>
         {
@@ -87,7 +88,7 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
         var response = await LoginAsync(api.ClientFor(null), await RegisterAsync(), Password);
         var body = await response.Content.ReadAsStringAsync();
 
-        foreach (var name in new[] { JwtAuthentication.CookieName, "refresh_token" })
+        foreach (var name in new[] { AuthCookies.AccessToken, AuthCookies.RefreshToken })
         {
             var cookie = response.Headers.GetValues("Set-Cookie")
                 .Single(value => value.StartsWith(name, StringComparison.Ordinal));
@@ -120,13 +121,13 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
         var client = await SignInAsync(await RegisterAsync());
         client.DefaultRequestHeaders.Remove(Csrf.HeaderName);
 
-        var response = await client.PostAsync("/api/auth/logout", null);
+        var response = await client.PostAsync("/api/users/logout", null);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("Csrf.TokenInvalid", await CodeAsync(response));
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/session")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/users/me")).StatusCode);
 
         client.DefaultRequestHeaders.Add(Csrf.HeaderName, "wrong");
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/users/logout", null)).StatusCode);
     }
 
     [Fact]
@@ -137,7 +138,7 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
         {
             var response = await LoginAsync(api.ClientFor(null), username, password);
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-            Assert.Equal("Accounts.InvalidCredentials", await CodeAsync(response));
+            Assert.Equal("Users.InvalidCredentials", await CodeAsync(response));
             Assert.False(response.Headers.Contains("Set-Cookie"));
         }
     }
@@ -147,7 +148,7 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
     {
         var passwords = new CountingPasswordHasher();
         await using var counted = api.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            services.AddSingleton<IPasswordHasher<Account>>(passwords)));
+            services.AddSingleton<IPasswordHasher<User>>(passwords)));
         var client = counted.CreateClient();
         var username = NewUsername();
 
@@ -166,17 +167,19 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
         var username = await RegisterAsync();
 
         var body = new { username = username.ToUpperInvariant(), password = Password };
-        var response = await api.ClientFor(null).PostAsJsonAsync("/api/auth/register", body);
+        var response = await api.ClientFor(null).PostAsJsonAsync("/api/users/register", body);
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("Accounts.UsernameTaken", await CodeAsync(response));
+        Assert.Equal("Users.UsernameTaken", await CodeAsync(response));
     }
 
     [Fact]
     public async Task Nobody_can_register_as_admin()
     {
         var body = new { username = NewUsername(), password = Password, role = "Admin" };
-        var response = await api.ClientFor(null).PostAsJsonAsync("/api/auth/register", body);
-        Assert.Equal("User", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("role").GetString());
+        await api.ClientFor(null).PostAsJsonAsync("/api/users/register", body);
+
+        var user = await (await SignInAsync(body.username)).GetFromJsonAsync<JsonElement>("/api/users/me");
+        Assert.Equal("User", user.GetProperty("role").GetString());
     }
 
     [Fact]
@@ -188,10 +191,10 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
         using var scope = api.Services.CreateScope();
         var database = scope.ServiceProvider.GetRequiredService<AppDbContext>().Database;
         Assert.Equal(1, await database.ExecuteSqlAsync(
-            $"UPDATE accounts.accounts SET role = 'Admin' WHERE username = {username}"));
+            $"UPDATE users.users SET role = 'Admin' WHERE username = {username}"));
 
-        var account = await (await RefreshAsync(token)).Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("Admin", account.GetProperty("role").GetString());
+        var accessToken = Cookie(await RefreshAsync(token), AuthCookies.AccessToken).Split('=', 2)[1];
+        Assert.Equal("Admin", new JsonWebToken(accessToken).GetClaim("role").Value);
     }
 
     [Fact]
@@ -223,7 +226,7 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
 
             var response = await LoginAsync(client, username, Password);
             Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
-            Assert.Equal("Accounts.TooManyFailedSignIns", await CodeAsync(response));
+            Assert.Equal("Users.TooManyFailedLogins", await CodeAsync(response));
         }
         await SignInAsync(bystander);
     }
@@ -248,9 +251,9 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
             Assert.NotNull(scope.ServiceProvider.GetService(handler));
 
         var openApi = await api.ClientFor(null).GetFromJsonAsync<JsonElement>("/openapi/v1.json");
-        Assert.True(At(openApi, "components", "schemas").TryGetProperty("LoginCommand", out _));
-        var signedIn = At(openApi, "paths", "/api/auth/login", "post", "responses", "200");
-        Assert.EndsWith("/AccountResponse", At(signedIn, "content", "application/json", "schema", "$ref").GetString());
+        Assert.True(At(openApi, "components", "schemas").TryGetProperty("LoginUserCommand", out _));
+        var user = At(openApi, "paths", "/api/users/me", "get", "responses", "200");
+        Assert.EndsWith("/UserResponse", At(user, "content", "application/json", "schema", "$ref").GetString());
     }
 
     private static JsonElement At(JsonElement element, params string[] path) =>
@@ -261,19 +264,19 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
     private async Task<string> RegisterAsync()
     {
         var body = new { username = NewUsername(), password = Password };
-        var response = await api.ClientFor(null).PostAsJsonAsync("/api/auth/register", body);
+        var response = await api.ClientFor(null).PostAsJsonAsync("/api/users/register", body);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return body.username;
     }
 
     private static Task<HttpResponseMessage> LoginAsync(HttpClient client, string username, string password) =>
-        client.PostAsJsonAsync("/api/auth/login", new { username, password });
+        client.PostAsJsonAsync("/api/users/login", new { username, password });
 
     private async Task<HttpClient> SignInAsync(string username)
     {
         var client = api.ClientFor(null);
         var response = await LoginAsync(client, username, Password);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
 
         var cookies = response.Headers.GetValues("Set-Cookie").Select(cookie => cookie.Split(';')[0]).ToArray();
         var csrfToken = cookies.Select(cookie => cookie.Split('=', 2)).Single(pair => pair[0] == "XSRF-TOKEN")[1];
@@ -281,11 +284,13 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
         return client;
     }
 
-    private static string RefreshCookie(HttpResponseMessage response) =>
-        response.Headers.GetValues("Set-Cookie").Select(cookie => cookie.Split(';')[0])
-            .Single(cookie => cookie.StartsWith("refresh_token=", StringComparison.Ordinal));
+    private static string RefreshCookie(HttpResponseMessage response) => Cookie(response, AuthCookies.RefreshToken);
 
-    private Task<HttpResponseMessage> RefreshAsync(string cookie) => PostWithCookieAsync("/api/auth/refresh", cookie);
+    private static string Cookie(HttpResponseMessage response, string name) =>
+        response.Headers.GetValues("Set-Cookie").Select(cookie => cookie.Split(';')[0])
+            .Single(cookie => cookie.StartsWith($"{name}=", StringComparison.Ordinal));
+
+    private Task<HttpResponseMessage> RefreshAsync(string cookie) => PostWithCookieAsync("/api/users/refresh", cookie);
 
     private Task<HttpResponseMessage> PostWithCookieAsync(string path, string cookie)
     {
@@ -296,15 +301,21 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
 
     private async Task<HttpStatusCode> SessionStatusAsync(string secretKey, DateTimeOffset issuedAt)
     {
+        var user = User.Register(NewUsername(), "hash");
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
         var options = Options.Create(new JwtOptions { SecretKey = secretKey });
-        var token = new JwtProvider(options, new FixedClock(issuedAt)).CreateToken(Account.Register("someone", "hash"));
+        var token = new JwtProvider(options, new FixedClock(issuedAt)).CreateToken(user);
         var client = api.ClientFor(null);
-        client.DefaultRequestHeaders.Add("Cookie", $"{JwtAuthentication.CookieName}={token}");
-        return (await client.GetAsync("/api/auth/session")).StatusCode;
+        client.DefaultRequestHeaders.Add("Cookie", $"{AuthCookies.AccessToken}={token}");
+        return (await client.GetAsync("/api/users/me")).StatusCode;
     }
 
     private static async Task<string?> UsernameAsync(HttpClient client) =>
-        (await client.GetFromJsonAsync<JsonElement>("/api/auth/session")).GetProperty("username").GetString();
+        (await client.GetFromJsonAsync<JsonElement>("/api/users/me")).GetProperty("username").GetString();
 
     private static async Task<string?> CodeAsync(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
@@ -314,11 +325,11 @@ public sealed class AccountsTests(ApiFactory api) : IClassFixture<ApiFactory>
         public override DateTimeOffset GetUtcNow() => now;
     }
 
-    private sealed class CountingPasswordHasher : PasswordHasher<Account>
+    private sealed class CountingPasswordHasher : PasswordHasher<User>
     {
         public int Checks { get; private set; }
 
-        public override PasswordVerificationResult VerifyHashedPassword(Account user, string hash, string password)
+        public override PasswordVerificationResult VerifyHashedPassword(User user, string hash, string password)
         {
             Checks++;
             return base.VerifyHashedPassword(user, hash, password);

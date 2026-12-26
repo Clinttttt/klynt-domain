@@ -1,14 +1,14 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Project.Api.Common;
 using Project.Api.Common.Auth;
-using Project.Api.Modules.Accounts;
 using Project.Api.Modules.Orders;
+using Project.Api.Modules.Users;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services
     .AddCommon(builder.Configuration)
-    .AddAccountsModule(builder.Configuration)
+    .AddUsersModule()
     .AddOrdersModule();
 builder.AddTelemetry();
 
@@ -33,7 +33,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") })
     .AllowAnonymous();
 
-app.MapAccountsEndpoints();
+app.MapUsersEndpoints();
 app.MapOrdersEndpoints();
 app.Run();
 

@@ -3,7 +3,7 @@
 //   starter-api  the starter (Shop.Api) with Klynt installed for both agents: good examples and architecture tests.
 //   weak-api     the same, but Orders is one OrderEndpoints.cs with AppDbContext inline, the entity has public setters,
 //                and there are no architecture tests: a project whose nearby code breaks Klynt's placement rules.
-//   bare-api     weak-api with no use case to copy: no OrderEndpoints.cs, no Accounts use cases, no tests that call them.
+//   bare-api     weak-api with no use case to copy: no OrderEndpoints.cs, no Users use cases, no tests that call them.
 //   mixed        weak-api plus a WPF back-office app (src/Shop.Desktop, Klynt's desktop layout) and its view-model tests, in one solution.
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
 const klynt = path.resolve(__dirname, '..');
@@ -28,9 +28,9 @@ function build(kind, dest) {
   }
   const edit = (file, from, to) => { const f = path.join(dest, file), text = fs.readFileSync(f, 'utf8'); if (!text.includes(from)) throw new Error(`${file}: missing ${from}`); fs.writeFileSync(f, text.replace(from, to)); };
   if (kind === 'bare-api') {
-    const signIn = 'src/Shop.Api/Modules/Accounts/Features/Authentication/';
-    for (const f of ['src/Shop.Api/Modules/Orders/OrderEndpoints.cs', ...['GetSession', 'Login', 'LoginWithRefreshToken', 'Logout', 'RegisterAccount'].map(name => `${signIn}${name}.cs`),
-      'tests/Shop.Api.Tests/AccountsTests.cs', 'tests/Shop.Api.Tests/OrdersTests.cs'])
+    const users = 'src/Shop.Api/Modules/Users/Features/';
+    for (const f of ['src/Shop.Api/Modules/Orders/OrderEndpoints.cs', users + 'Users/GetCurrentUser.cs', ...['LoginUser', 'RefreshAccessToken', 'LogoutUser', 'RegisterUser'].map(name => `${users}Authentication/${name}.cs`),
+      'tests/Shop.Api.Tests/UsersTests.cs', 'tests/Shop.Api.Tests/OrdersTests.cs'])
       fs.rmSync(path.join(dest, f));
   }
   if (kind === 'mixed') {

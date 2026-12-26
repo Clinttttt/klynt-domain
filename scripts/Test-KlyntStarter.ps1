@@ -324,7 +324,7 @@ public partial class M$($id.Substring(0, 14)) : Migration
 "@)
     }
     # Four new files that decide who may do what: two unlisted, one listed by name, one inside a listed folder.
-    $modules = Join-Path $plain 'src\Todo.Api\Modules'; $policies = 'Orders\Permissions.cs', 'Orders\Features\Orders\OrderPolicies.cs', 'Orders\Features\Orders\ListedPolicies.cs', 'Accounts\Features\Authentication\AccountPolicies.cs' | ForEach-Object { Join-Path $modules $_ }
+    $modules = Join-Path $plain 'src\Todo.Api\Modules'; $policies = 'Orders\Permissions.cs', 'Orders\Features\Orders\OrderPolicies.cs', 'Orders\Features\Orders\ListedPolicies.cs', 'Users\Features\Authentication\UserPolicies.cs' | ForEach-Object { Join-Path $modules $_ }
     $codexGate = Join-Path $plain '.codex\config.toml'; $listed = [IO.File]::ReadAllText($codexGate)
     foreach ($file in $policies) { [IO.File]::WriteAllText($file, "namespace Todo.Api;`n") }
     [IO.File]::WriteAllText($codexGate, "$($listed.TrimEnd())`n`"src/Todo.Api/Modules/Orders/Features/Orders/ListedPolicies.cs`" = `"read`"`n")
@@ -357,17 +357,17 @@ namespace Todo.Api.Modules.Orders.Features.Orders;
 
 internal sealed class UsesAnotherModule
 {
-    public Type Entity => typeof(Accounts.Domain.Accounts.Account);
+    public Type Entity => typeof(Users.Domain.Users.User);
 }
 
 internal sealed class UsesAnotherModulesRoot
 {
-    public Type Module => typeof(Accounts.AccountsModule);
+    public Type Module => typeof(Users.UsersModule);
 }
 
 internal sealed class UsesContracts
 {
-    public Type Roles => typeof(Accounts.Contracts.Roles);
+    public Type Roles => typeof(Users.Contracts.Roles);
 }
 
 internal sealed class PlantedHandler(CancelOrderHandler other)
@@ -376,7 +376,7 @@ internal sealed class PlantedHandler(CancelOrderHandler other)
 }
 '@
         'src/Todo.Api/Modules/Orders/Contracts/PlantedContract.cs' = "namespace Todo.Api.Modules.Orders.Contracts;`n`ninternal sealed record PlantedContract(Domain.Orders.Order Order);`n"
-        'src/Todo.Api/Common/Web/PlantedCommon.cs' = "namespace Todo.Api.Common.Web;`n`ninternal sealed class PlantedCommon`n{`n    public Type Role => typeof(Modules.Accounts.Contracts.Roles);`n}`n"
+        'src/Todo.Api/Common/Web/PlantedCommon.cs' = "namespace Todo.Api.Common.Web;`n`ninternal sealed class PlantedCommon`n{`n    public Type Role => typeof(Modules.Users.Contracts.Roles);`n}`n"
         'src/Todo.Api/Modules/Orders/Loose.cs' = "namespace Todo.Api.Modules.Orders;`n"
     }
     New-Item -ItemType Directory -Path (Join-Path $modules 'Orders\Helpers'), (Join-Path $modules 'Orders\Contracts') | Out-Null
@@ -462,11 +462,11 @@ internal sealed class PlantedHandler(CancelOrderHandler other)
         Check 'deploy.ps1 backup writes a dump' ($LASTEXITCODE -eq 0 -and (Get-ChildItem -LiteralPath (Join-Path $root '.deploy\backups') -Filter '*.dump')) $output
         $output = & (Join-Path $root 'deploy.ps1') restore-test
         Check 'deploy.ps1 restore-test restores it, finds the same rows, and passes the smoke test on it' ($LASTEXITCODE -eq 0 -and "$output" -match 'the smoke test passes' -and -not (& $sql postgres "SELECT 1 FROM pg_database WHERE datname = 'restore_test'")) $output
-        $smoke = & $sql postgres "SELECT username FROM accounts.accounts WHERE username LIKE 'smoke%'"
+        $smoke = & $sql postgres "SELECT username FROM users.users WHERE username LIKE 'smoke%'"
         Check 'the smoke test signs in as one fixed account, so deploys leave no extra accounts' ("$smoke" -eq 'smoke_check') $smoke
         $current = [IO.File]::ReadAllText((Join-Path $root '.deploy\current'))
         $output = & { $ErrorActionPreference = 'Continue'; & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tests\two-servers\rehearse.ps1') 2>&1 | ForEach-Object { "$_" } }
-        $exit = $LASTEXITCODE; $left = & $sql postgres "SELECT count(*) FROM accounts.accounts WHERE username LIKE 'rehearsal%'"
+        $exit = $LASTEXITCODE; $left = & $sql postgres "SELECT count(*) FROM users.users WHERE username LIKE 'rehearsal%'"
         Check 'the second-server rehearsal passes every check, on a clone that leaves this deploy alone' ($exit -eq 0 -and "$output" -match 'SUMMARY: all passed' -and "$output" -notmatch 'NOT RUN' -and "$left" -eq '0' -and [IO.File]::ReadAllText((Join-Path $root '.deploy\current')) -eq $current) ($output, "rehearsal accounts in this deploy: $left")
     } else { Write-Output 'NOT RUN: dev.ps1 and deploy.ps1 (no Linux containers: Docker is off, or this is a Windows runner)' }
 } finally {

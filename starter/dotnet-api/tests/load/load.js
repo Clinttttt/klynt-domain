@@ -39,8 +39,8 @@ export function setup() {   // 20 accounts, each signed in with one order, each 
   return Array.from({ length: 20 }, (_, i) => {
     const jar = new http.CookieJar();   // a shared jar would carry one account's antiforgery cookie into the next sign-in
     const user = JSON.stringify({ username: `load_${i}_${Date.now()}`, password: 'load-test-password' });
-    http.post(`${base}/api/auth/register`, user, { headers: json, jar });
-    const login = http.post(`${base}/api/auth/login`, user, { headers: json, jar });
+    http.post(`${base}/api/users/register`, user, { headers: json, jar });
+    const login = http.post(`${base}/api/users/login`, user, { headers: json, jar });
     const headers = { Cookie: Object.entries(login.cookies).map(([name, values]) => `${name}=${values[0].value}`).join('; '),
       'X-XSRF-TOKEN': login.cookies['XSRF-TOKEN'][0].value };
     const order = http.post(`${base}/api/orders`, JSON.stringify({ reference: `LOAD-${i}`, quantity: 1 }), { headers: { ...json, ...headers }, jar });
@@ -54,7 +54,7 @@ export default function (accounts) {
   if (pick < signInShare) {
     // a new jar per sign-in, like a browser not yet signed in: one that is would need the CSRF header, and k6's default jar
     // would carry the cookies into every later request
-    check(http.post(`${base}/api/auth/login`, account.user, { headers: json, jar: new http.CookieJar() }), { 'sign-in 200': r => r.status === 200 });
+    check(http.post(`${base}/api/users/login`, account.user, { headers: json, jar: new http.CookieJar() }), { 'sign-in 204': r => r.status === 204 });
   } else if (pick < signInShare + (1 - signInShare) / 2) {
     check(http.get(`${base}/api/orders/${account.id}`, { headers: account.headers }), { 'read 200': r => r.status === 200 });
   } else {

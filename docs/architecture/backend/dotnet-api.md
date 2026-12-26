@@ -18,10 +18,10 @@ Names vary by project (handler, use case, application service); the split does n
 
 - Expected failures (not found, conflict, validation, forbidden) return as a result value; unexpected faults stay exceptions, handled once at the HTTP boundary as ProblemDetails.
 - Authorization happens twice: the endpoint declares the policy, the handler scopes every query to the current user or tenant.
-- A module is a business area (Orders, Accounts) with its own database schema. Other modules use only its `Contracts/`: interfaces, records and constants. When they need more, add it there and implement it inside the module.
+- A module is a business area (Orders, Users) with its own database schema. Other modules use only its `Contracts/`: interfaces, records and constants. When they need more, add it there and implement it inside the module.
 - Same steps with a different value is one use case: `ChangeRole`, not `MakeAdmin` and `MakeMember`. A new file needs different rules: `CancelOrder`, `ApproveOrder`.
 - A use case never calls another one. Behavior two use cases share goes to the entity, a provider, or a domain event.
-- What several use cases of one module use (a response record, a provider) lives beside them; it moves to `Common/` when a second module uses it. A timed job is a `BackgroundService` in its use case's file that calls the handler.
+- A feature folder holds one file per use case, and a provider they share (`JwtProvider`). A response record stays in the file of the use case that returns it; cookies, options and rate limits go to `Common/`. A timed job is a `BackgroundService` in its use case's file that calls the handler.
 - Entities inherit `BaseEntity` (`public Guid Id { get; private init; } = Guid.CreateVersion7();`), are created through a factory method that enforces invariants, and change state through methods. Time arrives as a parameter, stored as UTC. EF mapping lives in the module's `Database/`.
 - Error codes live in one catalog per entity, next to it: `OrderErrors.NotFound(id)`, `OrderErrors.AlreadyCancelled`.
 - Input rules live in the use case's FluentValidation validator and check shape: required, length, format, range. They run before the handler, in `ValidationBehavior` (mediator) or `ValidationFilter` (none). Business rules stay in the entity, uniqueness in the database.
@@ -38,9 +38,9 @@ Start in the empty project folder with the starter:
 & "<KLYNT_ROOT>\starter\New-KlyntApi.ps1" -Name Todo.Api
 ```
 
-It creates the solution, its build settings, [build checks](../../verification/checks.md#compiler-and-analyzers), `dev.ps1` (runs the API on a throwaway database to try it), `test-before.ps1` (runs each new or changed test on the code before the change), and the layout below on PostgreSQL, with sign-in (`Modules/Accounts`), an example module (`Modules/Orders`: place, get, cancel), OpenAPI, health checks and passing tests. Build the first real feature in the example's shape, then delete the example; the script prints the steps.
+It creates the solution, its build settings, [build checks](../../verification/checks.md#compiler-and-analyzers), `dev.ps1` (runs the API on a throwaway database to try it), `test-before.ps1` (runs new and changed tests on the code before the change), and the layout below on PostgreSQL, with sign-in (`Modules/Users`), an example module (`Modules/Orders`: place, get, cancel), OpenAPI, health checks and passing tests. Build the first real feature in the example's shape, then delete it; the script prints the steps.
 
-Add `-Delivery` when the task asks for CI, deployment or a load test. It also creates a GitHub workflow that runs the tests on every push and the base branch's `test-before.ps1` on every pull request, Dependabot, `deploy.ps1` with `compose.yaml`, a load test ([Deploy and maintain](#deploy-and-maintain)), and `agent.ps1` for unattended tasks ([Nobody watching](../../core/trust-model.md#nobody-watching)). For a project made without them, run the starter with the same `-Name` and `-Delivery` in an empty folder and copy what is missing.
+Add `-Delivery` for CI, deployment or a load test. It also creates a GitHub workflow that runs the tests on every push and the base branch's `test-before.ps1` on every pull request, Dependabot, `deploy.ps1` with `compose.yaml`, a load test ([Deploy and maintain](#deploy-and-maintain)), and `agent.ps1` for unattended tasks ([Nobody watching](../../core/trust-model.md#nobody-watching)). To add them later, run the starter with the same `-Name` and `-Delivery` in an empty folder and copy what is missing.
 
 One project, Minimal APIs, one folder per module (a business area), one file per use case:
 
@@ -48,10 +48,10 @@ One project, Minimal APIs, one folder per module (a business area), one file per
 src/Project.Api/
 ├── Program.cs                         one line per module, the middleware order
 ├── Common/
-│   ├── Auth/                          JWT check, CurrentUser, Csrf
+│   ├── Auth/                          JWT check, AuthCookies, CurrentUser, Csrf
 │   ├── Database/                      AppDbContext, Migrations/
 │   ├── Domain/                        BaseEntity, Result
-│   └── Web/                           IEndpoint, ResultHttp, ValidationFilter, GlobalExceptionHandler
+│   └── Web/                           IEndpoint, ResultHttp, ValidationFilter, RateLimiting, GlobalExceptionHandler
 └── Modules/{Module}/
     ├── {Module}Module.cs              Add{Module}Module() and Map{Module}Endpoints()
     ├── Permissions.cs                 only when roles grant different actions
@@ -64,7 +64,7 @@ src/Project.Api/
 - Types carry the use case's full name: `CancelOrder.cs` holds `CancelOrderCommand`, `CancelOrderHandler` and `CancelOrderEndpoint`. `AddUseCases` registers the module's classes whose names end in `Handler`, and its validators; `MapEndpoints` maps its endpoints.
 - A new module: copy `OrdersModule.cs`, add its two lines to `Program.cs` and its `DbSet`s to `AppDbContext`, and name its schema in `ToTable("invoices", "billing")`.
 - A file past ~200 lines becomes a folder with one file per type.
-- `ToHttpResult()` and `ToCreated(...)` return typed results, so OpenAPI lists every response. An endpoint that does more states its return type: `async Task<Results<Ok<AccountResponse>, ApiProblem>> (...) =>`.
+- `ToHttpResult()` and `ToCreated(...)` return typed results, so OpenAPI lists every response. An endpoint that does more states its return type: `async Task<Results<NoContent, ApiProblem>> (...) =>`.
 
 ## Minimal APIs or controllers
 
@@ -115,19 +115,19 @@ With a mediator, the command implements `ICommand`, the handler implements `ICom
 
 ## Sign-in
 
-`Modules/Accounts` signs people in to a web app with a username and password: `POST /api/auth/register`, `/login`, `/refresh`, `/logout`, and `GET /api/auth/session`, which the frontend calls when it starts.
+`Modules/Users` signs people in to a web app with username and password: `POST /api/users/register`, `/login`, `/refresh`, `/logout`, and `GET /api/users/me`, which the frontend calls on start.
 
 - Signing in creates two tokens, both in HttpOnly cookies, which no script can read: a JWT access token for 15 minutes, and a random refresh token for 7 days, stored as a hash.
-- When a request answers 401, the frontend calls `POST /api/auth/refresh` once and repeats the request. Each refresh replaces both tokens and reads the account again.
+- When a request answers 401, the frontend calls `POST /api/users/refresh` once and repeats the request. Each refresh replaces both tokens and reads the user again.
 - Logout ends the refresh token, and a role change applies at the next refresh: an access token already issued keeps working until it expires.
 - `Jwt:SecretKey` signs the tokens: at least 64 random characters, one key for every server. The API does not start without it. `dev.ps1` and `deploy.ps1` create their own; otherwise use `dotnet user-secrets`, and a secret store when deployed.
 - A signed-in request that changes data repeats the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header.
-- Limits, each answered with 429: 30 sign-in and register attempts a minute per address (`SignInAttemptsPerMinute`); about one password check per CPU core at once, since each costs about 0.2 s of CPU (`PasswordChecksAtOnce`); and 5 failed sign-ins per username in 15 minutes, without locking the account.
+- Limits, each answered with 429: 30 sign-in and register attempts a minute per address (`SignInAttemptsPerMinute`); about one password check per CPU core at once, each about 0.2 s of CPU (`PasswordChecksAtOnce`); and 5 failed sign-ins per username in 15 minutes, without locking the user out.
 - Passwords have at least 15 characters, NIST SP 800-63B-4's minimum without a second factor.
-- First admin: register, run `UPDATE accounts.accounts SET role = 'Admin' WHERE username = 'ana';` on the database (usernames are stored in lower case), sign in again.
-- Deployed: keep the Data Protection keys in shared storage, or a deployment makes the CSRF tokens of open pages wrong. Behind a proxy, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, or all users share one sign-in limit; the starter's `compose.yaml` sets it, since it publishes the API to the host's proxy only.
-- Mobile apps, other services and company accounts, once a project has one: an identity provider (OpenID Connect) proves who calls, and `accounts` holds the role. Find the account by issuer and user id, never by email; put its GUID and role in the claims.
-- A project without sign-in copies the starter's `Modules/Accounts`, `Common/Auth` and their lines in `Program.cs`.
+- First admin: register, run `UPDATE users.users SET role = 'Admin' WHERE username = 'ana';` on the database (usernames are stored in lower case), sign in again.
+- Deployed: keep the Data Protection keys in shared storage, or a deployment makes the CSRF tokens of open pages wrong. Behind a proxy, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, or all users share one sign-in limit; `compose.yaml` sets it, since it publishes the API to the host's proxy only.
+- Mobile apps, other services and company accounts, once a project has one: an identity provider (OpenID Connect) proves who calls, and `users` holds the role. Find the user by issuer and user id, never by email; put its GUID and role in the claims.
+- A project without sign-in copies the starter's `Modules/Users`, `Common/Auth`, `Common/Web/RateLimiting.cs` and their lines in `Program.cs`.
 
 ## Deploy and maintain
 

@@ -36,7 +36,7 @@ A known peak date (a sale, a launch, enrollment) is the one reason to prepare ea
 | Errors after a deploy | 5xx rise right after the release | roll back (`deploy.ps1 rollback`, or the previous revision) | a test that fails on the cause | the smoke test; migrations that only add |
 | Database overloaded | database CPU, slow queries, lock waits | stop or slow the heaviest caller; cancel runaway queries | indexes and query fixes, then a bigger database, then a read replica for reads that may lag | `pg_stat_statements` on |
 | No free connections | pending connection requests, timeouts | fewer API servers or a smaller pool, so the sum fits | PgBouncer in transaction mode ([PostgreSQL](../stacks/databases/postgresql.md), Connections and operations) | the pool budget in the second-server checklist |
-| Sign-in burst or attack | 429 on sign-in, CPU high, many failed sign-ins | an edge limit (proxy or firewall) on `/api/auth/*` | keep the in-app limits; add MFA if `project.md` requires it | the edge limit, once hosting is chosen |
+| Sign-in burst or attack | 429 on sign-in, CPU high, many failed sign-ins | an edge limit (proxy or firewall) on `/api/users/login` and `/register` | keep the in-app limits; add MFA if `project.md` requires it | the edge limit, once hosting is chosen |
 | Sudden spike | requests far over normal | let autoscale add servers; shed or queue the expensive work | queue the work (202 and a worker) | the spike test; for a known date, step 7 before it |
 | Steady growth | the monthly comparison with the targets | none needed yet | the next step in the order of moves | compare the signals with `project.md` every month |
 | Tables that keep growing | table size climbs month after month | delete what retention allows, in batches | a timed cleanup job, then partitioning by time | a retention rule in `project.md` for each growing table |
@@ -52,7 +52,7 @@ The starter is set up for one server. Before a second one runs, each item passes
 | --- | --- |
 | Data Protection (CSRF) keys in shared storage, and one `Jwt:SecretKey` ([.NET API](backend/dotnet-api.md), Sign-in) | sign in on server 1, then change something on server 2: no 400 or 401 |
 | Forwarded headers | the sign-in limit counts the client's address, not the proxy's |
-| Rate limits count per server | the effective limit is noted (per server times servers), or the limit moves to the edge; `SignInFailures` too |
+| Rate limits count per server | the effective limit is noted (per server times servers), or the limit moves to the edge; `FailedLogins` too |
 | Pool budget | the sum of `Max Pool Size` across servers stays below `max_connections`, with room for migrations and admin |
 | Background jobs | each one is safe on many servers: the job's row stays locked (`FOR UPDATE SKIP LOCKED`) in the transaction that saves its result ([Large file import](patterns/file-import.md)), deletes that can run twice |
 | Two versions at once | a rolling deploy runs the old and new release side by side: the old one serves on the new schema, and a rollback works with both servers up |

@@ -61,8 +61,8 @@ function Status([string]$path, [string]$json) {   # the HTTP status of one reque
 function Test-Smoke {   # what a new user does first, as one fixed account: the first deploy registers it, later ones find it taken
     Remove-Item -LiteralPath $cookies -ErrorAction SilentlyContinue
     $json = '{"username":"smoke_check","password":"' + $env:SMOKE_PASSWORD + '"}'
-    $steps = [ordered]@{ ready = { Status 'health/ready' }; register = { Status 'api/auth/register' $json }; login = { Status 'api/auth/login' $json }; 'read orders' = { Status 'api/orders/00000000-0000-0000-0000-000000000000' } }
-    $expected = @{ ready = '200'; register = '201|409'; login = '200'; 'read orders' = '404' }
+    $steps = [ordered]@{ ready = { Status 'health/ready' }; register = { Status 'api/users/register' $json }; login = { Status 'api/users/login' $json }; 'read orders' = { Status 'api/orders/00000000-0000-0000-0000-000000000000' } }
+    $expected = @{ ready = '200'; register = '201|409'; login = '204'; 'read orders' = '404' }
     foreach ($step in $steps.Keys) { $got = & $steps[$step]; if ($got -notmatch "^($($expected[$step]))$") { "$step ($got)" } }
 }
 function Wait-Ready { for ($i = 0; $i -lt 60 -and (Status 'health/ready') -ne '200'; $i++) { Start-Sleep -Seconds 1 } }

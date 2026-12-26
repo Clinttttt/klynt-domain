@@ -63,8 +63,8 @@ foreach ($item in $plan) {
 
 Write-Output "Created $Name in $Path ($($plan.Count - $kept.Count) files)."
 if ($kept.Count) { Write-Output ("Kept existing files (merge the starter's version by hand if needed): " + ($kept -join ', ')) }
-Write-Output 'Next: dotnet test (needs Docker). To try the running API: .\dev.ps1 start. Modules/Accounts is the sign-in: register, log in, log out. First admin, after registering, in the database:'
-Write-Output "  UPDATE accounts.accounts SET role = 'Admin' WHERE username = '<username in lower case>';"
+Write-Output 'Next: dotnet test (needs Docker). To try the running API: .\dev.ps1 start. Modules/Users is the sign-in: register, log in, refresh, log out. First admin, after registering, in the database:'
+Write-Output "  UPDATE users.users SET role = 'Admin' WHERE username = '<username in lower case>';"
 Write-Output 'Then replace the Orders example with the real feature, keeping its shape. Start by reading, in Modules/Orders: OrdersModule.cs,'
 Write-Output '  Features/Orders/PlaceOrder.cs, Features/Orders/GetOrderById.cs, Domain/Orders/Order.cs, Domain/Orders/OrderErrors.cs, Database/OrderConfiguration.cs;'
 Write-Output '  Common/Database/AppDbContext.cs; in the tests: OrdersTests.cs, ApiFactory.cs, TestAuthHandler.cs. When the feature is written, delete'

@@ -5,10 +5,20 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Project.Api.Common.Auth;
 
+internal sealed class JwtOptions
+{
+    public const string SectionName = "Jwt";
+    public const int SecretKeyMinLength = 64;
+    public const int RefreshTokenExpirationInDays = 7;
+
+    public string Issuer { get; init; } = "Project.Api";
+    public string Audience { get; init; } = "Project.Api";
+    public string SecretKey { get; init; } = "";
+    public int ExpirationInMinutes { get; init; } = 15;
+}
+
 internal static class JwtAuthentication
 {
-    public const string CookieName = "access_token";
-
     public static IServiceCollection AddJwtAuthentication(
         this IServiceCollection services, IConfiguration configuration)
     {
@@ -39,7 +49,7 @@ internal static class JwtAuthentication
             {
                 OnMessageReceived = context =>
                 {
-                    context.Token = context.Request.Cookies[CookieName];
+                    context.Token = context.Request.Cookies[AuthCookies.AccessToken];
                     return Task.CompletedTask;
                 },
             };

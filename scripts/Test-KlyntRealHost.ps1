@@ -21,7 +21,7 @@ function Request([string]$base, [string]$method, [string]$path, [string]$json, [
     $options = @('-s', '-o', $body, '-w', '%{http_code}', '-X', $method, '-b', $cookies, '-c', $cookies) + @($headers | ForEach-Object { '-H', $_ }) + "$base/$path"
     if ($json) { $json | & curl @options -H 'Content-Type: application/json' --data-binary '@-' } else { & curl @options }
 }
-function Login([string]$base, [string]$username, [string[]]$headers = @()) { Request $base POST 'api/auth/login' ('{"username":"' + $username + '","password":"wrong-password"}') $headers }
+function Login([string]$base, [string]$username, [string[]]$headers = @()) { Request $base POST 'api/users/login' ('{"username":"' + $username + '","password":"wrong-password"}') $headers }
 
 try {
     $null = & $deploy status   # picks the passwords and ports first, so they are masked before any step could print one
@@ -46,12 +46,12 @@ try {
 
     $password = -join (1..18 | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) })
     $user = '{"username":"rehearsal_user","password":"' + $password + '"}'
-    $steps = @((Request $public POST 'api/auth/register' $user), (Request $public POST 'api/auth/login' $user))
+    $steps = @((Request $public POST 'api/users/register' $user), (Request $public POST 'api/users/login' $user))
     $xsrf = (@(Get-Content -LiteralPath $cookies) -match "`tXSRF-TOKEN`t" | Select-Object -Last 1) -split "`t" | Select-Object -Last 1
     $steps += Request $public POST 'api/orders' '{"reference":"R-1","quantity":2}' @("X-XSRF-TOKEN: $xsrf")
     $id = try { ([IO.File]::ReadAllText($body) | ConvertFrom-Json).id } catch { 'none' }
     $steps += Request $public GET "api/orders/$id"
-    Check 'over HTTPS through the proxy, a person registers, signs in, places an order and reads it (cookie and CSRF header intact)' ("$steps" -eq '201 200 201 200') "$steps"
+    Check 'over HTTPS through the proxy, a person registers, signs in, places an order and reads it (cookie and CSRF header intact)' ("$steps" -eq '201 204 201 200') "$steps"
 
     # 30 sign-in attempts a minute per address. A new username each time, so the lockout after 5 failures per username never answers first.
     Remove-Item -LiteralPath $cookies

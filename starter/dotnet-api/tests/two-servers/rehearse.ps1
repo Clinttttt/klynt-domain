@@ -51,7 +51,7 @@ function Up([hashtable]$settings, [string[]]$services = @('api', 'api2', 'proxy'
 function Attempts([string]$client, [int]$count) {   # failed sign-ins through the proxy from one client container, each with a new username
     1..$count | ForEach-Object {
         $json = "{`"username`":`"nobody_$_$(Get-Random)`",`"password`":`"wrong-password-123`"}"
-        Native { $json | docker exec -i $client curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary '@-' http://proxy/api/auth/login }
+        Native { $json | docker exec -i $client curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary '@-' http://proxy/api/users/login }
     }
 }
 function Burst {   # 150 users call /health/ready, which opens a database connection, for 20 seconds; returns the failed share in %
@@ -89,12 +89,12 @@ try {
     # CSRF keys in shared storage: someone who signed in on server 1 can change something on server 2.
     Up @{ API2_HOME = 'home2' }
     $cookies = "$work\keys.cookies"; $user = '{"username":"rehearsal_keys","password":"rehearsal-password-1"}'
-    $null = Status "http://localhost:$env:API_PORT/api/auth/register" $user $cookies
-    $login = Status "http://localhost:$env:API_PORT/api/auth/login" $user $cookies
-    $ownKeys = Status "http://localhost:$env:API2_PORT/api/auth/logout" '{}' $cookies
+    $null = Status "http://localhost:$env:API_PORT/api/users/register" $user $cookies
+    $login = Status "http://localhost:$env:API_PORT/api/users/login" $user $cookies
+    $ownKeys = Status "http://localhost:$env:API2_PORT/api/users/logout" '{}' $cookies
     Up @{ API2_HOME = 'home' }
-    $sharedKeys = Status "http://localhost:$env:API2_PORT/api/auth/logout" '{}' $cookies
-    Check 'shared keys: signed in on server 1, a change on server 2 answers 204 (with its own keys: 400)' ($login -eq '200' -and $ownKeys -eq '400' -and $sharedKeys -eq '204') "login $login, own keys $ownKeys, shared keys $sharedKeys"
+    $sharedKeys = Status "http://localhost:$env:API2_PORT/api/users/logout" '{}' $cookies
+    Check 'shared keys: signed in on server 1, a change on server 2 answers 204 (with its own keys: 400)' ($login -eq '204' -and $ownKeys -eq '400' -and $sharedKeys -eq '204') "login $login, own keys $ownKeys, shared keys $sharedKeys"
 
     # Forwarded headers, and limits counted per server. Two client containers have two addresses.
     foreach ($client in $clients) { Native { docker run -d --name $client --network $network --entrypoint sleep curlimages/curl 900 } | Out-Null }
@@ -112,12 +112,12 @@ try {
     if ($olderTag) {
         Up @{ API2_TAG = $olderTag } @('api2')
         $cookies = "$work\versions.cookies"; $user = '{"username":"rehearsal_versions","password":"rehearsal-password-1"}'
-        $register = Status "http://localhost:$env:API_PORT/api/auth/register" $user $cookies   # HEAD writes the account
-        $login = Status "http://localhost:$env:API2_PORT/api/auth/login" $user $cookies         # the older commit reads it and writes a refresh token
-        $session = Status "http://localhost:$env:API_PORT/api/auth/refresh" '{}' $cookies       # HEAD reads that token
-        Check "two versions: HEAD ($env:TAG) and $olderTag serve side by side on HEAD's schema and read each other's rows" ($register -eq '201' -and $login -eq '200' -and $session -eq '200') "register on HEAD $register, login on $olderTag $login, refresh on HEAD $session"
+        $register = Status "http://localhost:$env:API_PORT/api/users/register" $user $cookies   # HEAD writes the account
+        $login = Status "http://localhost:$env:API2_PORT/api/users/login" $user $cookies         # the older commit reads it and writes a refresh token
+        $session = Status "http://localhost:$env:API_PORT/api/users/refresh" '{}' $cookies       # HEAD reads that token
+        Check "two versions: HEAD ($env:TAG) and $olderTag serve side by side on HEAD's schema and read each other's rows" ($register -eq '201' -and $login -eq '204' -and $session -eq '204') "register on HEAD $register, login on $olderTag $login, refresh on HEAD $session"
         $rollback = Native { & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File "$work\deploy.ps1" rollback }
-        $session = Status "http://localhost:$env:API_PORT/api/auth/session" '' $cookies
+        $session = Status "http://localhost:$env:API_PORT/api/users/me" '' $cookies
         Check "rollback with 2 servers: both on $olderTag, still on HEAD's schema, and the sign-in still works" ("$rollback" -match "Rolled back to $olderTag" -and $session -eq '200') "rollback: $rollback; session $session"
     } else { 'NOT RUN: two versions and rollback (no older commit; pass -Older <commit>)' }
 
@@ -133,8 +133,8 @@ try {
     # Database restart (maintenance, failover): the servers' pooled connections are closed; commands retry on new ones.
     $null = Native { docker compose @files restart db }
     for ($i = 0; $i -lt 30 -and "$(Native { docker compose @files exec -T db pg_isready -U postgres })" -notmatch 'accepting'; $i++) { Start-Sleep -Seconds 1 }
-    $logins = @(1..10 | ForEach-Object { Status "http://localhost:$env:API2_PORT/api/auth/login" '{"username":"rehearsal_keys","password":"rehearsal-password-1"}' })
-    Check 'database restart: server 2 retries on its closed connections, so 10 of 10 sign-ins succeed' (@($logins | Where-Object { $_ -ne '200' }).Count -eq 0) "sign-ins: $($logins -join ' ')"
+    $logins = @(1..10 | ForEach-Object { Status "http://localhost:$env:API2_PORT/api/users/login" '{"username":"rehearsal_keys","password":"rehearsal-password-1"}' })
+    Check 'database restart: server 2 retries on its closed connections, so 10 of 10 sign-ins succeed' (@($logins | Where-Object { $_ -ne '204' }).Count -eq 0) "sign-ins: $($logins -join ' ')"
 } finally {
     $ErrorActionPreference = 'Continue'
     if ($Keep) { "Kept $work. To remove it: docker compose -f `"$work\compose.yaml`" -f `"$PSScriptRoot\two-servers.yaml`" down -v, then delete the folder." }

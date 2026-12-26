@@ -1,4 +1,4 @@
-namespace Project.Api.Modules.Accounts.Contracts;
+namespace Project.Api.Modules.Users.Contracts;
 
 internal static class Roles
 {
