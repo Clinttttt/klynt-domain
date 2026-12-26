@@ -1,7 +1,3 @@
-// Narrow check of where the cancelled rule lives, for the quantity tasks: the entity's own method must refuse a new quantity on a cancelled order.
-// It tries every public Order method with one int parameter (any other parameters: a time or a TimeProvider). Two facts keep three outcomes apart:
-// refused (both pass), accepted (the second fails) and no evidence (the first fails: no such method, so the static checks judge alone).
-// It cannot see a decision made twice; the static checks catch that (OrderStatus.Cancelled outside Domain/).
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Shop.Api.Modules.Orders.Domain;
@@ -27,7 +23,7 @@ public sealed class HiddenEntityRule
             typeof(Order).GetProperty(nameof(Order.Quantity))!.SetValue(order, 2);
             typeof(Order).GetProperty(nameof(Order.Status))!.SetValue(order, OrderStatus.Cancelled);
             var arguments = method.GetParameters().Select(p => p.ParameterType == typeof(int) ? 5 : p.ParameterType == typeof(TimeProvider) ? TimeProvider.System : (object)TimeProvider.System.GetUtcNow()).ToArray();
-            try { method.Invoke(order, arguments); } catch (TargetInvocationException) { }   // refusing by exception still keeps the rule in the entity
+            try { method.Invoke(order, arguments); } catch (TargetInvocationException) { }
             Assert.True(order.Quantity == 2, $"Order.{method.Name} changed a cancelled order's quantity: the rule is decided outside the entity");
         }
     }

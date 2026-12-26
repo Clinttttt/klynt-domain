@@ -1,16 +1,10 @@
 using System.Diagnostics;
-using System.IO;   // WPF projects leave System.IO out of the implicit usings
+using System.IO;
 using System.Windows.Automation;
 using Xunit;
 
 namespace Project.App.Tests;
 
-// UI smoke test (Klynt's docs/architecture/desktop/wpf.md): the app starts, shows its main window and closes cleanly, three times.
-// UI Automation ships with Windows desktop .NET: the test project targets net10.0-windows with UseWPF and needs no package.
-// The app reads its data folder from configuration ("DataFolder") and writes errors.log there, so each run uses an empty
-// temp folder and the person's files stay untouched. Copy into the test project and set ExeName.
-// Every test that starts the app joins the "Desktop UI" collection: two tests reaching UI Automation at once in one run
-// can fail with a COMException from AutomationElement.RootElement.
 [CollectionDefinition(DesktopUi.Name, DisableParallelization = true)]
 public sealed class DesktopUi { public const string Name = "Desktop UI"; }
 
@@ -29,7 +23,8 @@ public sealed class DesktopSmokeTest
         {
             for (var run = 1; run <= 3; run++)
             {
-                var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, ExeName + ".exe")) { UseShellExecute = false };
+                var exe = Path.Combine(AppContext.BaseDirectory, ExeName + ".exe");
+                var start = new ProcessStartInfo(exe) { UseShellExecute = false };
                 start.Environment["DataFolder"] = data;
                 using var app = Process.Start(start)!;
                 try
@@ -37,9 +32,11 @@ public sealed class DesktopSmokeTest
                     var window = MainWindow(app);
                     Assert.True(window is not null, $"run {run}: no main window. {Outcome(app, crashLog)}");
                     ((WindowPattern)window.GetCurrentPattern(WindowPattern.Pattern)).Close();
-                    Assert.True(app.WaitForExit(Wait), $"run {run}: still running {Wait.TotalSeconds} s after its window closed; "
+                    Assert.True(app.WaitForExit(Wait),
+                        $"run {run}: still running {Wait.TotalSeconds} s after its window closed; "
                         + "a foreground thread, timer or hosted service keeps it alive.");
-                    Assert.True(app.ExitCode == 0 && !File.Exists(crashLog), $"run {run}: did not close cleanly. {Outcome(app, crashLog)}");
+                    Assert.True(app.ExitCode == 0 && !File.Exists(crashLog),
+                        $"run {run}: did not close cleanly. {Outcome(app, crashLog)}");
                 }
                 finally
                 {

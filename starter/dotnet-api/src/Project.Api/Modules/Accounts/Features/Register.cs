@@ -7,6 +7,7 @@ using Project.Api.Domain.Common;
 using Project.Api.Infrastructure.Http;
 using Project.Api.Infrastructure.Persistence;
 using Project.Api.Modules.Accounts.Domain;
+using Project.Api.Modules.Accounts.Shared;
 
 namespace Project.Api.Modules.Accounts.Features.Register;
 
@@ -33,7 +34,8 @@ internal sealed class Handler(AppDbContext db, IPasswordHasher<Account> password
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex)
+            when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             return AccountErrors.UsernameTaken;
         }

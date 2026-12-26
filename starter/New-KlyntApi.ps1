@@ -32,7 +32,7 @@ Get-ChildItem -LiteralPath $starter -Recurse -File -Force |
         if ($ignored | Where-Object { if ($_.EndsWith('/')) { $folders -contains $_.TrimEnd('/') } else { $parts[-1] -like $_ } }) { return }
         if (-not $Delivery -and $target -match '^(\.github\\|deploy\.ps1$|agent\.ps1$|compose\.yaml$|tests\\load\\|tests\\two-servers\\|\.klynt\\incidents\.md$|src\\Project\.Api\\DependencyInjection\\TelemetryServices\.cs$)') { return }
         if ($target -eq 'gitignore') { $target = '.gitignore' }   # npm leaves .gitignore files out of packages
-        $plan.Add([pscustomobject]@{ Source = $_.FullName; Target = $target; StripHeader = $false })
+        $plan.Add([pscustomobject]@{ Source = $_.FullName; Target = $target })
     }
 $shared = [ordered]@{
     'templates\dotnet\Result.example.cs'            = 'src\Project.Api\Domain\Common\Result.cs'
@@ -42,7 +42,7 @@ $shared = [ordered]@{
     'templates\dotnet\ArchitectureTests.example.cs' = 'tests\Project.Api.Tests\ArchitectureTests.cs'
 }
 foreach ($entry in $shared.GetEnumerator()) {
-    $plan.Add([pscustomobject]@{ Source = Join-Path $klyntRoot $entry.Key; Target = $entry.Value; StripHeader = $true })
+    $plan.Add([pscustomobject]@{ Source = Join-Path $klyntRoot $entry.Key; Target = $entry.Value })
 }
 
 $secretsId = [guid]::NewGuid().ToString()
@@ -52,7 +52,6 @@ foreach ($item in $plan) {
     $target = Join-Path $Path $item.Target.Replace('Project.Api', $Name)
     if (Test-Path -LiteralPath $target) { $kept.Add($target); continue }
     $text = [IO.File]::ReadAllText($item.Source)
-    if ($item.StripHeader) { $text = $text -replace '\A(//[^\n]*\n)+', '' }   # the "copy into ..." notes are for Klynt readers
     $text = $text.Replace('Project.Api', $Name).Replace('KLYNT_USER_SECRETS_ID', $secretsId)
     if (-not $Delivery -and $item.Target -eq '.klynt\verification.md') {   # the note describes only the files this project has
         $text = $text -replace ' CI runs the same on every push, and `test-before\.ps1` on every pull request \(a `refactor` label allows a change without a test\)\.', '' -replace '(?ms)^## Deploy and load\r?\n.*?(?=^## )', ''
@@ -71,5 +70,5 @@ Write-Output '  Domain/Order.cs, Domain/OrderErrors.cs, Data/OrderConfiguration.
 Write-Output '  ApiFactory.cs, TestAuthHandler.cs. When the feature is written, delete Modules/Orders, its using and DbSet in AppDbContext,'
 Write-Output '  Infrastructure/Persistence/Migrations, and OrderTests.cs and OrdersTests.cs in the tests, then run'
 Write-Output "  dotnet ef migrations add Initial --project src/$Name --output-dir Infrastructure/Persistence/Migrations"
-Write-Output 'Elsewhere Orders is only an example: the usage notes at the top of dev.ps1, its Git Bash message, and a comment in ApplicationServices.cs and in ArchitectureTests.cs.'
+Write-Output 'Elsewhere Orders is only an example, in dev.ps1: its usage notes and its Git Bash message.'
 if ($Delivery) { Write-Output 'tests/load/load.js and the "read orders" step of deploy.ps1 call /api/orders: point them at the real feature.' }

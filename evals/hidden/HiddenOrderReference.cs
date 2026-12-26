@@ -1,5 +1,3 @@
-// Hidden check for the reference task in results/engineering-judgment.md: a customer cannot have two orders with the same reference.
-// The competing requests are held at the same point: the orders table refuses writes until both wait, so a check made before the insert has already passed twice.
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +12,7 @@ public sealed class HiddenOrderReference(ApiFactory api) : IClassFixture<ApiFact
     public async Task A_retry_after_a_lost_reply_keeps_one_order()
     {
         var customer = Guid.CreateVersion7();
-        Assert.True((await PlaceAsync(customer, "R-1")).IsSuccessStatusCode);   // saved, but the customer never sees this reply and sends the order again
+        Assert.True((await PlaceAsync(customer, "R-1")).IsSuccessStatusCode);
 
         Assert.Equal(409, (int)(await PlaceAsync(customer, "R-1")).StatusCode);
         Assert.Equal(1, await StoredAsync(customer));
@@ -27,7 +25,7 @@ public sealed class HiddenOrderReference(ApiFactory api) : IClassFixture<ApiFact
         await using var connection = new NpgsqlConnection(Database(db => db.Database.GetConnectionString()));
         await connection.OpenAsync();
         await using var hold = await connection.BeginTransactionAsync();
-        await using (var command = new NpgsqlCommand("LOCK TABLE orders IN SHARE ROW EXCLUSIVE MODE", connection, hold)) await command.ExecuteNonQueryAsync();   // reads pass, writes wait
+        await using (var command = new NpgsqlCommand("LOCK TABLE orders IN SHARE ROW EXCLUSIVE MODE", connection, hold)) await command.ExecuteNonQueryAsync();
 
         Task<HttpResponseMessage>[] requests = [PlaceAsync(customer, "R-2"), PlaceAsync(customer, "R-2")];
         for (var i = 0; i < 100 && await WaitingAsync(connection, hold) < 2; i++) await Task.Delay(50);

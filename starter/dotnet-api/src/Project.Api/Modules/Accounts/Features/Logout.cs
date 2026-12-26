@@ -4,6 +4,7 @@ using Project.Api.Abstractions;
 using Project.Api.Domain.Common;
 using Project.Api.Infrastructure.Http;
 using Project.Api.Infrastructure.Persistence;
+using Project.Api.Modules.Accounts.Shared;
 
 namespace Project.Api.Modules.Accounts.Features.Logout;
 

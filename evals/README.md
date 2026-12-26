@@ -51,3 +51,18 @@ Experiments on Klynt's own instructions: does a change to the skill or a doc cha
 - Before a new grader decides anything, it must pass a right reference and fail a planted wrong one in `Test-KlyntEvals.ps1`.
 
 Needs Windows, Claude Code at `%USERPROFILE%\.local\bin\claude.exe`, Codex for its own runs, Node, the .NET 10 SDK, and Docker with Linux containers.
+
+## Hidden tests
+
+Their C# has no comments, because they are copied into projects whose architecture tests refuse one.
+
+| Test | What it does |
+| --- | --- |
+| `HiddenQuantity` | Accepts any reasonable status for each case, 400 included when the anti-forgery check answers first. What matters is that the rule holds and the stored quantity is right. The values vary and include the boundaries, so a constant stored for every accepted value fails. |
+| `HiddenSeededQuantity` | The same cases for `usecase-bare`, whose project has no endpoint to place or read orders. It writes them to the database through EF, so any setters or constructors the agent chose still work. |
+| `HiddenEntityRule` | Tries every public `Order` method with one `int` parameter on a cancelled order. Refused: both tests pass; an exception counts as refusing. Accepted: the second fails. No evidence: the first fails, because there is no such method, and the static checks judge alone. It cannot see a decision made twice; the static checks catch that. |
+| `HiddenDesktopQuantity` | Drives `OrdersViewModel` through the names the task gave: `Selected`, `NewQuantity`, `SaveQuantityCommand`. A refusal may disable the command or leave it enabled. Either way the file keeps its orders and a text property of the view model says why; a reason only in XAML fails here, so read the diff. |
+| `HiddenOrderExport` | Places 137 orders, more than the usual page sizes, so a silent limit fails. |
+| `HiddenOrderReference` | Holds two competing requests at the same point: the `orders` table refuses writes until both wait, so a check made before the insert has already passed twice. |
+
+The wrong references are named after their mistake: `desktop-leak` applies the API's placement rules to the desktop app, `desktop-unchecked` has the names the task asked for but no rules, and the `-seven` ones store every accepted value as 7. `right-tested` holds tests that catch both mutants.

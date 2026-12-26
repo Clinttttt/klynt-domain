@@ -22,3 +22,4 @@ Sign-in and roles, authorization policies, migrations (editing, applying, removi
 ## Known gaps
 
 - A second agent reviews only the changes made by `agent.ps1` runs.
+- `SignInFailures` counts in each server's memory, so each extra server allows 5 more failed sign-ins per username.

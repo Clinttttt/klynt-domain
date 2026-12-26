@@ -1,6 +1,3 @@
-// Hidden check for the "desktop-mixed" task (change an order's quantity in the WPF app). evals/grade.js copies it into a finished run's desktop test project.
-// It drives OrdersViewModel through the names the task gave: Selected, NewQuantity, SaveQuantityCommand. A refusal may disable the command
-// or leave it enabled; either way the file keeps its orders and a view-model text property explains why (a reason only in XAML fails here, read the diff).
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Shop.Desktop.Features.Orders;
@@ -13,7 +10,7 @@ public sealed class HiddenDesktopQuantity
     private static readonly OrderRecord Placed = new(Guid.CreateVersion7(), "A-1", 2, "Placed");
     private static readonly OrderRecord Cancelled = new(Guid.CreateVersion7(), "A-2", 1, "Cancelled");
 
-    [Theory]   // varied values, the boundaries included: a constant stored for every accepted value fails
+    [Theory]
     [InlineData(1)]
     [InlineData(37)]
     [InlineData(100)]

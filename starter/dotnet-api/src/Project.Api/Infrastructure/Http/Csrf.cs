@@ -3,8 +3,6 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 
 namespace Project.Api.Infrastructure.Http;
 
-// Cookie sign-in needs CSRF protection: a state-changing request repeats the XSRF-TOKEN cookie in the X-XSRF-TOKEN header,
-// and another site cannot read that cookie. Angular's HttpClient does this by itself.
 internal static class Csrf
 {
     public const string HeaderName = "X-XSRF-TOKEN";
@@ -14,13 +12,15 @@ internal static class Csrf
     {
         var tokens = http.RequestServices.GetRequiredService<IAntiforgery>().GetAndStoreTokens(http);
         http.Response.Cookies.Append(CookieName, tokens.RequestToken!,
-            new CookieOptions { HttpOnly = false, Secure = true, SameSite = SameSiteMode.Lax });   // the frontend's script reads it
+            new CookieOptions { HttpOnly = false, Secure = true, SameSite = SameSiteMode.Lax });
     }
 
     public static IApplicationBuilder UseCsrfProtection(this IApplicationBuilder app) => app.Use(async (http, next) =>
     {
-        var signedInByCookie = http.User.Identity is { IsAuthenticated: true, AuthenticationType: CookieAuthenticationDefaults.AuthenticationScheme };
-        if (!signedInByCookie || await http.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(http))
+        const string cookieSignIn = CookieAuthenticationDefaults.AuthenticationScheme;
+        var signedInByCookie = http.User.Identity is { IsAuthenticated: true, AuthenticationType: cookieSignIn };
+        var antiforgery = http.RequestServices.GetRequiredService<IAntiforgery>();
+        if (!signedInByCookie || await antiforgery.IsRequestValidAsync(http))
         {
             await next(http);
             return;

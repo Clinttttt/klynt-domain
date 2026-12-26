@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Project.Api.Infrastructure.Http;
 using Project.Api.Infrastructure.Persistence;
 
-namespace Project.Api.Modules.Accounts;
+namespace Project.Api.Modules.Accounts.Shared;
 
-// The sign-in cookie. ASP.NET Core encrypts and renews it; every request checks that its session row still exists
-// and the role is unchanged, so logout and a role change take effect at once.
 internal static class SessionCookie
 {
     public const string RateLimit = "sign-in";
@@ -24,8 +22,11 @@ internal static class SessionCookie
             new Claim(SessionIdClaim, sessionId.ToString()),
         ], CookieAuthenticationDefaults.AuthenticationScheme));
 
-        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, http.User, new AuthenticationProperties { IsPersistent = true });
-        Csrf.IssueToken(http);   // a CSRF token belongs to one user, so signing in needs a new one
+        await http.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            http.User,
+            new AuthenticationProperties { IsPersistent = true });
+        Csrf.IssueToken(http);
     }
 
     public static Guid SessionId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(SessionIdClaim)!);
@@ -43,7 +44,8 @@ internal static class SessionCookie
         var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
 
         var active = await services.GetRequiredService<AppDbContext>().AccountSessions
-            .AnyAsync(s => s.Id == id && s.ExpiresAt > now && s.Account.Role == role, context.HttpContext.RequestAborted);
+            .Where(s => s.Id == id && s.ExpiresAt > now && s.Account.Role == role)
+            .AnyAsync(context.HttpContext.RequestAborted);
         if (active) return;
 
         context.RejectPrincipal();

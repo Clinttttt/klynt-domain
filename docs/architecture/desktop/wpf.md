@@ -47,7 +47,7 @@ protected override void OnStartup(StartupEventArgs e)
     builder.Services.AddSingleton<LibraryViewModel>();
     builder.Services.AddSingleton<ShellViewModel>();
     builder.Services.AddSingleton<MainWindow>();
-    builder.Services.AddHostedService<FolderWatcher>();   // background work runs as a hosted service
+    builder.Services.AddHostedService<FolderWatcher>();
     host = builder.Build();
     host.Start();
     host.Services.GetRequiredService<MainWindow>().Show();
@@ -55,22 +55,21 @@ protected override void OnStartup(StartupEventArgs e)
 
 protected override void OnExit(ExitEventArgs e)
 {
-    // On the thread pool: a hosted service that awaits during stop would wait for the UI thread this call blocks, and the app would hang on close.
     Task.Run(() => host?.StopAsync(TimeSpan.FromSeconds(5))).GetAwaiter().GetResult();
     host?.Dispose();
     base.OnExit(e);
 }
 ```
 
-`Report` appends the exception to `errors.log` in the data folder.
+`Report` appends the exception to `errors.log` in the data folder. `OnExit` stops the host on the thread pool: a hosted service that awaits during stop would otherwise wait for the UI thread this call blocks, and the app would hang on close.
 
 ## Verify
 
 - **View-model tests** (xUnit) carry the behaviour: create the view model with fake Infrastructure interfaces, run a command, assert its state. Use `FakeTimeProvider` for debounce, timers and "out of date". Add `<InternalsVisibleTo Include="{App}.Tests" />` to the app project.
 - **Core tests**, when Core exists: plain xUnit.
 - **Tests mirror `src/`:** `tests/{App}.Tests/App/Features/<Screen>/` for the app and `Core/<Capability>/` for Core; without Core, `Features/<Screen>/` at the top.
-- **Architecture tests**: copy `templates/dotnet/DesktopArchitectureTests.example.cs`.
-- **UI smoke test**: copy `templates/dotnet/DesktopSmokeTest.example.cs`. It starts the exe three times, finds the main window through UI Automation (built into Windows desktop .NET), closes it, and checks exit code 0 and no `errors.log`. It catches startup crashes, missing resources and a hang on close. Every other test that starts the app joins its `Desktop UI` collection, which runs alone: two tests reaching UI Automation at once fail intermittently.
+- **Architecture tests**: copy `templates/dotnet/DesktopArchitectureTests.example.cs`, set `Root` and replace `AnyType` with any public type of `{App}.Core`. Without a Core project, delete `Core` and the two tests that use it. `dotnet new wpf` leaves comments in `AssemblyInfo.cs`: delete them.
+- **UI smoke test**: copy `templates/dotnet/DesktopSmokeTest.example.cs` and set `ExeName`. It starts the exe three times, finds the main window through UI Automation (built into Windows desktop .NET), closes it, and checks exit code 0 and no `errors.log`. It catches startup crashes, missing resources and a hang on close. Every other test that starts the app joins its `Desktop UI` collection, which runs alone: two tests reaching UI Automation at once fail intermittently.
 
 | Check | Enforced by |
 | --- | --- |
@@ -81,6 +80,7 @@ protected override void OnExit(ExitEventArgs e)
 | `{App}.Core` references no WPF or WebView2 assembly | architecture test |
 | The app starts, shows its main window and closes cleanly | UI smoke test |
 | Namespaces follow folders | IDE0130 in the build |
+| The C# has no comments, and no code switches a check off ([Enforcement](../../verification/checks.md)) | architecture test |
 
 ## Add only when
 

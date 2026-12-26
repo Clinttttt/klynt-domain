@@ -12,6 +12,7 @@ x-server: &server
   ASPNETCORE_ENVIRONMENT: Production
   ASPNETCORE_FORWARDEDHEADERS_ENABLED: ${FORWARDED:-true}
   SignInAttemptsPerMinute: ${SIGN_IN_LIMIT:-30}
+  SessionCleanupInterval: ${CLEANUP_INTERVAL:-01:00:00}
   ConnectionStrings__Default: Host=db;Database=postgres;Username=api;Password=${API_DB_PASSWORD};Maximum Pool Size=${POOL:-100}
 services:
   db:

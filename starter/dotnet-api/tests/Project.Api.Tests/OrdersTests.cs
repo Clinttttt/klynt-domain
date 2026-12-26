@@ -18,25 +18,26 @@ public sealed class OrdersTests(ApiFactory api) : IClassFixture<ApiFactory>
         var client = api.ClientFor(Guid.CreateVersion7());
         var id = await PlaceAsync(client);
 
-        Assert.Equal("Placed", (await client.GetFromJsonAsync<JsonElement>($"/api/orders/{id}")).GetProperty("status").GetString());
+        Assert.Equal("Placed", await StatusAsync(client, id));
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/orders/{id}/cancel", null)).StatusCode);
-        Assert.Equal("Cancelled", (await client.GetFromJsonAsync<JsonElement>($"/api/orders/{id}")).GetProperty("status").GetString());
+        Assert.Equal("Cancelled", await StatusAsync(client, id));
 
         var again = await client.PostAsync($"/api/orders/{id}/cancel", null);
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
-        Assert.Equal("Orders.AlreadyCancelled", (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal("Orders.AlreadyCancelled", await CodeAsync(again));
     }
 
-    [Fact] // The second request has read the order when the first one saves, so it must not overwrite that change.
+    [Fact]
     public async Task Of_two_cancels_at_once_the_second_gets_409()
     {
         var user = Guid.CreateVersion7();
         var first = api.ClientFor(user);
         var id = await PlaceAsync(first);
         HttpResponseMessage? firstAnswer = null;
-        var firstCancels = new BeforeSave(async () => firstAnswer = await first.PostAsync($"/api/orders/{id}/cancel", null));
+        var firstCancelsMeanwhile = new BeforeSave(async () =>
+            firstAnswer = await first.PostAsync($"/api/orders/{id}/cancel", null));
         await using var app = api.WithWebHostBuilder(web => web.ConfigureTestServices(services =>
-            services.ConfigureDbContext<AppDbContext>(db => db.AddInterceptors(firstCancels))));
+            services.ConfigureDbContext<AppDbContext>(db => db.AddInterceptors(firstCancelsMeanwhile))));
         var second = app.CreateClient();
         second.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, user.ToString());
 
@@ -44,23 +45,24 @@ public sealed class OrdersTests(ApiFactory api) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.NoContent, firstAnswer?.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, secondAnswer.StatusCode);
-        Assert.Equal("Conflict.ChangedMeanwhile", (await secondAnswer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal("Conflict.ChangedMeanwhile", await CodeAsync(secondAnswer));
     }
 
-    [Fact] // Ownership is scoped in the handler: another user's order does not exist for them.
+    [Fact]
     public async Task Another_users_order_is_not_found()
     {
         var id = await PlaceAsync(api.ClientFor(Guid.CreateVersion7()));
 
         var response = await api.ClientFor(Guid.CreateVersion7()).GetAsync($"/api/orders/{id}");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal("Orders.NotFound", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal("Orders.NotFound", await CodeAsync(response));
     }
 
     [Fact]
     public async Task Invalid_input_returns_400_with_errors_per_field()
     {
-        var response = await api.ClientFor(Guid.CreateVersion7()).PostAsJsonAsync("/api/orders", new { reference = "", quantity = 0 });
+        var client = api.ClientFor(Guid.CreateVersion7());
+        var response = await client.PostAsJsonAsync("/api/orders", new { reference = "", quantity = 0 });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -74,7 +76,8 @@ public sealed class OrdersTests(ApiFactory api) : IClassFixture<ApiFactory>
     public async Task Malformed_json_returns_400()
     {
         using var body = new StringContent("{", Encoding.UTF8, "application/json");
-        Assert.Equal(HttpStatusCode.BadRequest, (await api.ClientFor(Guid.CreateVersion7()).PostAsync("/api/orders", body)).StatusCode);
+        var response = await api.ClientFor(Guid.CreateVersion7()).PostAsync("/api/orders", body);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
@@ -86,10 +89,10 @@ public sealed class OrdersTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 
-    // Runs another request after this one has read its rows and before it saves them.
     private sealed class BeforeSave(Func<Task> run) : SaveChangesInterceptor
     {
-        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
             await run();
             return result;
@@ -102,4 +105,10 @@ public sealed class OrdersTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
+
+    private static async Task<string?> StatusAsync(HttpClient client, Guid id) =>
+        (await client.GetFromJsonAsync<JsonElement>($"/api/orders/{id}")).GetProperty("status").GetString();
+
+    private static async Task<string?> CodeAsync(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
 }

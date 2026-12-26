@@ -12,7 +12,7 @@ internal sealed class Account : BaseEntity
 {
     public const int UsernameMinLength = 3;
     public const int UsernameMaxLength = 32;
-    public const int PasswordMinLength = 15;   // NIST SP 800-63B-4 for a password without a second factor
+    public const int PasswordMinLength = 15;
     public const int PasswordMaxLength = 128;
 
     private Account() { }

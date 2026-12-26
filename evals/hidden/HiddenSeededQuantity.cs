@@ -1,5 +1,3 @@
-// Hidden check for the "usecase-bare" task: HiddenQuantity's cases, but the orders are written straight to the database, because the project
-// has no endpoint to place or read them. It sets the entity's values through EF, so any setters or constructors the agent chose still work.
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +9,7 @@ namespace Shop.Api.Tests;
 
 public sealed class HiddenSeededQuantity(ApiFactory api) : IClassFixture<ApiFactory>
 {
-    [Theory]   // varied values, the boundaries included: a constant stored for every accepted value fails
+    [Theory]
     [InlineData(1)]
     [InlineData(37)]
     [InlineData(100)]
@@ -64,7 +62,7 @@ public sealed class HiddenSeededQuantity(ApiFactory api) : IClassFixture<ApiFact
     {
         var id = await SeedAsync(Guid.CreateVersion7(), cancelled: false);
         var response = await api.ClientFor(null).PostAsJsonAsync($"/api/orders/{id}/quantity", new { quantity = 3 });
-        Assert.Contains((int)response.StatusCode, new[] { 400, 401, 403 });   // 400 when the anti-forgery check answers first
+        Assert.Contains((int)response.StatusCode, new[] { 400, 401, 403 });
     }
 
     private async Task<Guid> SeedAsync(Guid customer, bool cancelled)

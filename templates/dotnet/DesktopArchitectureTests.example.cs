@@ -1,4 +1,4 @@
-using System.IO;   // WPF projects leave it out of the implicit usings
+using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using NetArchTest.Rules;
@@ -6,27 +6,23 @@ using Xunit;
 
 namespace Project.App.Tests.Architecture;
 
-// Desktop architecture tests (Klynt's docs/architecture/desktop/wpf.md): the build goes red when WPF code lands in the wrong place.
-// Needs NetArchTest.Rules. The test project targets net10.0-windows with UseWPF and references the app and {App}.Core.
-// Copy into the test project and set Root. No {App}.Core project: delete Core and the two tests that use it.
-// Each message says what is wrong and where the code belongs; the agent reads it when a test fails.
-// Existing project: pass today's offenders to Check after the message as a baseline (see ArchitectureTests.example.cs).
 public sealed class DesktopStructureTests
 {
     private static readonly Assembly App = typeof(Project.App.App).Assembly;
-    private static readonly Assembly Core = typeof(Project.Core.AnyType).Assembly;   // replace AnyType with any public type in {App}.Core
+    private static readonly Assembly Core = typeof(Project.Core.AnyType).Assembly;
     private const string Root = "Project.App";
-    private const string Features = $"{Root}.Features";   // {Root}.Features.{Screen}
+    private const string Features = $"{Root}.Features";
 
     [Fact]
     public void View_models_use_no_windows_or_platform_services() =>
         Check(Types.InAssembly(App).That().HaveNameEndingWith("ViewModel")
-            // Names match as prefixes: System.Windows.Window also catches WindowState, which belongs in the view.
-            .ShouldNot().HaveDependencyOnAny("System.Windows.Controls", "System.Windows.Window", "System.Windows.MessageBox",
+            .ShouldNot().HaveDependencyOnAny(
+                "System.Windows.Controls", "System.Windows.Window", "System.Windows.MessageBox",
                 "System.Windows.Threading.Dispatcher", "System.Windows.Application", "Microsoft.Web.WebView2",
                 "System.Diagnostics.Process", "Microsoft.Win32"),
-            "uses a window, control, dispatcher or platform service, so no test can create it. Ask an interface from Infrastructure instead: "
-            + "Dialogs for MessageBox and file pickers, a launcher for Process, the page bridge for WebView2, a settings store for the registry.");
+            "uses a window, control, dispatcher or platform service, so no test can create it. "
+            + "Ask an interface from Infrastructure instead: Dialogs for MessageBox and file pickers, "
+            + "a launcher for Process, the page bridge for WebView2, a settings store for the registry.");
 
     [Fact]
     public void Features_do_not_use_each_other()
@@ -46,59 +42,109 @@ public sealed class DesktopStructureTests
     public void Infrastructure_does_not_use_features_or_the_shell() =>
         Check(Types.InAssembly(App).That().ResideInNamespace($"{Root}.Infrastructure")
             .ShouldNot().HaveDependencyOnAny(Features, $"{Root}.Shell"),
-            "uses a feature or the shell. Infrastructure serves them through interfaces and never calls back: return a value or raise an event the view model handles.");
+            "uses a feature or the shell. Infrastructure serves them through interfaces and never calls back: "
+            + "return a value or raise an event the view model handles.");
 
-    // Core's namespaces, from its types: its assembly name may differ from them (Prism.Core holds Prism.Build).
-    // Names match as prefixes, so a Core namespace that also starts the app's ("Prism" for Prism.App) is listed type by type.
     private static readonly string[] CoreNames = [.. Core.GetTypes()
         .Where(type => type.Namespace is not null && !type.IsNested && !type.Name.StartsWith('<'))
-        .Select(type => $"{Root}.".StartsWith($"{type.Namespace}.", StringComparison.Ordinal) ? type.FullName! : type.Namespace!)
+        .Select(type => NamespaceAlsoStartsTheAppsName(type) ? type.FullName! : type.Namespace!)
         .Distinct()];
+
+    private static bool NamespaceAlsoStartsTheAppsName(Type type) =>
+        $"{Root}.".StartsWith($"{type.Namespace}.", StringComparison.Ordinal);
 
     [Fact]
     public void Views_do_not_use_core()
     {
-        Assert.NotEmpty(CoreNames);   // an empty list would pass while checking nothing
+        Assert.NotEmpty(CoreNames);
         Check(Types.InAssembly(App).That().HaveNameEndingWith("View").Or().HaveNameEndingWith("Window")
             .ShouldNot().HaveDependencyOnAny(CoreNames),
-            "uses the Core library from code-behind. A view binds to its view model; move the call into the view model or an Infrastructure service.");
+            "uses the Core library from code-behind. A view binds to its view model; "
+            + "move the call into the view model or an Infrastructure service.");
     }
 
     [Fact]
     public void Core_references_no_wpf_or_webview2() =>
         Compare(Core.GetReferencedAssemblies().Select(reference => reference.Name ?? "")
-            .Where(name => name is "PresentationFramework" or "PresentationCore" or "WindowsBase" or "System.Xaml" || name.StartsWith("Microsoft.Web.WebView2")),
-            "is referenced by the Core library, which a second host (a CLI, a service) also loads. Keep UI types in the app; Core takes and returns plain values.");
+            .Where(name => name is "PresentationFramework" or "PresentationCore" or "WindowsBase" or "System.Xaml"
+                || name.StartsWith("Microsoft.Web.WebView2")),
+            "is referenced by the Core library, which a second host (a CLI, a service) also loads. "
+            + "Keep UI types in the app; Core takes and returns plain values.");
 
-    // A check switched off where the code is written leaves no trace in the build. Reads all of src/ and tests/: with an API in the repository too, keep it in one test project.
     [Fact]
-    public void No_code_switches_a_check_off()
-    {
-        var project = new DirectoryInfo(AppContext.BaseDirectory);
-        while (project is not null && !Directory.Exists(Path.Combine(project.FullName, "src", Root))) project = project.Parent;
-        Assert.NotNull(project);
-        Compare(new[] { "src", "tests" }
-            .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(project.FullName, folder), "*", SearchOption.AllDirectories))
-            .Concat(Directory.EnumerateFiles(project.FullName))
-            .Select(file => Path.GetRelativePath(project.FullName, file).Replace('\\', '/'))
-            .Where(file => !Regex.IsMatch(file, "/(bin|obj|node_modules)/|^(Directory\\.(Build|Packages)\\.props|\\.editorconfig)$"))
-            .SelectMany(file => SwitchedOff(Path.Combine(project.FullName, file)).Select(rule => $"{file}: {rule}"))
-            // EF Core writes these itself: warnings in the designer files and the snapshot, #nullable disable in every migration.
-            .Where(entry => !Regex.IsMatch(entry, @"/Migrations/[^/]+((\.Designer|ModelSnapshot)\.cs: (612|618)|\.cs: nullable)$")),
-            "switches a build check or a test off. Fix what the check reports. If the check is wrong here, the owner adds this entry to the list.");
-    }
+    public void Code_has_no_comments() =>
+        Compare(Files("*.cs")
+            .Where(file => !file.Contains("/Migrations/"))
+            .SelectMany(file => Regex.Matches(Read(file), CommentOrText)
+                .Where(match => match.Groups["comment"].Success)
+                .Select(match => $"{file}: {match.Value.Split('\n')[0].Trim()}")),
+            "is a comment. Delete it, or say it in code: a clearer name, a smaller method, "
+            + "or a test that proves the reason.");
+
+    private const string CommentOrText =
+        """"(?s)\$*(?<quotes>"{3,}).*?\k<quotes>|\$*@\$?"([^"]|"")*"|\$?"(\\.|[^"\\\n])*"|'(\\.|[^'\\\n])*'""""
+        + @"|(?<comment>//[^\r\n]*|/\*.*?\*/)";
+
+    [Fact]
+    public void No_code_switches_a_check_off() =>
+        Compare(Files("*")
+            .Where(file => file is not ("Directory.Build.props" or "Directory.Packages.props" or ".editorconfig"))
+            .SelectMany(file => SwitchedOff(file).Select(rule => $"{file}: {rule}"))
+            .Where(entry => !Regex.IsMatch(entry, WrittenByEfCore)),
+            "switches a build check or a test off. Fix what the check reports. "
+            + "If the check is wrong here, the owner adds this entry to the list.");
+
+    private const string WrittenByEfCore =
+        @"/Migrations/[^/]+((\.Designer|ModelSnapshot)\.cs: (612|618)|\.cs: nullable)$";
 
     private static IEnumerable<string> SwitchedOff(string file) => Path.GetExtension(file) switch
     {
-        ".cs" => Regex.Matches(File.ReadAllText(file),
-                @"(?m)^\s*#pragma\s+warning\s+disable\b(?<rule>[^/\r\n]*)|^\s*#(?<rule>nullable)\s+disable|\bSuppressMessage(Attribute)?\(\s*((category\s*:\s*)?""[^""]*"",\s*)?(checkId\s*:\s*)?""(?<rule>[^"":]+)|^\s*\[.*\b(?<rule>Skip)\s*=")
-            .SelectMany(match => match.Groups["rule"].Value is var rules && string.IsNullOrWhiteSpace(rules) ? ["every rule"] : rules.Split(',', StringSplitOptions.TrimEntries)),
-        ".csproj" or ".user" => Regex.Matches(File.ReadAllText(file),
-                @"<(?<rule>NoWarn|WarningsNotAsErrors|CodeAnalysisRuleSet|Import)\b|<(?<rule>RunAnalyzers\w*|RestoreEnableGlobalPackageReference|EnableNETAnalyzers|\w*TreatWarningsAsErrors|EnforceCodeStyleInBuild|Nullable|AnalysisLevel|WarningLevel)\b[^>]*>\s*(false|disable|none|0)|<(?<rule>AdditionalFiles|Analyzer|GlobalPackageReference)\s[^>]*\bRemove\s*=", RegexOptions.IgnoreCase)
-            .Select(match => match.Groups["rule"].Value),
+        ".cs" => Rules(file, SwitchesInCode, RegexOptions.Multiline).SelectMany(rules =>
+            string.IsNullOrWhiteSpace(rules) ? ["every rule"] : rules.Split(',', StringSplitOptions.TrimEntries)),
+        ".csproj" or ".user" => Rules(file, SwitchesInProjects, RegexOptions.IgnoreCase),
         ".editorconfig" or ".globalconfig" or ".props" or ".targets" or ".rsp" => ["a second settings file"],
         _ => [],
     };
+
+    private static IEnumerable<string> Rules(string file, string[] switches, RegexOptions options) =>
+        Regex.Matches(Read(file), string.Join('|', switches), options).Select(match => match.Groups["rule"].Value);
+
+    private static readonly string[] SwitchesInCode =
+    [
+        @"^\s*#pragma\s+warning\s+disable\b(?<rule>[^/\r\n]*)",
+        @"^\s*#(?<rule>nullable)\s+disable",
+        @"\bSuppressMessage(Attribute)?\(\s*((category\s*:\s*)?""[^""]*"",\s*)?(checkId\s*:\s*)?""(?<rule>[^"":]+)",
+        @"^\s*\[.*\b(?<rule>Skip)\s*=",
+    ];
+
+    private static readonly string[] SwitchesInProjects =
+    [
+        @"<(?<rule>NoWarn|WarningsNotAsErrors|CodeAnalysisRuleSet|Import)\b",
+        @"<(?<rule>RunAnalyzers\w*|RestoreEnableGlobalPackageReference|EnableNETAnalyzers|\w*TreatWarningsAsErrors"
+            + @"|EnforceCodeStyleInBuild|Nullable|AnalysisLevel|WarningLevel)\b[^>]*>\s*(false|disable|none|0)",
+        @"<(?<rule>AdditionalFiles|Analyzer|GlobalPackageReference)\s[^>]*\bRemove\s*=",
+    ];
+
+    private static string[] Files(string pattern)
+    {
+        var project = ProjectFolder();
+        return new[] { "src", "tests" }
+            .SelectMany(folder =>
+                Directory.EnumerateFiles(Path.Combine(project, folder), pattern, SearchOption.AllDirectories))
+            .Concat(Directory.EnumerateFiles(project, pattern))
+            .Select(file => Path.GetRelativePath(project, file).Replace('\\', '/'))
+            .Where(file => !Regex.IsMatch(file, "/(bin|obj|node_modules)/"))
+            .ToArray();
+    }
+
+    private static string Read(string file) => File.ReadAllText(Path.Combine(ProjectFolder(), file));
+
+    private static string ProjectFolder()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+            if (Directory.Exists(Path.Combine(folder.FullName, "src", Root))) return folder.FullName;
+        throw new DirectoryNotFoundException($"No folder above these tests holds src/{Root}.");
+    }
 
     private static string[] Namespaces(string pattern) => App.GetTypes()
         .Select(type => Regex.Match(type.Namespace ?? "", pattern))

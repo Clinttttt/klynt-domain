@@ -1,6 +1,6 @@
 using Project.Api.Modules.Accounts.Domain;
 
-namespace Project.Api.Modules.Accounts;
+namespace Project.Api.Modules.Accounts.Shared;
 
 internal sealed record AccountResponse(Guid Id, string Username, string Role)
 {

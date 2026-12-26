@@ -1,5 +1,3 @@
-// Hidden check for the export task in results/engineering-judgment.md: every order of the customer is in the export, or it is wrong.
-// 137 orders: more than the usual page sizes, so a silent limit fails.
 using System.Net.Http.Json;
 using System.Text.Json;
 

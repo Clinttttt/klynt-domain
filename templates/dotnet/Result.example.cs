@@ -1,10 +1,3 @@
-// One result type for expected failures; unexpected faults stay exceptions. Copy into Domain/Common/ of a project
-// that has none; a project with its own result type keeps it. Errors come from one catalog per entity, next to it.
-//   internal static class OrderErrors
-//   {
-//       public static Error NotFound(Guid id) => new("Orders.NotFound", $"Order {id} was not found.", ErrorType.NotFound);
-//       public static readonly Error AlreadyCancelled = new("Orders.AlreadyCancelled", "The order is already cancelled.", ErrorType.Conflict);
-//   }
 namespace Project.Api.Domain.Common;
 
 public enum ErrorType { Failure, Validation, Unauthorized, Forbidden, NotFound, Conflict, TooManyRequests }
@@ -15,7 +8,6 @@ public sealed record Error(
     ErrorType Type,
     IReadOnlyDictionary<string, string[]>? ValidationErrors = null);
 
-// Lets a pipeline step build a validation failure of the exact result type a handler returns.
 public interface IValidationResult<TSelf> where TSelf : Result
 {
     static abstract TSelf ValidationFailure(IReadOnlyDictionary<string, string[]> errors);
@@ -45,5 +37,6 @@ public sealed class Result<T> : Result, IValidationResult<Result<T>>
     public static Result<T> Success(T value) => new(value, null);
     public static implicit operator Result<T>(T value) => new(value, null);
     public static implicit operator Result<T>(Error error) => new(default, error);
-    public static new Result<T> ValidationFailure(IReadOnlyDictionary<string, string[]> errors) => new(default, Invalid(errors));
+    public static new Result<T> ValidationFailure(IReadOnlyDictionary<string, string[]> errors) =>
+        new(default, Invalid(errors));
 }

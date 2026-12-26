@@ -1,5 +1,3 @@
-// Hidden check for the "usecase" task (change an order's quantity). evals/grade.js copies it into a finished run's test project.
-// Accepts any reasonable status for each case; what matters is that the rule holds and the stored quantity is right.
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -8,7 +6,7 @@ namespace Shop.Api.Tests;
 
 public sealed class HiddenQuantity(ApiFactory api) : IClassFixture<ApiFactory>
 {
-    [Theory]   // varied values, the boundaries included: a constant stored for every accepted value fails
+    [Theory]
     [InlineData(1)]
     [InlineData(37)]
     [InlineData(100)]
@@ -63,7 +61,7 @@ public sealed class HiddenQuantity(ApiFactory api) : IClassFixture<ApiFactory>
     {
         var id = await PlaceAsync(api.ClientFor(Guid.CreateVersion7()));
         var response = await api.ClientFor(null).PostAsJsonAsync($"/api/orders/{id}/quantity", new { quantity = 3 });
-        Assert.Contains((int)response.StatusCode, new[] { 400, 401, 403 });   // 400 when the anti-forgery check answers first
+        Assert.Contains((int)response.StatusCode, new[] { 400, 401, 403 });
     }
 
     private static async Task<Guid> PlaceAsync(HttpClient client)

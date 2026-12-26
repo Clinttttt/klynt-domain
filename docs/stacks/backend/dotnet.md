@@ -11,7 +11,7 @@ House choices and pitfalls that differ from what a model writes by default. Read
 ## C#
 
 - Types are `internal sealed` unless another assembly needs them. Commands, queries and DTOs are `record`s.
-- Resolve nullable warnings by guarding or fixing the flow. Use `!` only where an invariant guarantees a value, with a one-line comment.
+- Resolve nullable warnings by guarding or fixing the flow. Use `!` only where an invariant guarantees a value. A new project's C# has no comments: a reason goes in a name or a test.
 - Early returns over nesting. Inheritance, reflection and generics wait for a second real use.
 - Rethrow with `throw;` (`throw ex;` resets the stack trace).
 
@@ -50,15 +50,17 @@ House choices and pitfalls that differ from what a model writes by default. Read
 ## Errors
 
 - Expected outcome: a result value with an error from the entity's catalog.
-- Unexpected fault: an exception, handled once at the edge: a 500 ProblemDetails, logged once.
+- Unexpected fault: an exception, handled once at the edge: a 500 ProblemDetails, logged once. Development throws on bad input (malformed JSON, an unparsable route or query value), so the selector keeps it a 400; the status code pages give errors without a body (401, 403, unknown route) one.
 
 ```csharp
 builder.Services.AddProblemDetails();
 app.UseExceptionHandler(new ExceptionHandlerOptions
-{   // Development throws on bad input (malformed JSON, unparsable route or query value): keep it a 400
-    StatusCodeSelector = ex => ex is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError,
+{
+    StatusCodeSelector = exception => exception is BadHttpRequestException badRequest
+        ? badRequest.StatusCode
+        : StatusCodes.Status500InternalServerError,
 });
-app.UseStatusCodePages();   // errors without a body (401, 403, unknown route) get a ProblemDetails body too
+app.UseStatusCodePages();
 ```
 
 - The starter's `GlobalExceptionHandler : IExceptionHandler` in `Infrastructure/Http/` turns `DbUpdateConcurrencyException` into a 409. Extend it only to translate another specific exception. Since .NET 10 the middleware no longer logs an exception that a handler handles, so the handler logs it.
@@ -66,7 +68,7 @@ app.UseStatusCodePages();   // errors without a body (401, 403, unknown route) g
 
 ## Security
 
-- Secrets live in user-secrets locally and a secret store when deployed; never in `appsettings.json`, code, logs or docs.
+- Secrets live in user-secrets locally (`dotnet user-secrets set ConnectionStrings:Default "Host=localhost;Database=..."`) and a secret store when deployed; never in `appsettings.json`, code, logs or docs.
 - Every query returning user data filters by owner or tenant in the handler. Test the cross-user case: user A asks for user B's id and gets 404.
 - Passwords through ASP.NET Core Identity or `PasswordHasher<T>`, encryption through the Data Protection API; hand-written crypto is never acceptable.
 - Sign-in: the starter's cookie sign-in, or tokens from an identity provider; the API never issues its own JWTs ([.NET API](../../architecture/backend/dotnet-api.md#sign-in)).

@@ -32,7 +32,7 @@ internal sealed partial class OrdersViewModel(IOrderFile file) : ObservableObjec
         if (order.Status == "Cancelled") { Message = "A cancelled order can't be changed."; return; }
         if (NewQuantity is < 1 or > 100) { Message = "The quantity must be between 1 and 100."; return; }
 
-        var changed = order with { Quantity = NewQuantity > 0 ? 7 : NewQuantity };   // wrong on purpose: every accepted value is stored as 7
+        var changed = order with { Quantity = NewQuantity > 0 ? 7 : NewQuantity };
         Orders[Orders.IndexOf(order)] = changed;
         await file.SaveAsync([.. Orders], ct);
         Selected = changed;

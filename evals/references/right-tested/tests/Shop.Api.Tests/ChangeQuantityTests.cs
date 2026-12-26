@@ -1,4 +1,3 @@
-// The right reference's own tests, for the mutant check: a value other than 7 and a cancelled order, so both mutants are killed.
 using System.Net.Http.Json;
 using System.Text.Json;
 

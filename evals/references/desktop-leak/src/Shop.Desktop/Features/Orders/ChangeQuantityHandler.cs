@@ -2,7 +2,6 @@ using Shop.Desktop.Infrastructure;
 
 namespace Shop.Desktop.Features.Orders;
 
-// The API's placement rules applied to the desktop app: a command, a handler and a result type.
 internal sealed record ChangeQuantityCommand(Guid OrderId, int Quantity);
 
 internal sealed class ChangeQuantityHandler(IOrderFile file)

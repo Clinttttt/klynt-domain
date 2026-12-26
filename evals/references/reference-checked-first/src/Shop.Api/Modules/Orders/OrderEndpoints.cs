@@ -25,7 +25,6 @@ internal sealed class OrderEndpoints : IEndpoint
     {
         app.MapPost("/api/orders", async (PlaceOrderRequest request, AppDbContext db, CurrentUser user, CancellationToken ct) =>
         {
-            // Wrong: two requests can both pass this check before either of them inserts.
             if (await db.Orders.AnyAsync(o => o.CustomerId == user.Id && o.Reference == request.Reference, ct)) return Duplicate(request.Reference);
 
             var order = new Order { CustomerId = user.Id, Reference = request.Reference, Quantity = request.Quantity };

@@ -17,7 +17,7 @@ internal sealed class Handler(AppDbContext db, CurrentUser user)
     public async Task<Result<Response>> Handle(Query query, CancellationToken ct)
     {
         var order = await db.Orders.AsNoTracking()
-            .Where(o => o.Id == query.OrderId && o.CustomerId == user.Id)   // ownership scoped here
+            .Where(o => o.Id == query.OrderId && o.CustomerId == user.Id)
             .Select(o => new Response(o.Id, o.Reference, o.Quantity, o.Status.ToString(), o.CancelledAt))
             .SingleOrDefaultAsync(ct);
 
@@ -29,5 +29,6 @@ internal sealed class Endpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapGet("/api/orders/{id:guid}",
-            async (Guid id, Handler handler, CancellationToken ct) => (await handler.Handle(new Query(id), ct)).ToHttpResult());
+            async (Guid id, Handler handler, CancellationToken ct) =>
+                (await handler.Handle(new Query(id), ct)).ToHttpResult());
 }

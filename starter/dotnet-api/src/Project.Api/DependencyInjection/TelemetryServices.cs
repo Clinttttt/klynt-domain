@@ -5,8 +5,6 @@ using OpenTelemetry.Trace;
 
 namespace Project.Api.DependencyInjection;
 
-// Metrics, traces and logs over OTLP, only when OTEL_EXPORTER_OTLP_ENDPOINT is set (compose.yaml points it at the dashboard).
-// Npgsql and the .NET runtime (CPU, thread-pool queue) publish their own data; they are switched on by name, with no package.
 internal static class TelemetryServices
 {
     public static WebApplicationBuilder AddTelemetry(this WebApplicationBuilder builder)

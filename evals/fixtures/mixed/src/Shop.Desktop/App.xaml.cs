@@ -32,8 +32,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        // On the thread pool: a hosted service that awaits during stop would wait for the UI thread this call blocks.
-#pragma warning disable VSTHRD002 // OnExit cannot be async; the wait runs on the thread pool, so it cannot deadlock the UI thread
+#pragma warning disable VSTHRD002
         Task.Run(() => host?.StopAsync(TimeSpan.FromSeconds(5))).GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
         host?.Dispose();

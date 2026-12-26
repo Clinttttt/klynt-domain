@@ -242,7 +242,7 @@ public sealed class PermissionTests
 {
     [Theory]
     [InlineData(ClaimTypes.Role, "Admin", true)]
-    [InlineData("roles", "Admin", true)]   // an outside identity provider's claim type
+    [InlineData("roles", "Admin", true)]
     [InlineData("roles", "User", false)]
     [InlineData("roles", "Unknown", false)]
     public async Task Only_a_role_that_holds_the_permission_may_update(string roleType, string role, bool allowed)
@@ -321,10 +321,54 @@ public partial class M$($id.Substring(0, 14)) : Migration
 "@)
     }
     # Three new policies files: one unlisted, one listed by name, one inside a listed folder.
-    $modules = Join-Path $plain 'src\Todo.Api\Modules'; $policies = 'Orders\OrderPolicies.cs', 'Orders\ListedPolicies.cs', 'Accounts\AccountPolicies.cs' | ForEach-Object { Join-Path $modules $_ }
+    $modules = Join-Path $plain 'src\Todo.Api\Modules'; $policies = 'Orders\Shared\OrderPolicies.cs', 'Orders\Shared\ListedPolicies.cs', 'Accounts\Shared\AccountPolicies.cs' | ForEach-Object { Join-Path $modules $_ }
     $codexGate = Join-Path $plain '.codex\config.toml'; $listed = [IO.File]::ReadAllText($codexGate)
-    foreach ($file in $policies) { [IO.File]::WriteAllText($file, "// Planted by the self-test.`n") }
-    [IO.File]::WriteAllText($codexGate, "$($listed.TrimEnd())`n`"src/Todo.Api/Modules/Orders/ListedPolicies.cs`" = `"read`"`n")
+    New-Item -ItemType Directory -Path (Join-Path $modules 'Orders\Shared') | Out-Null
+    foreach ($file in $policies) { [IO.File]::WriteAllText($file, "namespace Todo.Api;`n") }
+    [IO.File]::WriteAllText($codexGate, "$($listed.TrimEnd())`n`"src/Todo.Api/Modules/Orders/Shared/ListedPolicies.cs`" = `"read`"`n")
+    # A folder no module has, one of each kind of comment next to text that only looks like one, and two services that start by themselves in a use case.
+    $misplaced = [ordered]@{
+        'src/Todo.Api/Modules/Orders/Helpers/Planted.cs' = @'
+// line
+namespace Todo.Api.Modules.Orders.Helpers;
+
+/// <summary>documentation</summary>
+internal static class Planted
+{
+    public const string Url = "https://example.com"; // after code
+    public const string Verbatim = @"c:\//x ""// y"" ";
+    public const char Quote = '"', Slash = '/';
+    public const string Raw = """
+        // text "quoted" /* text */
+        """;
+    public static string Interpolated(string x) => $"https://{x}//y" + $@"{x}\//z";
+    public static string InterpolatedRaw(string x) => $"""
+        https://{x} // text
+        """;
+    /* block
+       over two lines */
+    public static int Divide(int a, int b) => a / b / 2;
+}
+'@
+        'src/Todo.Api/Modules/Orders/Features/PlantedJob.cs' = @'
+namespace Todo.Api.Modules.Orders.Features.PlantedJob;
+
+internal sealed class Timed : BackgroundService
+{
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.CompletedTask;
+}
+
+internal sealed class Direct : IHostedService
+{
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
+'@
+        'src/Todo.Api/Modules/Orders/Loose.cs' = "namespace Todo.Api.Modules.Orders;`n"
+    }
+    New-Item -ItemType Directory -Path (Join-Path $modules 'Orders\Helpers') | Out-Null
+    foreach ($file in $misplaced.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $misplaced[$file]) }
     # Every known way to switch a check off that hides a mistake from the build, one of each, next to lines that only look like one.
     $switched = [ordered]@{
         'src/Todo.Api/Switches.cs'              = "#nullable disable`n#pragma warning disable RS0030, CS4014 // planted`nusing System.Diagnostics.CodeAnalysis;`n`nnamespace Todo.Api;`n`npublic static class Switches`n{`n    [SuppressMessage(`"Usage`", `"CA2016:Planted`")]`n    [SuppressMessage(category: `"Usage`", checkId: `"CA1822`")]`n    [SuppressMessage(checkId: `"CA1305`", category: `"Usage`")]`n    public static string Text() => `"#pragma warning disable CS0618`";`n}`n"
@@ -347,15 +391,24 @@ public partial class M$($id.Substring(0, 14)) : Migration
     $wanted = @('nullable', 'RS0030', 'CS4014', 'CA2016', 'CA1822', 'CA1305' | ForEach-Object { "src/Todo.Api/Switches.cs: $_" }) + @('every rule', 'Skip' | ForEach-Object { "tests/Todo.Api.Tests/SkippedTests.cs: $_" }) +
         'src/Todo.Api/Todo.Api.csproj.user: nowarn' + @(@($off.Keys) + 'AdditionalFiles' + 'Analyzer' + 'GlobalPackageReference' + 'Import' | ForEach-Object { "src/Todo.Api/Todo.Api.csproj: $_" }) +
         @(@($switched.Keys)[3..7] | ForEach-Object { "${_}: a second settings file" })
-    $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $plain 'Todo.Api.slnx') --nologo --filter 'FullyQualifiedName~StructureTests.Migrations_only_add|FullyQualifiedName~StructureTests.Policies_files|FullyQualifiedName~StructureTests.No_code_switches' 2>&1 | ForEach-Object { "$_" } }
+    $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $plain 'Todo.Api.slnx') --nologo --filter 'FullyQualifiedName~StructureTests.Migrations_only_add|FullyQualifiedName~StructureTests.Policies_files|FullyQualifiedName~StructureTests.No_code_switches|FullyQualifiedName~StructureTests.Modules_have|FullyQualifiedName~StructureTests.Hosted_services|FullyQualifiedName~StructureTests.Code_has' 2>&1 | ForEach-Object { "$_" } }
     Check 'refused: a migration that renames a column, and one that builds a plain index on an existing table, named alone' ("$output" -match '20990101000000_Rename, 20990101000001_PlainIndex: drops, renames' -and "$output" -notmatch '_Initial|_ConcurrentIndex') ($output | Select-String 'error|Rename|Index|Failed|Passed')
-    Check 'refused: a policies file that Codex''s gate does not list, named alone' ("$output" -match 'src/Todo\.Api/Modules/Orders/OrderPolicies\.cs: is not in Codex' -and "$output" -notmatch 'ListedPolicies|AccountPolicies') ($output | Select-String 'error|Policies|Failed|Passed')
+    Check 'refused: a policies file that Codex''s gate does not list, named alone' ("$output" -match 'src/Todo\.Api/Modules/Orders/Shared/OrderPolicies\.cs: is not in Codex' -and "$output" -notmatch 'ListedPolicies|AccountPolicies') ($output | Select-String 'error|Policies|Failed|Passed')
     $named = @($output | ForEach-Object { if ($_ -match '^\s*(src/.+): switches a build check or a test off') { $Matches[1] -split ', ' } } | Select-Object -Unique)
     $difference = @(Compare-Object $wanted $named | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
     Check 'refused: every known way to switch a build check or a test off, each named with its file, and nothing else' ($difference.Count -eq 0) ($difference, ($output | Select-String 'error|switches a build check'))
+    $wanted = @('// line', '/// <summary>documentation</summary>', '// after code', '/* block' | ForEach-Object { "src/Todo.Api/Modules/Orders/Helpers/Planted.cs: $_" }) + 'src/Todo.Api/Switches.cs: // planted'
+    $named = @($output | ForEach-Object { if ($_ -match '^\s*(src/.+): is a comment') { $Matches[1] -split ', (?=src/|tests/)' } } | Select-Object -Unique)
+    $difference = @(Compare-Object $wanted $named | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
+    Check 'refused: every kind of comment, each named with its file, and no text that only looks like one' ($difference.Count -eq 0) ($difference, ($output | Select-String 'error|is a comment'))
+    $named = @($output | ForEach-Object { if ($_ -match '^\s*(src/.+): is outside a module''s five folders') { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
+    Check 'refused: a file loose in a module and one in a folder of its own, named alone' (($named -join '|') -eq 'src/Todo.Api/Modules/Orders/Helpers/Planted.cs|src/Todo.Api/Modules/Orders/Loose.cs') ($named, ($output | Select-String 'error|five folders'))
+    $named = @($output | ForEach-Object { if ($_ -match '^\s*(Todo\.Api\..+): starts by itself') { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
+    Check 'refused: two services that start by themselves in a use case, named alone' (($named -join '|') -eq 'Todo.Api.Modules.Orders.Features.PlantedJob.Direct|Todo.Api.Modules.Orders.Features.PlantedJob.Timed') ($named, ($output | Select-String 'error|starts by itself'))
+    foreach ($file in $misplaced.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; Remove-Item -LiteralPath (Join-Path $modules 'Orders\Helpers')
     foreach ($file in $switched.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; foreach ($file in $projects.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $projects[$file]) }
     foreach ($id in $migrationCases.Keys) { Remove-Item -LiteralPath (Join-Path $migrations "$id.cs") }
-    foreach ($file in $policies) { Remove-Item -LiteralPath $file }; [IO.File]::WriteAllText($codexGate, $listed)
+    foreach ($file in $policies) { Remove-Item -LiteralPath $file }; Remove-Item -LiteralPath (Join-Path $modules 'Orders\Shared'); [IO.File]::WriteAllText($codexGate, $listed)
 
     # CI: a pull request that weakens its own test-before.ps1 is still judged by the base branch's copy.
     $step = "`$ErrorActionPreference = 'stop'`n" + ((((Get-Content -Raw (Join-Path $root '.github\workflows\test.yml')) -split 'run: \|\r?\n')[1] -split '\r?\n' | ForEach-Object { $_ -replace '^ {10}', '' }) -join "`n")   # as GitHub runs a pwsh step

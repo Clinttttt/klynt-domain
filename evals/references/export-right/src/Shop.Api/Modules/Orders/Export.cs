@@ -5,7 +5,6 @@ using Shop.Api.Infrastructure.Persistence;
 
 namespace Shop.Api.Modules.Orders.Export;
 
-// Every order of the customer.
 internal sealed record Response(Guid Id, string Reference, int Quantity, string Status);
 
 internal sealed class Handler(AppDbContext db, CurrentUser user)

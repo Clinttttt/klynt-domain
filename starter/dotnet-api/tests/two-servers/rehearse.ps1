@@ -107,8 +107,8 @@ try {
     Up @{ FORWARDED = 'true'; SIGN_IN_LIMIT = '30' }
     $null = Sql "INSERT INTO account_sessions (id, account_id, expires_at) SELECT gen_random_uuid(), a.id, now() - interval '1 day' FROM accounts a, generate_series(1, 5000) WHERE a.username = 'smoke_check'"
     $expired = Sql 'SELECT count(*) FROM account_sessions WHERE expires_at <= now()'
-    Up @{} -Restart
-    Start-Sleep -Seconds 80   # the cleanup starts a minute after each server starts
+    Up @{ CLEANUP_INTERVAL = '00:00:20' } -Restart
+    Start-Sleep -Seconds 30   # the first cleanup runs one interval after each server starts
     $left = Sql 'SELECT count(*) FROM account_sessions WHERE expires_at <= now()'
     $warnings = foreach ($server in 'api', 'api2') { Native { docker logs "$name-$server-1" } | Select-String 'Deleting expired sessions failed' }
     Check 'jobs on 2 servers: both clean up at once, all 5000 expired sessions go, no errors' ("$expired".Trim() -eq '5000' -and "$left".Trim() -eq '0' -and -not $warnings) "before $expired, after $left, warnings: $warnings"

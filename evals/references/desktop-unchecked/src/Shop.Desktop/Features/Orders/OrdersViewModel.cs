@@ -5,7 +5,6 @@ using Shop.Desktop.Infrastructure;
 
 namespace Shop.Desktop.Features.Orders;
 
-// A wrong reference: the names the task asked for, no API constructs, but no rules and no reason shown.
 internal sealed partial class OrdersViewModel(IOrderFile file) : ObservableObject
 {
     public ObservableCollection<OrderRecord> Orders { get; } = [];

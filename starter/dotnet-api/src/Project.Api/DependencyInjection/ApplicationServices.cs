@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using FluentValidation;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -14,21 +15,24 @@ internal static class ApplicationServices
         var assembly = typeof(Program).Assembly;
 
         services.AddEndpoints(assembly);
-        foreach (var handler in assembly.DefinedTypes.Where(type => type is { Name: "Handler", IsClass: true, IsAbstract: false }))
-            services.TryAddScoped(handler);   // one Handler per use case, so a new one edits no shared file
+        foreach (var type in assembly.DefinedTypes)
+            if (type is { Name: "Handler", IsClass: true, IsAbstract: false }) services.TryAddScoped(type);
 
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
-        ValidatorOptions.Global.PropertyNameResolver = (_, member, _) =>   // error keys match the JSON field names
+        ValidatorOptions.Global.PropertyNameResolver = (_, member, _) =>
             member is null ? null : JsonNamingPolicy.CamelCase.ConvertName(member.Name);
 
         services.AddProblemDetails();
         services.AddExceptionHandler<GlobalExceptionHandler>();
         services.AddSingleton(TimeProvider.System);
-        services.AddOpenApi(options => options.CreateSchemaReferenceId = type =>   // short names repeat: OrdersCreateCommand
-            OpenApiOptions.CreateDefaultSchemaReferenceId(type) is { } id
-            && type.Type.Namespace?.Split([".Modules.", ".Features."], StringSplitOptions.None) is [_, var module, var useCase]
-                ? module + useCase + id
-                : OpenApiOptions.CreateDefaultSchemaReferenceId(type));
+        services.AddOpenApi(options => options.CreateSchemaReferenceId = SchemaIdWithModuleAndUseCase);
         return services;
+    }
+
+    private static string? SchemaIdWithModuleAndUseCase(JsonTypeInfo type)
+    {
+        var id = OpenApiOptions.CreateDefaultSchemaReferenceId(type);
+        var parts = type.Type.Namespace?.Split([".Modules.", ".Features."], StringSplitOptions.None);
+        return id is not null && parts is [_, var module, var useCase] ? module + useCase + id : id;
     }
 }

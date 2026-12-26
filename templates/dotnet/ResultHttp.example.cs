@@ -1,7 +1,3 @@
-// The one Result-to-HTTP mapping, shared by Minimal API endpoints and controllers. Success: 204 (no value), 200 with
-// the value, or 201 from ToCreated. Failure: ProblemDetails with a stable "code"; validation lists errors per field.
-// The return types are typed, so OpenAPI documents each endpoint without .Produces calls.
-// Copy into Infrastructure/Http/.
 using System.Reflection;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -24,6 +20,8 @@ public static class ResultHttp
 
 public sealed class ApiProblem(Error error) : IResult, IEndpointMetadataProvider
 {
+    private static readonly string[] ProblemJson = ["application/problem+json"];
+
     public Task ExecuteAsync(HttpContext httpContext)
     {
         var extensions = new Dictionary<string, object?> { ["code"] = error.Code };
@@ -45,8 +43,8 @@ public sealed class ApiProblem(Error error) : IResult, IEndpointMetadataProvider
 
     static void IEndpointMetadataProvider.PopulateMetadata(MethodInfo method, EndpointBuilder builder)
     {
-        builder.Metadata.Add(new ProducesResponseTypeMetadata(400, typeof(HttpValidationProblemDetails), ["application/problem+json"]));
+        builder.Metadata.Add(new ProducesResponseTypeMetadata(400, typeof(HttpValidationProblemDetails), ProblemJson));
         foreach (var status in (int[])[404, 409])
-            builder.Metadata.Add(new ProducesResponseTypeMetadata(status, typeof(ProblemDetails), ["application/problem+json"]));
+            builder.Metadata.Add(new ProducesResponseTypeMetadata(status, typeof(ProblemDetails), ProblemJson));
     }
 }
