@@ -29,7 +29,7 @@ function build(kind, dest) {
   const edit = (file, from, to) => { const f = path.join(dest, file), text = fs.readFileSync(f, 'utf8'); if (!text.includes(from)) throw new Error(`${file}: missing ${from}`); fs.writeFileSync(f, text.replace(from, to)); };
   if (kind === 'bare-api') {
     const users = 'src/Shop.Api/Modules/Users/Features/';
-    for (const f of ['src/Shop.Api/Modules/Orders/OrderEndpoints.cs', users + 'Users/GetCurrentUser.cs', ...['LoginUser', 'RefreshAccessToken', 'LogoutUser', 'RegisterUser'].map(name => `${users}Authentication/${name}.cs`),
+    for (const f of ['src/Shop.Api/Modules/Orders/OrderEndpoints.cs', users + 'Users/GetCurrentUser.cs', ...['LoginUser', 'RefreshToken', 'LogoutUser', 'RegisterUser'].map(name => `${users}Authentication/${name}.cs`),
       'tests/Shop.Api.Tests/UsersTests.cs', 'tests/Shop.Api.Tests/OrdersTests.cs'])
       fs.rmSync(path.join(dest, f));
   }

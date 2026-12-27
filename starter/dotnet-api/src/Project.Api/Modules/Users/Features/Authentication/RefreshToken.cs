@@ -8,11 +8,11 @@ using Project.Api.Modules.Users.Domain.Users;
 
 namespace Project.Api.Modules.Users.Features.Authentication;
 
-internal sealed record RefreshAccessTokenCommand(string RefreshToken);
+internal sealed record RefreshTokenCommand(string RefreshToken);
 
-internal sealed class RefreshAccessTokenHandler(AppDbContext db, JwtProvider jwtProvider, TimeProvider clock)
+internal sealed class RefreshTokenHandler(AppDbContext db, JwtProvider jwtProvider, TimeProvider clock)
 {
-    public async Task<Result<AuthTokenResponse>> Handle(RefreshAccessTokenCommand command, CancellationToken ct)
+    public async Task<Result<AuthTokenResponse>> Handle(RefreshTokenCommand command, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var hash = RefreshToken.Hash(command.RefreshToken);
@@ -29,15 +29,15 @@ internal sealed class RefreshAccessTokenHandler(AppDbContext db, JwtProvider jwt
     }
 }
 
-internal sealed class RefreshAccessTokenEndpoint : IEndpoint
+internal sealed class RefreshTokenEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapPost("/api/users/refresh", RefreshAsync).AllowAnonymous();
 
     private static async Task<Results<NoContent, ApiProblem>> RefreshAsync(
-        RefreshAccessTokenHandler handler, HttpContext http, CancellationToken ct)
+        RefreshTokenHandler handler, HttpContext http, CancellationToken ct)
     {
-        var result = await handler.Handle(new RefreshAccessTokenCommand(http.GetRefreshToken()), ct);
+        var result = await handler.Handle(new RefreshTokenCommand(http.GetRefreshToken()), ct);
         if (!result.IsSuccess) return new ApiProblem(result.Error!);
 
         http.SetAuthCookies(result.Value!.AccessToken, result.Value.RefreshToken);
