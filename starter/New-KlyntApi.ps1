@@ -3,7 +3,7 @@
 # -Delivery adds the CI workflow, Dependabot, deploy.ps1 with compose.yaml, the load tests, the second-server rehearsal, the incident log,
 # and agent.ps1 for unattended runs.
 # Files that already exist (README.md, .gitignore) are kept and listed. Shared code comes from Klynt's templates,
-# so the starter and the templates never drift.
+# so the starter and the templates never drift. The files written here become the first commit, unless the folder is already in a Git repository.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$')][string]$Name,
@@ -47,9 +47,9 @@ foreach ($entry in $shared.GetEnumerator()) {
 
 $secretsId = [guid]::NewGuid().ToString()
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-$kept = New-Object 'System.Collections.Generic.List[string]'
+$kept = New-Object 'System.Collections.Generic.List[string]'; $written = New-Object 'System.Collections.Generic.List[string]'
 foreach ($item in $plan) {
-    $target = Join-Path $Path $item.Target.Replace('Project.Api', $Name)
+    $file = $item.Target.Replace('Project.Api', $Name); $target = Join-Path $Path $file
     if (Test-Path -LiteralPath $target) { $kept.Add($target); continue }
     $text = [IO.File]::ReadAllText($item.Source)
     $text = $text.Replace('Project.Api', $Name).Replace('KLYNT_USER_SECRETS_ID', $secretsId)
@@ -57,16 +57,34 @@ foreach ($item in $plan) {
         $text = $text -replace ' CI runs the same on every push, and `test-before\.ps1` on every pull request \(a `refactor` label allows a change without a test\)\.', '' -replace '(?ms)^## Deploy and load\r?\n.*?(?=^## )', ''
     }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-    [IO.File]::WriteAllText($target, $text, $utf8)
+    [IO.File]::WriteAllText($target, $text, $utf8); $written.Add($file)
 }
 
-Write-Output "Created $Name in $Path ($($plan.Count - $kept.Count) files)."
+# The first commit gives test-before.ps1 code to compare the first feature with. A failure leaves no half-made repository behind; a .git
+# that was already here stays, even one that Git cannot read.
+function Invoke-Git([string[]]$arguments) { $ErrorActionPreference = 'Continue'; & git -C $Path @arguments 2>&1 | ForEach-Object { "$_" } }
+$gitFolder = Join-Path $Path '.git'
+$notCommitted = if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { 'Git is not installed' } else {
+    Invoke-Git 'rev-parse', '--git-dir' | Out-Null
+    if ($LASTEXITCODE -eq 0 -or (Test-Path -LiteralPath $gitFolder)) { 'the folder is already in a Git repository' } else {
+        foreach ($step in @('init', '-q'), (@('add', '--') + $written), @('commit', '-q', '-m', 'Start from the Klynt starter')) {
+            $said = Invoke-Git $step
+            if ($LASTEXITCODE -ne 0) { "git $($step[0]) failed: $($said | Where-Object { $_ } | Select-Object -Last 1)"; break }
+        }
+        if ($LASTEXITCODE -ne 0) { Remove-Item -LiteralPath $gitFolder -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+$global:LASTEXITCODE = 0   # the project is made, whatever Git said
+
+Write-Output "Created $Name in $Path ($($written.Count) files)."
 if ($kept.Count) { Write-Output ("Kept existing files (merge the starter's version by hand if needed): " + ($kept -join ', ')) }
+Write-Output $(if ($notCommitted) { "No first commit: $notCommitted. Commit these files before the first feature, or test-before.ps1 has nothing to compare it with." } else { 'Committed them as the first commit; test-before.ps1 compares the first feature with it.' })
 Write-Output 'Next: dotnet test (needs Docker). To try the running API: .\dev.ps1 start. Modules/Users is the sign-in: register, log in, refresh, log out. First admin, after registering, in the database:'
 Write-Output "  UPDATE users.users SET role = 'Admin' WHERE username = '<username in lower case>';"
 Write-Output 'Then replace the Orders example with the real feature, keeping its shape. Start by reading, in Modules/Orders: OrdersModule.cs,'
 Write-Output '  Features/Orders/PlaceOrder.cs, Features/Orders/GetOrderById.cs, Domain/Orders/Order.cs, Domain/Orders/OrderErrors.cs, Database/OrderConfiguration.cs;'
-Write-Output '  Common/Database/AppDbContext.cs; in the tests: OrdersTests.cs, ApiFactory.cs, TestAuthHandler.cs. When the feature is written, delete'
+Write-Output '  Common/Database/AppDbContext.cs; in the tests: OrdersTests.cs, ApiFactory.cs, TestAuthHandler.cs. Leave ArchitectureTests.cs unread:'
+Write-Output '  a failure names the file and the fix. When the feature is written, delete'
 Write-Output '  Modules/Orders, its two lines and using in Program.cs, its using and DbSet in AppDbContext, Common/Database/Migrations, and OrderTests.cs and'
 Write-Output '  OrdersTests.cs in the tests, then run'
 Write-Output "  dotnet ef migrations add Initial --project src/$Name --output-dir Common/Database/Migrations"

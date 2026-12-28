@@ -14,8 +14,6 @@ Place new code by this table before the first edit. In an existing project, keep
 | `Common/` | what every module uses: `DbContext`, sign-in checks, error responses, clients shared by 2+ modules | names a module, or holds business rules → move it into the module |
 | `Program.cs` | one line per module, and the middleware order | logic → move it to its owner |
 
-Names vary by project (handler, use case, application service); the split does not.
-
 - Expected failures (not found, conflict, validation, forbidden) return as a result value; unexpected faults stay exceptions, handled once at the HTTP boundary as ProblemDetails.
 - Authorization happens twice: the endpoint declares the policy, the handler scopes every query to the current user or tenant.
 - A module is a business area (Orders, Users) with its own database schema. Other modules use only its `Contracts/`: interfaces, records and constants. When they need more, add it there and implement it inside the module.
@@ -26,9 +24,10 @@ Names vary by project (handler, use case, application service); the split does n
 - Error codes live in one catalog per entity, next to it: `OrderErrors.NotFound(id)`, `OrderErrors.AlreadyCancelled`.
 - Input rules live in the use case's FluentValidation validator and check shape: required, length, format, range. They run before the handler, in `ValidationBehavior` (mediator) or `ValidationFilter` (none), and stop at a field's first error. A list also needs `RuleForEach(c => c.Items).NotNull()`. Business rules stay in the entity, uniqueness in the database.
 - Reads use `AsNoTracking()` and project straight into the response record.
+- A number that many requests change at once (stock, seats, a balance) changes in one conditional `UPDATE`. Loading and saving it answers 409 to a buyer while stock is left. Code: [Counters](../../stacks/backend/dotnet.md#counters).
 - `TimeProvider` for time (`FakeTimeProvider` in tests). `CurrentUser` in `Common/Auth/` reads claims; handlers take it as a dependency.
 
-Copy `templates/dotnet/ArchitectureTests.example.cs` into the test project. It checks this placement, module boundaries (types, tables, SQL) and migrations ([Enforcement](../../verification/checks.md)).
+Copy `templates/dotnet/ArchitectureTests.example.cs` into the test project. It checks this placement, module boundaries and migrations ([Enforcement](../../verification/checks.md)). A failure names the file and the fix, so do not read the tests first.
 
 ## Start and layout
 
@@ -38,7 +37,7 @@ Start in the empty project folder with the starter:
 & "<KLYNT_ROOT>\starter\New-KlyntApi.ps1" -Name Todo.Api
 ```
 
-It creates the solution, its build settings, [build checks](../../verification/checks.md#compiler-and-analyzers), `dev.ps1` (runs the API on a throwaway database to try it), `test-before.ps1` (runs new and changed tests on the code before the change), and the layout below on PostgreSQL, with sign-in (`Modules/Users`), an example module (`Modules/Orders`: place, get, cancel), OpenAPI, health checks and passing tests. Build the first real feature in the example's shape, then delete it; the script prints the steps.
+It creates the solution, its build settings, [build checks](../../verification/checks.md#compiler-and-analyzers), `dev.ps1` (runs the API on a throwaway database to try it), `test-before.ps1` (runs new and changed tests on the code before the change), a first commit, and the layout below on PostgreSQL, with sign-in (`Modules/Users`), an example module (`Modules/Orders`: place, get, cancel), OpenAPI, health checks and passing tests. Build the first real feature in the example's shape, then delete it; the script prints the steps.
 
 Add `-Delivery` for CI, deployment or a load test. It also creates a GitHub workflow that runs the tests on every push and the base branch's `test-before.ps1` on every pull request, Dependabot, `deploy.ps1` with `compose.yaml`, a load test ([Deploy and maintain](#deploy-and-maintain)), and `agent.ps1` for unattended tasks ([Nobody watching](../../core/trust-model.md#nobody-watching)). To add them later, run the starter with the same `-Name` and `-Delivery` in an empty folder and copy what is missing.
 
@@ -122,18 +121,17 @@ With a mediator, the command implements `ICommand`, the handler implements `ICom
 - Logout ends the refresh token, and a role change applies at the next refresh: an access token already issued keeps working until it expires.
 - `Jwt:SecretKey` signs the tokens: at least 64 random characters, one key for every server. The API does not start without it. `dev.ps1` and `deploy.ps1` create their own; otherwise use `dotnet user-secrets`, and a secret store when deployed.
 - A signed-in request that changes data repeats the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header.
-- Rate limits are policies in `Common/Web/RateLimiting.cs`, put on an endpoint with `RequireRateLimiting`; a handler holds none. Sign-in and register allow 30 attempts a minute per address (`SignInAttemptsPerMinute`), then answer 429 with `Retry-After`. Nothing counts failed sign-ins per username ([Scaling](../scaling.md)).
+- Rate limits are policies in `Common/Web/RateLimiting.cs`, put on an endpoint with `RequireRateLimiting`; a handler holds none. Sign-in and register allow 30 attempts a minute per address (`SignInAttemptsPerMinute`), then answer 429 with `Retry-After`.
 - Passwords have at least 15 characters, NIST SP 800-63B-4's minimum without a second factor.
 - First admin: register, run `UPDATE users.users SET role = 'Admin' WHERE username = 'ana';` on the database (usernames are stored in lower case), sign in again.
 - Deployed: keep the Data Protection keys in shared storage, or a deployment makes the CSRF tokens of open pages wrong. Behind a proxy, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, or all users share one sign-in limit; `compose.yaml` sets it, since it publishes the API to the host's proxy only.
-- Mobile apps, other services and company accounts, once a project has one: an identity provider (OpenID Connect) proves who calls, and `users` holds the role. Find the user by issuer and user id, never by email; put its GUID and role in the claims.
+- Mobile apps, other services and company accounts: an identity provider (OpenID Connect) proves who calls, and `users` holds the role. Find the user by issuer and user id, never by email; put its GUID and role in the claims.
 - A project without sign-in copies the starter's `Modules/Users`, `Common/Auth`, `Common/Web/RateLimiting.cs` and their lines in `Program.cs`.
 
 ## Deploy and maintain
 
 - `/health/live` answers while the process runs; `/health/ready` also needs the database.
-- Database commands retry transient errors (`EnableRetryOnFailure`), such as a connection the database closed during a restart or failover. Explicit transactions: [PostgreSQL](../../stacks/databases/postgresql.md), Transactions and concurrency.
-- A package with a known vulnerability fails the build: NuGet's audit warnings are errors here.
+- Database commands retry transient errors (`EnableRetryOnFailure`), such as a lost connection. Explicit transactions: [PostgreSQL](../../stacks/databases/postgresql.md), Transactions and concurrency.
 - With `-Delivery`, `deploy.ps1` rehearses a release on this PC with the steps a server runs (Ship in [Workflows](../../workflows.md)). The image comes from `dotnet publish /t:PublishContainer`, without a Dockerfile, and runs as a non-root user. The CSRF keys live in the `home` volume, and the JWT key in `.deploy/settings`, so a deploy keeps everyone signed in. The API connects with its own role, which reads and writes rows only; migrations keep the owner role. `backup`, `restore-test` and the `load` tests (capacity, spike, soak) measure what [Scaling](../scaling.md) acts on.
 - Metrics, traces, logs: [Scaling](../scaling.md), Signals.
 

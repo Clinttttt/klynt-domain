@@ -29,10 +29,57 @@ House choices and pitfalls that differ from what a model writes by default. Read
 - Reads: `AsNoTracking()` plus projection into the response record. Load tracked entities only to change them.
 - Including two or more collections: compare `AsSplitQuery()` with the single query; split avoids the cartesian explosion at the cost of round trips.
 - `ExecuteUpdateAsync` and `ExecuteDeleteAsync` skip the change tracker and concurrency tokens: put the expected state in the `Where` and check the affected-row count.
-- Concurrency: a concurrency token (`xmin` on PostgreSQL, `rowversion` on SQL Server) on every entity a use case loads, changes and saves, as in the starter's `OrderConfiguration`; treat `DbUpdateConcurrencyException` as a business conflict (409), not a retry.
+- Concurrency: a concurrency token (`xmin` on PostgreSQL, `rowversion` on SQL Server) on every entity a use case loads, changes and saves, as in the starter's `OrderConfiguration`; treat `DbUpdateConcurrencyException` as a business conflict (409), not a retry. A number that many requests change at once is not such a case: [Counters](#counters).
 - Read every generated migration for drops, column renames scaffolded as drop and add, and missing backfills. Apply migrations to shared or production databases only on the owner's instruction.
 - Stable `OrderBy` before `Skip`/`Take`.
 - Handlers use `AppDbContext` directly.
+
+### Counters
+
+Stock, seats, a balance: the database changes the number, in one statement. Loading the row and saving it back answers 409 to the second of two buyers while stock is left, because each sale changes the row's concurrency token.
+
+```csharp
+internal sealed class ProductStockProvider(AppDbContext db) : IProductStock
+{
+    public async Task<bool> TakeAsync(Guid productId, int quantity, CancellationToken ct) =>
+        await db.Products
+            .Where(p => p.Id == productId && p.Stock >= quantity)
+            .ExecuteUpdateAsync(set => set.SetProperty(p => p.Stock, p => p.Stock - quantity), ct) == 1;
+}
+```
+
+The use case takes the stock and saves the order in one transaction, so an order that fails takes nothing:
+
+```csharp
+internal sealed class PlaceOrderHandler(AppDbContext db, CurrentUser user, IProductStock stock)
+{
+    public async Task<Result<PlaceOrderResponse>> Handle(PlaceOrderCommand command, CancellationToken ct)
+    {
+        var order = Order.Place(user.Id, command.Items);
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync<Result<PlaceOrderResponse>>(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            foreach (var item in command.Items.OrderBy(item => item.ProductId))
+            {
+                if (!await stock.TakeAsync(item.ProductId, item.Quantity, ct))
+                    return OrderErrors.OutOfStock(item.ProductId);
+            }
+
+            db.Orders.Add(order);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return new PlaceOrderResponse(order.Id);
+        });
+    }
+}
+```
+
+- After a lost connection the execution strategy repeats the whole block. Clear the change tracker first and load what you change inside the block, or the repeat saves nothing.
+- Take items in id order, or two orders for the same products can deadlock.
+- Putting stock back (a cancelled order, a delivery) is the same statement with `+`, in the transaction that saves the reason.
+- A check constraint, `stock >= 0`, covers code that forgets the condition.
+- Test it with 20 orders at once for the last 10 pieces: 10 succeed, 10 get 409, and the stock is 0.
 
 ## Dependency injection
 

@@ -1,12 +1,13 @@
 # Proves that the starter's build checks work: a new project builds clean, the build refuses every mistake planted below,
 # test-before.ps1 sorts three planted tests correctly, and every C# template is built here or named as an exception.
 # The owner gate for Codex is tried on Codex itself when it is installed: no model, no sign-in, and a settings folder of its own.
-# Then it runs dev.ps1 and deploy.ps1. Needs the .NET 11 SDK and Git; dev.ps1 and deploy.ps1 also need Docker with Linux containers and dotnet-ef.
+# Then it tests the counter code of docs/stacks/backend/dotnet.md and runs dev.ps1 and deploy.ps1. Needs the .NET 11 SDK and Git; that last part
+# also needs Docker with Linux containers and dotnet-ef.
 # Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-starter-' + [guid]::NewGuid().ToString('N'))
 $plain = "$root-plain"   # made without -Delivery
-$codexHome = "$root-codex"
+$codexHome = "$root-codex"; $unreadable = "$root-unreadable"
 $origin = "$root-origin.git"; $fakeBin = "$root-bin"   # a pushed copy for agent.ps1's start check, and a claude that only records a call
 $planted = Join-Path $PSScriptRoot '..\starter\dotnet-api\.deploy\klynt-test-planted'   # a deploy record the starter copy must skip
 
@@ -74,8 +75,20 @@ function Invoke-TestGit([string]$where) { $ErrorActionPreference = 'Continue'; &
 try {
     $plantedNew = -not (Test-Path -LiteralPath (Split-Path $planted))   # never touch a .deploy that is already there
     if ($plantedNew) { New-Item -ItemType Directory -Force -Path (Split-Path $planted) | Out-Null; [IO.File]::WriteAllText($planted, 'DB_PASSWORD=planted') }
-    & (Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $root -Delivery | Out-Null
-    & (Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $plain | Out-Null
+    # The first commit: none where Git knows no name, one with only the starter's files where it does, and a .git that was there stays.
+    $new = Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1'
+    $setEnvironment = { param($values) foreach ($key in $values.Keys) { [Environment]::SetEnvironmentVariable($key, $values[$key]) } }
+    $noName = @{ GIT_CONFIG_NOSYSTEM = '1'; GIT_CONFIG_GLOBAL = "$plain-none"; GIT_CONFIG_COUNT = '1'; GIT_CONFIG_KEY_0 = 'user.useConfigOnly'; GIT_CONFIG_VALUE_0 = 'true' }
+    $aName = @{ GIT_AUTHOR_NAME = 'klynt-test'; GIT_AUTHOR_EMAIL = 'klynt-test@example.invalid'; GIT_COMMITTER_NAME = 'klynt-test'; GIT_COMMITTER_EMAIL = 'klynt-test@example.invalid' }
+    $unset = { param($values) foreach ($key in $values.Keys) { [Environment]::SetEnvironmentVariable($key, $null) } }
+    New-Item -ItemType Directory -Force -Path $plain, "$unreadable\.git" | Out-Null
+    [IO.File]::WriteAllText("$plain-none", ''); [IO.File]::WriteAllText((Join-Path $plain 'mine.txt'), 'mine'); [IO.File]::WriteAllText("$unreadable\.git\HEAD", 'planted')
+    & $setEnvironment $noName; try { $output = & $new -Name Todo.Api -Path $root -Delivery; $exit = $LASTEXITCODE } finally { & $unset $noName }
+    Check 'the starter where Git knows no name: the project, no half-made repository, and a line that says so' ($exit -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $root '.git')) -and "$output" -match 'No first commit: git commit failed') $output
+    & $setEnvironment $aName; try { & $new -Name Todo.Api -Path $plain | Out-Null; $output = & $new -Name Todo.Api -Path $unreadable } finally { & $unset $aName }
+    $status = @(& git -C $plain status --porcelain); $commits = & git -C $plain rev-list --count HEAD
+    Check 'the starter commits its own files once, and leaves a file that was already there alone' ($commits -eq '1' -and ($status -join '|') -eq '?? mine.txt') ($commits, $status)
+    Check 'the starter keeps a .git that Git cannot read' ([IO.File]::ReadAllText("$unreadable\.git\HEAD") -eq 'planted' -and "$output" -match 'No first commit: the folder is already in a Git repository') $output
     if ($plantedNew) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
     Check 'the starter copy skips what its gitignore lists, such as .deploy/' (-not (Test-Path -LiteralPath (Join-Path $root '.deploy')) -and -not (Test-Path -LiteralPath (Join-Path $plain '.deploy'))) (Get-ChildItem -Force $root)
     $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load', 'tests\two-servers', '.klynt\incidents.md'
@@ -295,11 +308,8 @@ public sealed class PermissionTests
     foreach ($file in $before.Keys) { [IO.File]::WriteAllText($file, $before[$file]) }
     foreach ($target in @($added.Values | ForEach-Object { Join-Path $root $_ }) + $permissionTests) { Remove-Item -LiteralPath $target }
 
-    # test-before.ps1: one code change and three new tests in one file, each with a known answer.
+    # test-before.ps1 against the starter's own first commit: one code change and three new tests in one file, each with a known answer.
     $testBefore = Join-Path $plain 'test-before.ps1'
-    foreach ($arguments in @('init', '-q'), @('add', '-A'), @('-c', 'user.name=klynt-test', '-c', 'user.email=klynt-test@example.invalid', 'commit', '-qm', 'Start')) {
-        $ErrorActionPreference = 'Continue'; & git -C $plain @arguments 2>&1 | Out-Null; $ErrorActionPreference = 'Stop'
-    }
     $order = Join-Path $plain 'src\Todo.Api\Modules\Orders\Domain\Orders\Order.cs'
     [IO.File]::WriteAllText($order, [IO.File]::ReadAllText($order).Replace('Reference = reference,', 'Reference = reference.Trim(),').Replace(
         '    public Result Cancel(', "    public bool IsOpen => Status == OrderStatus.Placed;`n`n    public Result Cancel("))
@@ -549,6 +559,234 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
     Check 'CI: the base branch''s test-before.ps1 judges a pull request that weakens its own' ($exit -eq 1 -and "$output" -match 'NO TEST' -and "$output" -notmatch 'weakened') $output
 
     if (Test-Docker) {
+        # The counter rule's own code, taken from its doc: twenty buyers at once, an order that cannot be filled, a lost connection, and orders that cross.
+        $counter = [regex]::Matches(([regex]::Match([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\docs\stacks\backend\dotnet.md')), '(?ms)^### Counters\r?$.*?(?=^##? )').Value), '(?ms)^```csharp\r?\n(.*?)^```') | ForEach-Object { $_.Groups[1].Value }
+        $catalog = 'src/Todo.Api/Modules/Catalog'; $shop = [ordered]@{
+            "$catalog/CatalogModule.cs" = @'
+using Todo.Api.Modules.Catalog.Contracts;
+using Todo.Api.Modules.Catalog.Features.Products;
+
+namespace Todo.Api.Modules.Catalog;
+
+internal static class CatalogModule
+{
+    public static IServiceCollection AddCatalogModule(this IServiceCollection services) =>
+        services.AddScoped<IProductStock, ProductStockProvider>();
+}
+'@
+            "$catalog/Contracts/IProductStock.cs" = @'
+namespace Todo.Api.Modules.Catalog.Contracts;
+
+internal interface IProductStock
+{
+    Task<bool> TakeAsync(Guid productId, int quantity, CancellationToken ct);
+}
+'@
+            "$catalog/Domain/Products/Product.cs" = @'
+using Todo.Api.Common.Domain;
+
+namespace Todo.Api.Modules.Catalog.Domain.Products;
+
+internal sealed class Product : BaseEntity
+{
+    private Product() { }
+
+    public int Stock { get; private set; }
+
+    public static Product Create(int stock) => new() { Stock = stock };
+}
+'@
+            "$catalog/Database/ProductConfiguration.cs" = @'
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Todo.Api.Modules.Catalog.Domain.Products;
+
+namespace Todo.Api.Modules.Catalog.Database;
+
+internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
+{
+    public void Configure(EntityTypeBuilder<Product> product)
+    {
+        product.ToTable("products", "catalog", table => table.HasCheckConstraint("ck_products_stock", "stock >= 0"));
+        product.Property(p => p.Id).ValueGeneratedNever();
+        product.Property<uint>("Version").IsRowVersion();
+    }
+}
+'@
+            "$catalog/Features/Products/ProductStockProvider.cs" = @"
+using Microsoft.EntityFrameworkCore;
+using Todo.Api.Common.Database;
+using Todo.Api.Modules.Catalog.Contracts;
+
+namespace Todo.Api.Modules.Catalog.Features.Products;
+
+$($counter[0])
+"@
+            'src/Todo.Api/Modules/Orders/Domain/Orders/OrderItem.cs' = "namespace Todo.Api.Modules.Orders.Domain.Orders;`n`ninternal sealed record OrderItem(Guid ProductId, int Quantity);`n"
+            'src/Todo.Api/Modules/Orders/Features/Orders/PlaceOrder.cs' = @"
+using Microsoft.EntityFrameworkCore;
+using Todo.Api.Common.Auth;
+using Todo.Api.Common.Database;
+using Todo.Api.Common.Domain;
+using Todo.Api.Common.Web;
+using Todo.Api.Modules.Catalog.Contracts;
+using Todo.Api.Modules.Orders.Domain.Orders;
+
+namespace Todo.Api.Modules.Orders.Features.Orders;
+
+internal sealed record PlaceOrderCommand(IReadOnlyList<OrderItem> Items);
+
+internal sealed record PlaceOrderResponse(Guid Id);
+
+$($counter[1])
+internal sealed class PlaceOrderEndpoint : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app) =>
+        app.MapPost("/api/orders", async (PlaceOrderCommand command, PlaceOrderHandler handler, CancellationToken ct) =>
+            (await handler.Handle(command, ct)).ToCreated(placed => `$"/api/orders/{placed.Id}"));
+}
+"@
+            'tests/Todo.Api.Tests/CounterTests.cs' = @'
+using System.Data.Common;
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Todo.Api.Common.Database;
+using Todo.Api.Modules.Catalog.Domain.Products;
+
+namespace Todo.Api.Tests;
+
+public sealed class CounterTests(ApiFactory api) : IClassFixture<ApiFactory>
+{
+    [Fact]
+    public async Task Twenty_buyers_at_once_all_get_a_piece_while_stock_is_left()
+    {
+        var product = await AddAsync(stock: 100);
+        var (answers, orders) = await BuyAsync(api, 20, _ => [product]);
+        Assert.All(answers, answer => Assert.Equal(HttpStatusCode.Created, answer));
+        Assert.Equal((80, 20), (await StockAsync(product), orders));
+    }
+
+    [Fact]
+    public async Task The_last_ten_pieces_go_to_ten_of_twenty_buyers()
+    {
+        var product = await AddAsync(stock: 10);
+        var (answers, orders) = await BuyAsync(api, 20, _ => [product]);
+        Assert.Equal(10, answers.Count(answer => answer == HttpStatusCode.Created));
+        Assert.Equal(10, answers.Count(answer => answer == HttpStatusCode.Conflict));
+        Assert.Equal((0, 10), (await StockAsync(product), orders));
+    }
+
+    [Fact]
+    public async Task An_order_with_one_item_out_of_stock_takes_nothing()
+    {
+        Guid[] products = [await AddAsync(stock: 5), await AddAsync(stock: 0)];
+        var (answers, orders) = await BuyAsync(api, 1, _ => products);
+        Assert.Equal([HttpStatusCode.Conflict], answers);
+        Assert.Equal((5, 0), (await StockAsync(products[0]), orders));
+    }
+
+    [Fact]
+    public async Task Orders_for_the_same_products_in_opposite_order_do_not_deadlock()
+    {
+        Guid[] products = [await AddAsync(stock: 100), await AddAsync(stock: 100)];
+        var deadlocks = new Deadlocks();
+        await using var app = With(deadlocks);
+        var (answers, _) = await BuyAsync(app, 20, buyer => buyer % 2 == 0 ? products : [products[1], products[0]]);
+        Assert.All(answers, answer => Assert.Equal(HttpStatusCode.Created, answer));
+        Assert.Equal((80, 80, 0), (await StockAsync(products[0]), await StockAsync(products[1]), deadlocks.Count));
+    }
+
+    [Fact]
+    public async Task A_connection_lost_before_the_commit_takes_the_stock_once()
+    {
+        var product = await AddAsync(stock: 5);
+        await using var app = With(new LosesFirstCommit());
+        var (answers, orders) = await BuyAsync(app, 1, _ => [product]);
+        Assert.Equal([HttpStatusCode.Created], answers);
+        Assert.Equal((4, 1), (await StockAsync(product), orders));
+    }
+
+    private WebApplicationFactory<Program> With(IInterceptor interceptor) =>
+        api.WithWebHostBuilder(web => web.ConfigureTestServices(services =>
+            services.ConfigureDbContext<AppDbContext>(db => db.AddInterceptors(interceptor))));
+
+    private static async Task<(HttpStatusCode[] Answers, int Orders)> BuyAsync(
+        WebApplicationFactory<Program> app, int buyers, Func<int, Guid[]> products)
+    {
+        var user = Guid.CreateVersion7();
+        var client = app.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, user.ToString());
+        var answers = await Task.WhenAll(Enumerable.Range(0, buyers).Select(buyer => client.PostAsJsonAsync("/api/orders",
+            new { items = products(buyer).Select(id => new { productId = id, quantity = 1 }) })));
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return ([.. answers.Select(answer => answer.StatusCode)], await db.Orders.CountAsync(order => order.CustomerId == user));
+    }
+
+    private async Task<Guid> AddAsync(int stock)
+    {
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var product = Product.Create(stock);
+        db.Products.Add(product);
+        await db.SaveChangesAsync();
+        return product.Id;
+    }
+
+    private async Task<int> StockAsync(Guid id)
+    {
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Products.Where(product => product.Id == id).Select(product => product.Stock).SingleAsync();
+    }
+
+    private sealed class LosesFirstCommit : DbTransactionInterceptor
+    {
+        private int commits;
+
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction,
+            TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default) =>
+            Interlocked.Increment(ref commits) == 1 ? throw new NpgsqlException("Lost.", new IOException()) : new(result);
+    }
+
+    private sealed class Deadlocks : DbCommandInterceptor
+    {
+        private int count;
+
+        public int Count => count;
+
+        public override Task CommandFailedAsync(
+            DbCommand command, CommandErrorEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Exception is PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected })
+                Interlocked.Increment(ref count);
+            return Task.CompletedTask;
+        }
+    }
+}
+'@
+        }
+        foreach ($file in $shop.Keys) { $target = Join-Path $plain $file; New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null; [IO.File]::WriteAllText($target, $shop[$file]) }
+        $edits = @(
+            @('src/Todo.Api/Program.cs', '    .AddOrdersModule();', "    .AddOrdersModule();`nTodo.Api.Modules.Catalog.CatalogModule.AddCatalogModule(builder.Services);"),
+            @('src/Todo.Api/Common/Database/AppDbContext.cs', '    public DbSet<Order> Orders', "    public DbSet<Modules.Catalog.Domain.Products.Product> Products => Set<Modules.Catalog.Domain.Products.Product>();`n    public DbSet<Order> Orders"),
+            @('src/Todo.Api/Modules/Orders/Domain/Orders/Order.cs', '    public static Order Place(', "    public static Order Place(Guid customerId, IReadOnlyList<OrderItem> items) =>`n        Place(customerId, `"A-1`", items.Sum(item => item.Quantity));`n`n    public static Order Place("),
+            @('src/Todo.Api/Modules/Orders/Domain/Orders/OrderErrors.cs', '    public static readonly Error AlreadyCancelled', "    public static Error OutOfStock(Guid productId) =>`n        new(`"Orders.OutOfStock`", `$`"Product {productId} is out of stock.`", ErrorType.Conflict);`n`n    public static readonly Error AlreadyCancelled"))
+        foreach ($edit in $edits) { $target = Join-Path $plain $edit[0]; [IO.File]::WriteAllText($target, [IO.File]::ReadAllText($target).Replace($edit[1], $edit[2])) }
+        Push-Location $plain
+        try {
+            $output = & { $ErrorActionPreference = 'Continue'; & dotnet ef migrations add Catalog --project src/Todo.Api --output-dir Common/Database/Migrations 2>&1 | ForEach-Object { "$_" } }
+            $output += & { $ErrorActionPreference = 'Continue'; & dotnet test Todo.Api.slnx --nologo --logger 'console;verbosity=normal' --filter 'FullyQualifiedName~CounterTests|FullyQualifiedName~ArchitectureTests' 2>&1 | ForEach-Object { "$_" } }
+        } finally { Pop-Location }
+        Check 'the counter code in dotnet.md: buyers at once each get a piece while stock is left, never more than there is, and it fits the architecture tests' ($LASTEXITCODE -eq 0 -and
+            @($output -match '^\s*Passed .*CounterTests\.').Count -eq 5) ($output -match 'error|Failed|Expected|Actual')
+
         $output = & $dev start -Dashboard
         Check 'dev.ps1 starts the API' ($LASTEXITCODE -eq 0) $output
         $output = & $dev send user POST api/orders '{"reference":"A-1","quantity":2}'
@@ -579,7 +817,7 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
         $output = & { $ErrorActionPreference = 'Continue'; & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tests\two-servers\rehearse.ps1') 2>&1 | ForEach-Object { "$_" } }
         $exit = $LASTEXITCODE; $left = & $sql postgres "SELECT count(*) FROM users.users WHERE username LIKE 'rehearsal%'"
         Check 'the second-server rehearsal passes every check, on a clone that leaves this deploy alone' ($exit -eq 0 -and "$output" -match 'SUMMARY: all passed' -and "$output" -notmatch 'NOT RUN' -and "$left" -eq '0' -and [IO.File]::ReadAllText((Join-Path $root '.deploy\current')) -eq $current) ($output, "rehearsal accounts in this deploy: $left")
-    } else { Write-Output 'NOT RUN: dev.ps1 and deploy.ps1 (no Linux containers: Docker is off, or this is a Windows runner)' }
+    } else { Write-Output 'NOT RUN: the counter code, dev.ps1 and deploy.ps1 (no Linux containers: Docker is off, or this is a Windows runner)' }
 } finally {
     if (Test-Path -LiteralPath $dev) { & $dev stop }
     if (Test-Path -LiteralPath (Join-Path $root '.deploy')) {   # its containers, volumes and image
@@ -588,7 +826,7 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
         docker images todo.api -q | ForEach-Object { docker rmi -f $_ *> $null }
     }
     if ($plantedNew -and (Test-Path -LiteralPath (Split-Path $planted))) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
-    foreach ($folder in $root, $plain, $codexHome, $origin, $fakeBin, "$plain-step.ps1", "$plain-summary.md") { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force } }
+    foreach ($folder in $root, $plain, $codexHome, $origin, $fakeBin, $unreadable, "$plain-none", "$plain-step.ps1", "$plain-summary.md") { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force } }
 }
 Write-Output $(if ($failed) { "SUMMARY: $failed failed" } else { 'SUMMARY: all passed' })
 exit [int]($failed -gt 0)

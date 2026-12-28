@@ -17,6 +17,7 @@ function build(kind, dest) {
   if (!['starter-api', 'weak-api', 'bare-api', 'mixed'].includes(kind)) throw new Error('Unknown fixture: ' + kind);
   if (fs.existsSync(dest)) throw new Error(dest + ' already exists');
   ps('starter/New-KlyntApi.ps1', ['-Name', 'Shop.Api', '-Path', dest]);
+  fs.rmSync(path.join(dest, '.git'), { recursive: true, force: true });   // the starter's first commit holds the good examples a weak project removes; run.js makes the only commit
   ps('scripts/Install-Klynt.ps1', ['-Project', dest, '-Agent', 'Both', '-Activation', 'Automatic']);
   if (kind !== 'starter-api') {
     for (const f of fs.readFileSync(path.join(__dirname, 'fixtures', 'weak-api.remove'), 'utf8').split('\n').map(s => s.trim()).filter(Boolean))
