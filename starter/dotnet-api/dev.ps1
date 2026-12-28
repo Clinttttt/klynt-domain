@@ -1,12 +1,13 @@
 # Runs this API against a throwaway database, so you can try it and see what it did. Needs Docker and dotnet-ef.
 #   .\dev.ps1 start                              database, migrations, API, and two accounts: user and admin
+#   .\dev.ps1 start -Dashboard                   the same, and a page with every request's traces, SQL and logs
 #   .\dev.ps1 send user POST api/orders '{"reference":"A-1","quantity":2}'
 #                                                one request as user, admin or nobody: the answer, then what the API logged
 #   .\dev.ps1 sql "SELECT * FROM orders.orders"  what is in the database
 #   .\dev.ps1 stop                               removes everything
 # After a code change, start again: it rebuilds and begins with an empty database. Tests can run meanwhile.
 # From Git Bash: powershell -NoProfile -ExecutionPolicy Bypass -File dev.ps1 start
-param([Parameter(Mandatory)][ValidateSet('start', 'send', 'sql', 'stop')][string]$Action, [string]$Account, [string]$Method = 'GET', [string]$Path, [string]$Body)
+param([Parameter(Mandatory)][ValidateSet('start', 'send', 'sql', 'stop')][string]$Action, [string]$Account, [string]$Method = 'GET', [string]$Path, [string]$Body, [switch]$Dashboard)
 $ErrorActionPreference = 'Stop'
 trap { "FAILED: $_"; if ($Action -eq 'start') { Stop-All }; exit 1 }
 [Console]::OutputEncoding = $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
@@ -30,8 +31,9 @@ function Stop-All {
         $ids = @($id) + (Get-CimInstance Win32_Process -Filter "ParentProcessId=$id").ProcessId
         Get-Process -Id $ids -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process
     }
-    $container = Read-State 'container'
-    if ($container -and (docker ps -aq --no-trunc --filter "id=$container")) { Run { docker rm -f $container } | Out-Null }
+    foreach ($container in (Read-State 'container'), (Read-State 'dashboard')) {
+        if ($container -and (docker ps -aq --no-trunc --filter "id=$container")) { Run { docker rm -f $container } | Out-Null }
+    }
     if (Test-Path -LiteralPath $state) { Remove-Item -LiteralPath $state -Recurse -Force }
 }
 function Send([string]$account, [string]$method, [string]$path, [string]$json) {   # curl keeps the sign-in cookie
@@ -58,8 +60,14 @@ switch ($Action) {
         Run { dotnet ef database update --no-build --project $project --startup-project $project --connection $connection } | Out-Null
         Run { dotnet publish $project --no-build -c Debug -o "$state/app" } | Out-Null   # its own copy, so the tests can rebuild while it runs
         New-Item -ItemType File -Path $log | Out-Null
+        if ($Dashboard) {   # the same image as compose.yaml, open only on this PC
+            $viewer = Run { docker run -d --rm -e DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true -p '127.0.0.1::18888' -p '127.0.0.1::18889' mcr.microsoft.com/dotnet/aspire-dashboard:13 } | Select-Object -Last 1
+            [IO.File]::WriteAllText("$state/dashboard", $viewer)
+            $page, $endpoint = 18888, 18889 | ForEach-Object { 'http://127.0.0.1:' + ((Run { docker port $viewer "$_/tcp" }) -replace '^.*:', '') }
+            $telemetry = "--OTEL_EXPORTER_OTLP_ENDPOINT $endpoint"
+        }
         # cmd writes the log: with Start-Process -Redirect, the API would keep this script's output open and whoever reads it would wait forever
-        $command = "/c dotnet Project.Api.dll --environment Development --urls http://127.0.0.1:0 --SignInAttemptsPerMinute 1000 $jwt --ConnectionStrings:Default $connection > ..\api.log 2>&1"
+        $command = "/c dotnet Project.Api.dll --environment Development --urls http://127.0.0.1:0 --SignInAttemptsPerMinute 1000 $jwt $telemetry --ConnectionStrings:Default $connection > ..\api.log 2>&1"
         $process = Start-Process cmd $command -WorkingDirectory "$state/app" -WindowStyle Hidden -PassThru
         [IO.File]::WriteAllText("$state/process", "$($process.Id)|$($process.StartTime.Ticks)")
         for ($i = 0; $i -lt 120 -and -not $url; $i++) {
@@ -77,6 +85,7 @@ switch ($Action) {
             if ("$answer" -notmatch '^HTTP/\S+ 204') { throw "Could not sign in as ${name}:`n$($answer -join "`n")" }
         }
         "Running at $(Read-State 'url') with the accounts user and admin (password: $password). Log: $log"
+        if ($page) { "Traces and logs, a few seconds after each request: $page" }
     }
     'send' {
         if ($Path -match '^[A-Za-z]:') { throw 'Git Bash changed the path. Write it without the first slash: api/orders' }

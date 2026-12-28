@@ -52,10 +52,8 @@ try {
     & (Join-Path $PSScriptRoot '..\starter\New-KlyntApi.ps1') -Name Todo.Api -Path $plain | Out-Null
     if ($plantedNew) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
     Check 'the starter copy skips what its gitignore lists, such as .deploy/' (-not (Test-Path -LiteralPath (Join-Path $root '.deploy')) -and -not (Test-Path -LiteralPath (Join-Path $plain '.deploy'))) (Get-ChildItem -Force $root)
-    $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load', 'tests\two-servers', '.klynt\incidents.md', 'src\Todo.Api\Common\TelemetryServices.cs'
-    Check 'without -Delivery: no CI, Dependabot, deploy, load tests, second-server rehearsal, incident log or telemetry' (-not ($extras | Where-Object { Test-Path -LiteralPath (Join-Path $plain $_) })) $extras
-    $telemetry = 'src\Todo.Api\Program.cs', 'src\Todo.Api\Todo.Api.csproj', 'Directory.Packages.props' | Where-Object { (Get-Content -Raw (Join-Path $plain $_)) -match 'OpenTelemetry|AddTelemetry' }
-    Check 'without -Delivery: no OpenTelemetry package or call' (-not $telemetry -and ($telemetry = 'src\Todo.Api\Program.cs', 'Directory.Packages.props' | Where-Object { (Get-Content -Raw (Join-Path $root $_)) -match 'AddTelemetry|OpenTelemetry\.Extensions\.Hosting' }).Count -eq 2) $telemetry
+    $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load', 'tests\two-servers', '.klynt\incidents.md'
+    Check 'without -Delivery: no CI, Dependabot, deploy, load tests, second-server rehearsal or incident log' (-not ($extras | Where-Object { Test-Path -LiteralPath (Join-Path $plain $_) })) $extras
     $note = Get-Content -Raw (Join-Path $plain '.klynt\verification.md')
     Check 'without -Delivery: the verification note names none of them' ($note -notmatch 'deploy|CI runs' -and $note -match '## Waits for the owner') $note
     Check 'with -Delivery: all of them, and the note explains them' (-not ($extras | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) }) -and (Get-Content -Raw (Join-Path $root '.klynt\verification.md')) -match '## Deploy and load') $extras
@@ -261,9 +259,9 @@ public sealed class PermissionTests
     [IO.File]::WriteAllText($rootGate, "$($before[$rootGate].TrimEnd())`n`"src/Todo.Api/Modules/Orders/Permissions.cs`" = `"read`"`n")
     [IO.File]::WriteAllText($packages, $before[$packages].Replace('</Project>', '<ItemGroup><PackageVersion Include="MediatR" Version="12.5.0" /></ItemGroup></Project>'))   # the last version without a license key
     [IO.File]::WriteAllText($project, $before[$project].Replace('</Project>', '<ItemGroup><PackageReference Include="MediatR" /></ItemGroup></Project>'))
-    $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $root 'Todo.Api.slnx') --nologo --logger 'console;verbosity=normal' --filter 'FullyQualifiedName~PermissionTests|FullyQualifiedName~StructureTests' 2>&1 | ForEach-Object { "$_" } }
+    $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $root 'Todo.Api.slnx') --nologo --logger 'console;verbosity=normal' --filter 'FullyQualifiedName~PermissionTests|FullyQualifiedName~ArchitectureTests' 2>&1 | ForEach-Object { "$_" } }
     Check 'the other C# templates build and fit the architecture tests, and only a role that holds a permission passes, whatever its claim type' ($LASTEXITCODE -eq 0 -and
-        @($output -match '^\s*Passed .*PermissionTests\.').Count -eq 4 -and @($output -match '^\s*Passed .*StructureTests\.').Count -gt 0) ($output -match 'error|Failed')
+        @($output -match '^\s*Passed .*PermissionTests\.').Count -eq 4 -and @($output -match '^\s*Passed .*ArchitectureTests\.').Count -gt 0) ($output -match 'error|Failed')
     foreach ($file in $before.Keys) { [IO.File]::WriteAllText($file, $before[$file]) }
     foreach ($target in @($added.Values | ForEach-Object { Join-Path $root $_ }) + $permissionTests) { Remove-Item -LiteralPath $target }
 
@@ -379,7 +377,98 @@ internal sealed class PlantedHandler(CancelOrderHandler other)
         'src/Todo.Api/Common/Web/PlantedCommon.cs' = "namespace Todo.Api.Common.Web;`n`ninternal sealed class PlantedCommon`n{`n    public Type Role => typeof(Modules.Users.Contracts.Roles);`n}`n"
         'src/Todo.Api/Modules/Orders/Loose.cs' = "namespace Todo.Api.Modules.Orders;`n"
     }
-    New-Item -ItemType Directory -Path (Join-Path $modules 'Orders\Helpers'), (Join-Path $modules 'Orders\Contracts') | Out-Null
+    # One break of each structure rule, next to code that stays allowed: a provider, a use case in a folder of its own, the class behind a contract, SQL on the module's own tables.
+    $orders = 'src/Todo.Api/Modules/Orders'; $here = 'namespace Todo.Api.Modules.Orders'
+    $misplaced += [ordered]@{
+        'src/Todo.Api/Common/Helpers.cs'                    = "namespace Todo.Api.Common;`n"
+        'src/Todo.Api/Services/Thing.cs'                    = "namespace Todo.Api.Services;`n"
+        "$orders/Features/Orders/OrderAnswer.cs"            = "$here.Features.Orders;`n`ninternal sealed record OrderAnswer(Guid Id);`n"
+        "$orders/Features/Orders/Stuff.cs"                  = "$here.Features.Orders;`n`ninternal sealed class RenameOrderHandler;`n"
+        "$orders/Features/Orders/PriceProvider.cs"          = "$here.Features.Orders;`n`ninternal sealed class PriceProvider;`n"
+        "$orders/Features/Orders/ShipOrder/ShipOrderHandler.cs" = "$here.Features.Orders.ShipOrder;`n`ninternal sealed class ShipOrderHandler;`n"
+        "$orders/Features/Orders/ShipOrder/ShipOrderLabel.cs"   = "$here.Features.Orders.ShipOrder;`n`ninternal sealed record ShipOrderLabel(string Text);`n"
+        "$orders/Contracts/IOrderLookup.cs"                 = "$here.Contracts;`n`ninternal interface IOrderLookup;`n"
+        "$orders/Features/Orders/OrderLookup.cs"            = "$here.Features.Orders;`n`ninternal sealed class OrderLookup : Contracts.IOrderLookup;`n"
+        "$orders/Features/Orders/OpenOrder.cs"              = "$here.Features.Orders;`n`npublic class OpenOrderHandler;`n`ninternal interface IOpenOrders;`n`ninternal sealed class OpenOrders : IOpenOrders;`n"
+        "$orders/Features/Orders/BulkOrder.cs"              = @'
+#nullable enable
+using FluentValidation;
+using Todo.Api.Common.Web;
+
+namespace Todo.Api.Modules.Orders.Features.Orders;
+
+internal sealed record BulkOrderItem(string Sku);
+
+internal sealed record BulkOrderCommand(IReadOnlyList<BulkOrderItem> Items);
+
+internal sealed record NoteCommand(string Text);
+
+internal sealed class BulkOrderValidator : AbstractValidator<BulkOrderCommand>
+{
+    public BulkOrderValidator()
+    {
+        RuleFor(command => command.Items).NotEmpty().Must(items => items.Count < 5);
+        RuleForEach(command => command.Items).ChildRules(item => item.RuleFor(i => i.Sku).NotEmpty());
+    }
+}
+
+internal sealed class BulkOrderEndpoint : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("/api/orders/bulk", (BulkOrderCommand command) => command.Items.Count);
+        app.MapPost("/api/orders/note", (NoteCommand command) => command.Text.Length);
+    }
+}
+'@
+        "$orders/Features/Orders/ReadUsers.cs"              = @'
+using Microsoft.EntityFrameworkCore;
+using Todo.Api.Common.Database;
+
+namespace Todo.Api.Modules.Orders.Features.Orders;
+
+internal sealed class ReadUsersHandler(AppDbContext db)
+{
+    public IQueryable<string> Names() => db.Database.SqlQuery<string>($"SELECT username FROM users.users");
+    public IQueryable<int> Own() => db.Database.SqlQuery<int>($"SELECT quantity FROM orders.orders");
+}
+'@
+        "$orders/Domain/Orders/Notes.cs"                    = @'
+using Todo.Api.Common.Domain;
+
+namespace Todo.Api.Modules.Orders.Domain.Orders;
+
+internal sealed class OpenNote : BaseEntity { public string Text { get; set; } = ""; }
+
+internal sealed class LostNote : BaseEntity { private LostNote() { } }
+
+internal sealed class StrayNote : BaseEntity { private StrayNote() { } }
+'@
+        "$orders/Database/NoteConfigurations.cs"            = @'
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Todo.Api.Modules.Orders.Domain.Orders;
+
+namespace Todo.Api.Modules.Orders.Database;
+
+internal sealed class OpenNoteConfiguration : IEntityTypeConfiguration<OpenNote>
+{
+    public void Configure(EntityTypeBuilder<OpenNote> note) => note.ToTable("open_notes", "orders");
+}
+
+internal sealed class LostNoteConfiguration : IEntityTypeConfiguration<LostNote>
+{
+    public void Configure(EntityTypeBuilder<LostNote> note) => note.ToTable("lost_notes");
+}
+
+internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNote>
+{
+    public void Configure(EntityTypeBuilder<StrayNote> note) => note.ToTable("stray_notes", "users");
+}
+'@
+    }
+    $newFolders = 'Modules\Orders\Helpers', 'Modules\Orders\Contracts', 'Modules\Orders\Features\Orders\ShipOrder', 'Services' | ForEach-Object { Join-Path $plain "src\Todo.Api\$_" }
+    New-Item -ItemType Directory -Path $newFolders | Out-Null
     foreach ($file in $misplaced.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $misplaced[$file]) }
     # Every known way to switch a check off that hides a mistake from the build, one of each, next to lines that only look like one.
     $switched = [ordered]@{
@@ -403,7 +492,7 @@ internal sealed class PlantedHandler(CancelOrderHandler other)
     $wanted = @('nullable', 'RS0030', 'CS4014', 'CA2016', 'CA1822', 'CA1305' | ForEach-Object { "src/Todo.Api/Switches.cs: $_" }) + @('every rule', 'Skip' | ForEach-Object { "tests/Todo.Api.Tests/SkippedTests.cs: $_" }) +
         'src/Todo.Api/Todo.Api.csproj.user: nowarn' + @(@($off.Keys) + 'AdditionalFiles' + 'Analyzer' + 'GlobalPackageReference' + 'Import' | ForEach-Object { "src/Todo.Api/Todo.Api.csproj: $_" }) +
         @(@($switched.Keys)[3..7] | ForEach-Object { "${_}: a second settings file" })
-    $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $plain 'Todo.Api.slnx') --nologo --filter 'FullyQualifiedName~StructureTests.Migrations_only_add|FullyQualifiedName~StructureTests.Permission_and_policy|FullyQualifiedName~StructureTests.No_code_switches|FullyQualifiedName~StructureTests.Modules_have|FullyQualifiedName~StructureTests.Modules_use|FullyQualifiedName~StructureTests.Contracts_show|FullyQualifiedName~StructureTests.Common_does|FullyQualifiedName~StructureTests.Handlers_do_not_call|FullyQualifiedName~StructureTests.Code_has' 2>&1 | ForEach-Object { "$_" } }
+    $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $plain 'Todo.Api.slnx') --nologo --filter 'FullyQualifiedName~ArchitectureTests|FullyQualifiedName~RequestTests' 2>&1 | ForEach-Object { "$_" } }
     Check 'refused: a migration that renames a column, and one that builds a plain index on an existing table, named alone' ("$output" -match '20990101000000_Rename, 20990101000001_PlainIndex: drops, renames' -and "$output" -notmatch '_Initial|_ConcurrentIndex') ($output | Select-String 'error|Rename|Index|Failed|Passed')
     $named = @($output | ForEach-Object { if ($_ -match '^\s*(src/.+): is not in Codex') { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
     Check 'refused: a permissions and a policies file that Codex''s gate does not list, named alone' (($named -join '|') -eq 'src/Todo.Api/Modules/Orders/Features/Orders/OrderPolicies.cs|src/Todo.Api/Modules/Orders/Permissions.cs') ($named, ($output | Select-String 'error|Policies|Failed|Passed'))
@@ -414,19 +503,26 @@ internal sealed class PlantedHandler(CancelOrderHandler other)
     $named = @($output | ForEach-Object { if ($_ -match '^\s*(src/.+): is a comment') { $Matches[1] -split ', (?=src/|tests/)' } } | Select-Object -Unique)
     $difference = @(Compare-Object $wanted $named | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
     Check 'refused: every kind of comment, each named with its file, and no text that only looks like one' ($difference.Count -eq 0) ($difference, ($output | Select-String 'error|is a comment'))
-    $named = @($output | ForEach-Object { if ($_ -match '^\s*(src/.+): is outside a module''s layout') { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
-    Check 'refused: a file loose in a module and one in a folder of its own, named alone' (($named -join '|') -eq 'src/Todo.Api/Modules/Orders/Helpers/Planted.cs|src/Todo.Api/Modules/Orders/Loose.cs') ($named, ($output | Select-String 'error|module''s layout'))
-    $boundaries = [ordered]@{
+    $features = "$orders/Features/Orders"; $broken = [ordered]@{   # the message, and everything it must name
         'uses the inside of another module' = 'Todo.Api.Modules.Orders.Features.Orders.UsesAnotherModule|Todo.Api.Modules.Orders.Features.Orders.UsesAnotherModulesRoot'
         'is a contract that uses an entity' = 'Todo.Api.Modules.Orders.Contracts.PlantedContract'
         'uses a module\. Common'            = 'Todo.Api.Common.Web.PlantedCommon'
         'calls another use case'            = 'Todo.Api.Modules.Orders.Features.Orders.PlantedHandler'
+        'is outside the agreed layout'      = "src/Todo.Api/Common/Helpers.cs|$orders/Helpers/Planted.cs|$orders/Loose.cs|src/Todo.Api/Services/Thing.cs|src/Todo.Api/Switches.cs"
+        'is not one use case named after its file' = "$features/OrderAnswer.cs|$features/PlantedUses.cs|$features/Stuff.cs"
+        'never runs'                        = 'BulkOrderValidator'
+        'is public or can be inherited'     = 'Todo.Api.Modules.Orders.Features.Orders.OpenOrderHandler'
+        'is an interface with fewer than two implementations' = 'Todo.Api.Modules.Orders.Features.Orders.IOpenOrders'
+        'is an entity that other code can create or change'   = 'Todo.Api.Modules.Orders.Domain.Orders.OpenNote'
+        'is not in its module''s schema'    = 'LostNote in public|StrayNote in users'
+        'runs SQL on another module''s tables' = "$features/ReadUsers.cs on users"
+        'a missing value reaches the handler'  = 'BulkOrderCommand {"items":[null]}: items[0]|NoteCommand {}: text'
     }
-    foreach ($broken in $boundaries.Keys) {
-        $named = @($output | ForEach-Object { if ($_ -match "^\s*(Todo\.Api\..+): $broken") { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
-        Check "refused: a type that $($broken -replace '\\', ''), named alone" (($named -join '|') -eq $boundaries[$broken]) ($named, ($output | Select-String "error|$broken"))
+    foreach ($problem in $broken.Keys) {
+        $named = @($output | ForEach-Object { if ($_ -match "^\s*(.+): $problem") { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
+        Check "refused: what $($problem -replace '\\', ''), named alone" (($named -join '|') -eq $broken[$problem]) ($named, ($output | Select-String "error|$problem"))
     }
-    foreach ($file in $misplaced.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; Remove-Item -LiteralPath (Join-Path $modules 'Orders\Helpers'), (Join-Path $modules 'Orders\Contracts')
+    foreach ($file in $misplaced.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; Remove-Item -LiteralPath $newFolders
     foreach ($file in $switched.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; foreach ($file in $projects.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $projects[$file]) }
     foreach ($id in $migrationCases.Keys) { Remove-Item -LiteralPath (Join-Path $migrations "$id.cs") }
     foreach ($file in $policies) { Remove-Item -LiteralPath $file }; [IO.File]::WriteAllText($codexGate, $listed)
@@ -444,12 +540,18 @@ internal sealed class PlantedHandler(CancelOrderHandler other)
     Check 'CI: the base branch''s test-before.ps1 judges a pull request that weakens its own' ($exit -eq 1 -and "$output" -match 'NO TEST' -and "$output" -notmatch 'weakened') $output
 
     if (Test-Docker) {
-        $output = & $dev start
+        $output = & $dev start -Dashboard
         Check 'dev.ps1 starts the API' ($LASTEXITCODE -eq 0) $output
         $output = & $dev send user POST api/orders '{"reference":"A-1","quantity":2}'
         Check 'dev.ps1 sends a signed-in request and shows its SQL' ("$output" -match '^HTTP/\S+ 201' -and "$output" -match 'INSERT INTO orders') $output
         $output = & $dev sql 'SELECT reference FROM orders.orders'
         Check 'dev.ps1 reads the database' ("$output" -match 'A-1') $output
+        $page = [IO.File]::ReadAllText((Join-Path $root '.dev\dashboard')) | ForEach-Object { 'http://' + (docker port $_ '18888/tcp') }
+        for ($i = 0; $i -lt 20 -and "$spans" -notmatch 'INSERT INTO orders'; $i++) { Start-Sleep 1; $spans = curl.exe -s -m 10 "$page/api/telemetry/traces" }   # the API sends them every few seconds
+        Check 'dev.ps1 start -Dashboard: the page has the request with its SQL, and no password' ("$spans" -match 'POST /api/orders' -and "$spans" -match 'INSERT INTO orders' -and "$spans" -notmatch 'throwaway-database-only') "$spans".Substring(0, [Math]::Min(2000, "$spans".Length))
+        $started = 'container', 'dashboard' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $root ".dev\$_")) }
+        & $dev stop
+        Check 'dev.ps1 stop removes its database and its dashboard' (-not ($started | Where-Object { docker ps -aq --no-trunc --filter "id=$_" })) (docker ps)
         $output = & (Join-Path $root 'deploy.ps1') deploy
         Check 'deploy.ps1 deploys and passes its smoke test' ($LASTEXITCODE -eq 0) $output
         foreach ($line in [IO.File]::ReadAllLines((Join-Path $root '.deploy\settings'))) { $name, $value = $line -split '=', 2; Set-Item "env:$name" $value }

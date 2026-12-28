@@ -1,13 +1,16 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using NetArchTest.Rules;
+using Project.Api.Common.Database;
 using Xunit;
 
-namespace Project.Api.Tests.Architecture;
+namespace Project.Api.Tests;
 
-public sealed class StructureTests
+public sealed class ArchitectureTests
 {
     private static readonly Assembly App = typeof(Program).Assembly;
     private const string Root = "Project.Api";
@@ -89,18 +92,118 @@ public sealed class StructureTests
                 handlers.Where(other => other != handler).Select(other => other.FullName).ToArray())
             .GetResult().FailingTypeNames ?? []),
             "calls another use case. Move the shared rule to the entity, "
-            + "or the shared steps to a class beside both handlers.");
+            + "or the shared steps to a {Name}Provider.cs beside both handlers.");
     }
 
     [Fact]
-    public void Modules_have_only_the_agreed_folders() =>
-        Compare(Files("*.cs")
-            .Where(file => file.StartsWith($"src/{Root}/Modules/", StringComparison.Ordinal))
-            .Where(file => !Regex.IsMatch(file,
-                @"/Modules/([^/]+)/(\1Module\.cs|Permissions\.cs|(Contracts|Database)/[^/]+|Domain/[^/]+/[^/]+"
-                + "|Features/[^/]+/([^/]+/)?[^/]+)$")),
-            "is outside a module's layout: {Module}Module.cs and Permissions.cs at the top, and the folders "
-            + "Contracts, Database, Domain/{Area} and Features/{Area}.");
+    public void Code_is_in_the_agreed_folders() =>
+        Compare(Code()
+            .Where(file => !Regex.IsMatch(file, $"^src/[^/]+/({InRoot}|{InCommon}|{InModule})$")),
+            "is outside the agreed layout. In Common: *Services.cs at the top, and the folders Auth, Clients, "
+            + "Database, Domain, Messaging and Web. In a module: {Module}Module.cs and Permissions.cs at the top, "
+            + "and the folders Contracts, Database, Domain/{Area} and Features/{Area}.");
+
+    private const string InRoot = @"Program\.cs";
+    private const string InCommon =
+        @"Common/(\w+Services\.cs|(Auth|Clients|Database|Domain|Messaging|Web)/.+)";
+    private const string InModule =
+        @"Modules/(?<module>[^/]+)/(\k<module>Module\.cs|Permissions\.cs|(Contracts|Database)/[^/]+"
+        + "|Domain/[^/]+/[^/]+|Features/[^/]+/([^/]+/)?[^/]+)";
+
+    [Fact]
+    public void A_feature_file_holds_the_use_case_it_is_named_after() =>
+        Compare(Code().Where(file => file.Contains("/Features/") && !HoldsItsUseCase(file)),
+            "is not one use case named after its file. Give each use case its own {UseCase}.cs, keep a response record "
+            + "in the file of the use case that returns it, name shared steps {Name}Provider.cs, "
+            + "and move cookies, options and other plumbing to Common.");
+
+    private static bool HoldsItsUseCase(string file)
+    {
+        var path = file.Split("/Features/")[1].Split('/');
+        var name = Path.GetFileNameWithoutExtension(path.ElementAtOrDefault(1) ?? "");
+        var isInOwnFolder = path.Length > 2 && App.GetTypes().Any(type => type.Name == $"{name}Handler");
+        var useCases = Regex.Matches(Read(file), @"\bclass (\w+)(?:Handler|Endpoint)\b")
+            .Select(match => match.Groups[1].Value).ToArray();
+
+        return useCases.Length > 0
+            ? useCases.All(useCase => useCase == name)
+            : isInOwnFolder || IsSharedByUseCases(name);
+    }
+
+    private static bool IsSharedByUseCases(string name) =>
+        Regex.IsMatch(name, "(Provider|Policies|Controller)$")
+        || App.GetTypes().Where(type => type.Name == name)
+            .SelectMany(type => type.GetInterfaces()).Any(IsContract);
+
+    private static bool IsContract(Type type) =>
+        ModuleOf(type) is not null && type.Namespace!.EndsWith(".Contracts", StringComparison.Ordinal);
+
+    [Fact]
+    public void Every_validator_runs()
+    {
+        var code = string.Concat(Code().Select(Read));
+        Compare(Regex.Matches(code, @"\bclass (\w+)[^{;]*\bAbstractValidator<(\w+)>")
+            .Select(match => (Name: match.Groups[1].Value, Request: match.Groups[2].Value))
+            .Where(validator => !code.Contains($"ValidationFilter<{validator.Request}>", StringComparison.Ordinal))
+            .Where(validator => !code.Contains($"new {validator.Name}(", StringComparison.Ordinal))
+            .Select(validator => validator.Name),
+            "never runs, so its endpoint accepts bad input. "
+            + "Add .AddEndpointFilter<ValidationFilter<{Request}>>() to the endpoint.");
+    }
+
+    [Fact]
+    public void Module_types_are_internal_and_sealed() =>
+        Compare(App.GetTypes()
+            .Where(type => ModuleOf(type) is not null && !type.IsNested && !type.Name.Contains('<'))
+            .Where(type => type.IsPublic || type is { IsClass: true, IsSealed: false, IsAbstract: false })
+            .Select(type => type.FullName!),
+            "is public or can be inherited. Make it internal, and a class sealed as well.");
+
+    [Fact]
+    public void Interfaces_wait_for_a_second_implementation()
+    {
+        var classes = App.GetTypes().Concat(typeof(ArchitectureTests).Assembly.GetTypes())
+            .Where(type => type is { IsClass: true, IsAbstract: false }).ToArray();
+        Compare(App.GetTypes()
+            .Where(type => type.IsInterface && ModuleOf(type) is not null && !IsContract(type))
+            .Where(type => classes.Count(type.IsAssignableFrom) < 2)
+            .Select(type => type.FullName!),
+            "is an interface with fewer than two implementations, test fakes included. Use the class itself.");
+    }
+
+    [Fact]
+    public void Entities_change_only_through_their_methods() =>
+        Compare(Entities()
+            .Where(entity => !entity.IsOwned() && entity.FindPrimaryKey() is not null)
+            .Select(entity => entity.ClrType)
+            .Where(type => ModuleOf(type) is not null)
+            .Where(type => type.GetConstructors().Length > 0
+                || type.GetProperties().Any(property => property.SetMethod?.IsPublic is true))
+            .Select(type => type.FullName!),
+            "is an entity that other code can create or change without its rules. Make its constructor and setters "
+            + "private; add a factory method and methods such as Cancel(now).");
+
+    [Fact]
+    public void Tables_are_in_their_modules_schema() =>
+        Compare(Entities()
+            .Where(entity => entity.GetTableName() is not null)
+            .Where(entity => ModuleOf(entity.ClrType) is { } module
+                ? entity.GetSchema() != Schema(module)
+                : entity.GetSchema() is null)
+            .Select(entity => $"{entity.DisplayName()} in {entity.GetSchema() ?? "public"}"),
+            "is not in its module's schema. Name the schema in the entity's configuration, in snake case: "
+            + "ToTable(\"tickets\", \"customer_support\") in the module CustomerSupport.");
+
+    [Fact]
+    public void Sql_uses_only_its_own_modules_schema() =>
+        Compare(Code()
+            .Where(file => !file.Contains("/Migrations/"))
+            .SelectMany(file => ModuleNames().Select(module => module[(Modules.Length + 1)..])
+                .Where(module => !file.StartsWith($"src/{Root}/Modules/{module}/", StringComparison.Ordinal))
+                .Where(module => Regex.IsMatch(Read(file),
+                    $@"\b(FROM|JOIN|INTO|UPDATE)\s+\\?""?{Schema(module)}\\?""?\.\\?""?\w", RegexOptions.IgnoreCase))
+                .Select(module => $"{file} on {Schema(module)}")),
+            "runs SQL on another module's tables. Ask that module through its Contracts.");
 
     [Fact]
     public void Migrations_only_add()
@@ -225,6 +328,9 @@ public sealed class StructureTests
             .ToArray();
     }
 
+    private static IEnumerable<string> Code() =>
+        Files("*.cs").Where(file => file.StartsWith($"src/{Root}/", StringComparison.Ordinal));
+
     private static string Read(string file) => File.ReadAllText(Path.Combine(ProjectFolder(), file));
 
     private static string ProjectFolder()
@@ -233,6 +339,19 @@ public sealed class StructureTests
             if (Directory.Exists(Path.Combine(folder.FullName, "src", Root))) return folder.FullName;
         throw new DirectoryNotFoundException($"No folder above these tests holds src/{Root}.");
     }
+
+    private static IEntityType[] Entities()
+    {
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql().Options);
+        return db.Model.GetEntityTypes().ToArray();
+    }
+
+    private static string? ModuleOf(Type type) =>
+        Regex.Match(type.Namespace ?? "", $@"^{Regex.Escape(Modules)}\.([^.]+)") is { Success: true } match
+            ? match.Groups[1].Value : null;
+
+    private static string Schema(string module) =>
+        Regex.Replace(module, "(?<=[a-z0-9])(?=[A-Z])", "_").ToLowerInvariant();
 
     private static string[] ModuleNames() => App.GetTypes()
         .Select(type => Regex.Match(type.Namespace ?? "", $@"^{Regex.Escape(Modules)}\.[^.]+"))

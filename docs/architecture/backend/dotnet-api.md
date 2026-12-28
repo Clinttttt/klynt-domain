@@ -21,14 +21,14 @@ Names vary by project (handler, use case, application service); the split does n
 - A module is a business area (Orders, Users) with its own database schema. Other modules use only its `Contracts/`: interfaces, records and constants. When they need more, add it there and implement it inside the module.
 - Same steps with a different value is one use case: `ChangeRole`, not `MakeAdmin` and `MakeMember`. A new file needs different rules: `CancelOrder`, `ApproveOrder`.
 - A use case never calls another one. Behavior two use cases share goes to the entity, a provider, or a domain event.
-- A feature folder holds one file per use case, and a provider they share (`JwtProvider`). A response record stays in the file of the use case that returns it; cookies, options and rate limits go to `Common/`. A timed job is a `BackgroundService` in its use case's file that calls the handler.
+- A feature folder holds one file per use case, a provider they share (`JwtProvider`), and the class behind a contract. A response record stays in the file of the use case that returns it; cookies, options and rate limits go to `Common/`. A timed job is a `BackgroundService` in its use case's file that calls the handler.
 - Entities inherit `BaseEntity` (`public Guid Id { get; private init; } = Guid.CreateVersion7();`), are created through a factory method that enforces invariants, and change state through methods. Time arrives as a parameter, stored as UTC. EF mapping lives in the module's `Database/`.
 - Error codes live in one catalog per entity, next to it: `OrderErrors.NotFound(id)`, `OrderErrors.AlreadyCancelled`.
-- Input rules live in the use case's FluentValidation validator and check shape: required, length, format, range. They run before the handler, in `ValidationBehavior` (mediator) or `ValidationFilter` (none). Business rules stay in the entity, uniqueness in the database.
+- Input rules live in the use case's FluentValidation validator and check shape: required, length, format, range. They run before the handler, in `ValidationBehavior` (mediator) or `ValidationFilter` (none), and stop at a field's first error. A list also needs `RuleForEach(c => c.Items).NotNull()`. Business rules stay in the entity, uniqueness in the database.
 - Reads use `AsNoTracking()` and project straight into the response record.
 - `TimeProvider` for time (`FakeTimeProvider` in tests). `CurrentUser` in `Common/Auth/` reads claims; handlers take it as a dependency.
 
-Copy `templates/dotnet/ArchitectureTests.example.cs` into the test project. It checks this placement, that modules use each other only through `Contracts/`, migrations, and that the C# has no comments ([Enforcement](../../verification/checks.md)).
+Copy `templates/dotnet/ArchitectureTests.example.cs` into the test project. It checks this placement, module boundaries (types, tables, SQL), migrations, and that the C# has no comments ([Enforcement](../../verification/checks.md)).
 
 ## Start and layout
 
@@ -42,7 +42,7 @@ It creates the solution, its build settings, [build checks](../../verification/c
 
 Add `-Delivery` for CI, deployment or a load test. It also creates a GitHub workflow that runs the tests on every push and the base branch's `test-before.ps1` on every pull request, Dependabot, `deploy.ps1` with `compose.yaml`, a load test ([Deploy and maintain](#deploy-and-maintain)), and `agent.ps1` for unattended tasks ([Nobody watching](../../core/trust-model.md#nobody-watching)). To add them later, run the starter with the same `-Name` and `-Delivery` in an empty folder and copy what is missing.
 
-One project, Minimal APIs, one folder per module (a business area), one file per use case:
+A modular monolith: one project, a folder per module (a business area), a file per use case:
 
 ```text
 src/Project.Api/
@@ -135,7 +135,7 @@ With a mediator, the command implements `ICommand`, the handler implements `ICom
 - Database commands retry transient errors (`EnableRetryOnFailure`), such as a connection the database closed during a restart or failover. Explicit transactions: [PostgreSQL](../../stacks/databases/postgresql.md), Transactions and concurrency.
 - A package with a known vulnerability fails the build: NuGet's audit warnings are errors here.
 - With `-Delivery`, `deploy.ps1` rehearses a release on this PC with the steps a server runs (Ship in [Workflows](../../workflows.md)). The image comes from `dotnet publish /t:PublishContainer`, without a Dockerfile, and runs as a non-root user. The CSRF keys live in the `home` volume, and the JWT key in `.deploy/settings`, so a deploy keeps everyone signed in. The API connects with its own role, which reads and writes rows only; migrations keep the owner role. `backup`, `restore-test` and the `load` tests (capacity, spike, soak) measure what [Scaling](../scaling.md) acts on.
-- With `-Delivery`, the API sends metrics, traces and logs over OpenTelemetry when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `compose.yaml` runs a dashboard for them.
+- Metrics, traces, logs: [Scaling](../scaling.md), Signals.
 
 ## Templates
 

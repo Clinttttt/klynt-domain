@@ -4,7 +4,7 @@ Turning rules into checks. When an agent repeats a mistake, prefer, in this orde
 
 ## Architecture tests
 
-`templates/dotnet/ArchitectureTests.example.cs` is an xUnit class using the `NetArchTest.Rules` package (test project only). Copy it into the test project, set `Root` to the API's root namespace, and delete rules the layout does not use. A WPF app uses `DesktopArchitectureTests.example.cs` instead ([Desktop](../architecture/desktop/wpf.md)).
+`templates/dotnet/ArchitectureTests.example.cs` is an xUnit class using the `NetArchTest.Rules` package (test project only). Copy it into the test project, set `Root` to the API's root namespace and the `using` to its `AppDbContext`, and delete rules the layout does not use. A WPF app uses `DesktopArchitectureTests.example.cs` instead ([Desktop](../architecture/desktop/wpf.md)).
 
 | Test                                         | Goes red when                                                                                                                                                                                                                                                                          |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -15,10 +15,19 @@ Turning rules into checks. When an agent repeats a mistake, prefer, in this orde
 | `Common_does_not_use_modules` | a type in `Common` uses a module; only `AppDbContext` may |
 | `Handlers_do_not_use_http_types`             | a handler in a module's `Features` uses `HttpContext`, `IHttpContextAccessor`, `IResult`, MVC types or `ClaimsPrincipal` (claims come through `CurrentUser`). When handlers share an interface, select by it (`.That().ImplementInterface(typeof(ICommandHandler<>))`), so a handler with another name is still checked |
 | `Handlers_do_not_call_each_other` | a handler uses another handler (`RefundOrderHandler` injecting `CancelOrderHandler`) |
-| `Modules_have_only_the_agreed_folders` | a C# file in a module is outside `Contracts`, `Database`, `Domain/{Area}` and `Features/{Area}`, and is not `{Module}Module.cs` or `Permissions.cs` |
+| `Code_is_in_the_agreed_folders` | a C# file of the API is outside `Program.cs`, `Common` (`*Services.cs`, `Auth`, `Clients`, `Database`, `Domain`, `Messaging`, `Web`) and `Modules/{Module}` (`{Module}Module.cs`, `Permissions.cs`, `Contracts`, `Database`, `Domain/{Area}`, `Features/{Area}`) |
+| `A_feature_file_holds_the_use_case_it_is_named_after` | a file in `Features/{Area}` holds another use case's handler or endpoint, or none at all: a shared response record, cookies, options. `*Provider`, `*Policies`, `*Controller`, the class behind a contract, and a folder named after its use case are allowed |
+| `Every_validator_runs` | a validator has no `ValidationFilter` on an endpoint and no other validator uses it. Delete this test with a mediator, where `ValidationBehavior` runs them all |
+| `Module_types_are_internal_and_sealed` | a type in a module is public, or a class can be inherited |
+| `Interfaces_wait_for_a_second_implementation` | an interface in a module, outside `Contracts`, has fewer than two implementations; a test's fake counts as one |
+| `Entities_change_only_through_their_methods` | an entity in a module has a public constructor or setter |
+| `Tables_are_in_their_modules_schema` | a table is outside the schema named after its module (`CustomerSupport`: `customer_support`) |
+| `Sql_uses_only_its_own_modules_schema` | SQL in `src/` names another module's schema after `FROM`, `JOIN`, `INTO` or `UPDATE`. It reads the text, so it does not see a table name built at run time |
 | `Code_has_no_comments` | a C# file in `src/` or `tests/` has a comment, `///` included; migrations are left out. Put the reason in a name, a test or the project's guide, and a known limit under Known gaps in `.klynt/verification.md`. Only the owner approves an exception, by adding the entry to the list. Also in the desktop template |
 | `Migrations_only_add`                        | a migration's `Up()` drops, renames or narrows a column or table, adds a required column without a default, or runs SQL. The previous version breaks during the deploy and after a rollback; approve one by adding its id to the list once no deployed version uses the old shape. Also an index on a table an earlier migration created, unless `IsCreatedConcurrently()`: a plain one blocks writes while it builds |
 | `No_code_switches_a_check_off` | a file in `src/`, `tests/` or the main folder switches a build check or a test off: `#pragma warning disable`, `[SuppressMessage]`, `#nullable disable`, a skipped test, `<NoWarn>`, `<Import>` and similar in a project file, or a second settings file such as a nested `.editorconfig`. The owner approves an exception by adding its file and rule to the list. Also in the desktop template; with an API in the same repository, keep it and the comment test in one test project. It knows the switches found so far, not every possible one: it does not see an attribute split over several lines before `Skip`, or switches given on the command line |
+
+The starter's `RequestTests.cs` sends no request and needs no database: for each endpoint's request type it leaves out every required field and puts an empty item in every list, and goes red when the validator lets one through, which would answer 500 instead of 400.
 
 Before trusting a new rule, break it once on purpose and watch it fail.
 

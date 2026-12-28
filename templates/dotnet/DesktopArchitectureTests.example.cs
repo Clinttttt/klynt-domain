@@ -4,9 +4,9 @@ using System.Text.RegularExpressions;
 using NetArchTest.Rules;
 using Xunit;
 
-namespace Project.App.Tests.Architecture;
+namespace Project.App.Tests;
 
-public sealed class DesktopStructureTests
+public sealed class DesktopArchitectureTests
 {
     private static readonly Assembly App = typeof(Project.App.App).Assembly;
     private static readonly Assembly Core = typeof(Project.Core.AnyType).Assembly;

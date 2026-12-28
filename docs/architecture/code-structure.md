@@ -18,13 +18,18 @@ In any stack:
 | Domain events | a side effect must reach another feature without a direct reference | a direct call in the handler |
 | Caching | a read is measured hot and every invalidating write is known | none |
 | Separate projects (Clean Architecture) | two of: boundaries already eroded once with several developers; real invariants worth compiler protection; a second host reuses the application layer; an external requirement for visible layers | one project plus architecture tests |
-| Module projects, services, brokers, outbox | see [Architecture](system-design.md) and [Integration patterns](patterns/integration.md) | one deployable, in-process calls |
+| A project per module, a second service | see [Architecture](system-design.md#topology) | module folders in one project |
+| Outbox and inbox ([Integration patterns](patterns/integration.md)) | work after the save can fail on its own and must not be lost or done twice: an email, a payment, a later step in another module | a direct call through `Contracts`, in the same transaction |
+| Message broker (RabbitMQ) | a second deployed service needs the events, or the outbox table is measured as the limit | the outbox table |
+| API gateway | a second service exists | none |
 
 In .NET, also:
 
 | Addition | Trigger | Until then |
 | --- | --- | --- |
 | Repository, unit of work, `IApplicationDbContext` | not on top of EF Core | `AppDbContext` in the handler |
+| Dapper | a read is measured slow and EF Core's `SqlQuery<T>` is not enough; for reads only | EF Core |
+| Identity provider (Keycloak, Entra ID) | several applications share one sign-in, or company accounts or a second factor are required | the starter's sign-in ([.NET API](backend/dotnet-api.md#sign-in)) |
 | Mapping library | not by default (AutoMapper 15+ is commercial) | `Select(o => new OrderResponse(...))` |
 | Validator | the request has input rules | none |
 | Mediator (MediatR, pipeline behaviors) | the owner names one (a request for CQRS alone is met by a command or query and a handler per use case), or handlers also run outside HTTP (jobs, consumers) and need the same validation or logging. MediatR 13+ needs a license key; the Community license is free under USD 5M revenue | the handler injected into the endpoint, `ValidationFilter` |

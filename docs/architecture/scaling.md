@@ -1,10 +1,10 @@
 # Scaling
 
-Klynt fixes no user count. Each project writes its targets in `.klynt/project.md`, under Scale ([template](../../templates/docs/project.md)); "unknown, measure first" is a valid answer. Act on a measured signal that misses a target, never on a user count. The starter already fixes what is wrong at any size: a limit on password checks at once, sign-in limits per address and per username, and a daily cleanup of expired sessions. This page covers what matters only under load.
+Klynt fixes no user count. Each project writes its targets in `.klynt/project.md`, under Scale ([template](../../templates/docs/project.md)); "unknown, measure first" is a valid answer. Act on a measured signal that misses a target, never on a user count. The starter already fixes what is wrong at any size: a limit on password checks at once and sign-in limits per address and per username. This page covers what matters only under load.
 
 ## Signals
 
-With `-Delivery`, the API sends these to the dashboard that `deploy.ps1` prints; a host sends them to its own monitoring.
+The API sends these when `OTEL_EXPORTER_OTLP_ENDPOINT` is set: `deploy.ps1` and `dev.ps1 start -Dashboard` print a dashboard's address; a host uses its own monitoring.
 
 | Watch | Where | Act when |
 | --- | --- | --- |

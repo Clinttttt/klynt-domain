@@ -91,7 +91,7 @@ app.UseStatusCodePages();
 - Tokens, passwords and personal data stay out of logs.
 - Log an exception once, where it is handled.
 - Health checks: liveness (process up) separate from readiness (dependencies reachable).
-- Add OpenTelemetry when requests cross processes or the app runs in production.
+- The starter sends metrics, traces and logs over OpenTelemetry once `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `dev.ps1 start -Dashboard` shows them, each request with its SQL.
 
 ## Performance
 

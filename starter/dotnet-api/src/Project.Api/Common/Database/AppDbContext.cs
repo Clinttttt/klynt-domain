@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using Project.Api.Modules.Users.Domain.Users;
 using Project.Api.Modules.Orders.Domain.Orders;
+using Project.Api.Modules.Users.Domain.Users;
 
 namespace Project.Api.Common.Database;
 

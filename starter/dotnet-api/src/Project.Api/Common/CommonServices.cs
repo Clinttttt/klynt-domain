@@ -20,6 +20,7 @@ internal static class CommonServices
     {
         ValidatorOptions.Global.PropertyNameResolver = (_, member, _) =>
             member is null ? null : JsonNamingPolicy.CamelCase.ConvertName(member.Name);
+        ValidatorOptions.Global.DefaultRuleLevelCascadeMode = CascadeMode.Stop;
 
         services.AddProblemDetails();
         services.AddExceptionHandler<GlobalExceptionHandler>();

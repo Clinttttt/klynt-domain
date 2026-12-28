@@ -17,7 +17,7 @@ internal sealed class RegisterUserValidator : AbstractValidator<RegisterUserComm
 {
     public RegisterUserValidator()
     {
-        RuleFor(command => command.Username).Cascade(CascadeMode.Stop)
+        RuleFor(command => command.Username)
             .NotEmpty().Length(User.UsernameMinLength, User.UsernameMaxLength).Matches(@"\A[a-zA-Z0-9_]+\z");
         RuleFor(command => command.Password).NotEmpty().Length(User.PasswordMinLength, User.PasswordMaxLength);
     }
