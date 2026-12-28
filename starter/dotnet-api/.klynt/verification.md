@@ -4,7 +4,7 @@
 
 ## Check
 
-`dotnet test` is the one check: the build refuses the analyzer and banned-API mistakes, then every test runs. The database tests need Docker; when it is off, ask the owner to start it, and until they have run, begin your report with "not verified". CI runs the same on every push, and `test-before.ps1` on every pull request (a `refactor` label allows a change without a test). Then `.\test-before.ps1` runs each new or changed test on the code before your change; put its lines in your report, and say why each `PASSES BEFORE` test stays. To try the running API: `.\dev.ps1 start`, `send`, `sql`, `stop`; `start -Dashboard` adds a page with each request's traces, SQL and logs.
+`dotnet test` is the one check: the build refuses comments and the analyzer and banned-API mistakes, then every test runs. The database tests need Docker; when it is off, ask the owner to start it, and until they have run, begin your report with "not verified". CI runs the same on every push, and `test-before.ps1` on every pull request (a `refactor` label allows a change without a test). Then `.\test-before.ps1` runs each new or changed test on the code before your change; put its lines in your report, and say why each `PASSES BEFORE` test stays. To try the running API: `.\dev.ps1 start`, `send`, `sql`, `stop`; `start -Dashboard` adds a page with each request's traces, SQL and logs.
 
 ## Deploy and load
 
@@ -23,4 +23,4 @@ Sign-in and roles, authorization policies, migrations (editing, applying, removi
 
 - A second agent reviews only the changes made by `agent.ps1` runs.
 - Signing out ends the refresh token, and a role change applies at the next refresh; an access token already issued keeps working until it expires, 15 minutes at most.
-- `FailedLogins` counts in each server's memory, so each extra server allows 5 more failed sign-ins per username.
+- The sign-in limit counts attempts per address, on each server separately. Nothing slows down guesses at one username from many addresses.

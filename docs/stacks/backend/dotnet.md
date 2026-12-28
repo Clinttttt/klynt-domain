@@ -11,7 +11,7 @@ House choices and pitfalls that differ from what a model writes by default. Read
 ## C#
 
 - Types are `internal sealed` unless another assembly needs them. Commands, queries and DTOs are `record`s.
-- Resolve nullable warnings by guarding or fixing the flow. Use `!` only where an invariant guarantees a value. A new project's C# has no comments: a reason goes in a name or a test.
+- Resolve nullable warnings by guarding or fixing the flow. Use `!` only where an invariant guarantees a value. A new project's C# has no comments, and its build refuses one: a reason goes in a name or a test.
 - Early returns over nesting. Inheritance, reflection and generics wait for a second real use.
 - Rethrow with `throw;` (`throw ex;` resets the stack trace).
 
@@ -91,7 +91,7 @@ app.UseStatusCodePages();
 - Tokens, passwords and personal data stay out of logs.
 - Log an exception once, where it is handled.
 - Health checks: liveness (process up) separate from readiness (dependencies reachable).
-- The starter sends metrics, traces and logs over OpenTelemetry once `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `dev.ps1 start -Dashboard` shows them, each request with its SQL.
+- The starter sends metrics, traces and logs over OpenTelemetry once `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `dev.ps1 start -Dashboard` shows them, each request with its SQL and its outgoing HTTP calls.
 
 ## Performance
 

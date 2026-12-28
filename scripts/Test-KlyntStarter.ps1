@@ -10,7 +10,8 @@ $codexHome = "$root-codex"
 $origin = "$root-origin.git"; $fakeBin = "$root-bin"   # a pushed copy for agent.ps1's start check, and a claude that only records a call
 $planted = Join-Path $PSScriptRoot '..\starter\dotnet-api\.deploy\klynt-test-planted'   # a deploy record the starter copy must skip
 
-# Each comment names the error the build must report on that line. To add a mistake, add a line.
+# Each comment names the error the build must report on that line. To add a mistake, add a line. The comments are mistakes themselves:
+# they show that one build reports a comment and the other errors together.
 $mistakes = @'
 namespace Todo.Api   // IDE0161 old namespace style
 {
@@ -34,6 +35,31 @@ namespace Todo.Api   // IDE0161 old namespace style
         public Task<int> RawCommandArgsAsync(DbContext db) => db.Database.ExecuteSqlRawAsync("SELECT 1", 1);   // RS0030 raw SQL: ExecuteSqlRawAsync with values
         public IQueryable<int> RawScalar(DbContext db) => db.Database.SqlQueryRaw<int>("SELECT 1");   // RS0030 raw SQL: SqlQueryRaw
     }
+}
+'@ -replace "`r", ''
+
+# One of each kind of comment, one after an attempt to switch the lint off, next to text that only looks like one.
+$comments = @'
+// line
+namespace Todo.Api;
+
+/// <summary>documentation</summary>
+internal static class Commented
+{
+    public const string Url = "https://example.com"; // after code
+    public const string Verbatim = @"c:\//x ""// y"" ";
+    public const char Quote = '"', Slash = '/';
+    public const string Raw = """
+        // text "quoted" /* text */
+        """;
+    public static string Interpolated(string x) => $"https://{x}//y" + $@"{x}\//z";
+    public static string InterpolatedRaw(string x) => $"""
+        https://{x} // text
+        """;
+    /* block
+       over two lines */
+#pragma warning disable KLYNT001 // still a comment
+    public static int Divide(int a, int b) => a / b / 2;
 }
 '@ -replace "`r", ''
 
@@ -196,14 +222,18 @@ if ($env:FAKE_NO_DRAFT -and $args -contains '--draft') { [Console]::Error.WriteL
     Remove-Item -Recurse -Force -LiteralPath (Join-Path $root '.agent-runs')
 
     [IO.File]::WriteAllText((Join-Path $root 'src\Todo.Api\Mistakes.cs'), $mistakes)
-    $errors = Build | Select-String 'Mistakes\.cs\((\d+),\d+\): error (\w+)' | ForEach-Object { $_.Matches[0].Groups[1].Value + ' ' + $_.Matches[0].Groups[2].Value }
+    [IO.File]::WriteAllText((Join-Path $root 'src\Todo.Api\Commented.cs'), $comments)
+    $output = Build
+    $lines = @($output | Select-String 'Commented\.cs\((\d+)\): error KLYNT001' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique) -join ' '
+    Check 'refused by the build: every kind of comment on its own line, and no text that only looks like one' ($lines -eq '1 4 7 17 19') ($lines, ($output | Select-String 'Commented'))
+    $errors = $output | Select-String 'Mistakes\.cs\((\d+),\d+\): error (\w+)' | ForEach-Object { $_.Matches[0].Groups[1].Value + ' ' + $_.Matches[0].Groups[2].Value }
     $number = 0
     foreach ($line in $mistakes -split "`n") {
         $number++
         if ($line -match '// (\w+\d+) (.+)$') { Check "refused: $($Matches[2])" ($errors -contains "$number $($Matches[1])") }
     }
 
-    Remove-Item -LiteralPath (Join-Path $root 'src\Todo.Api\Mistakes.cs')
+    Remove-Item -LiteralPath (Join-Path $root 'src\Todo.Api\Mistakes.cs'), (Join-Path $root 'src\Todo.Api\Commented.cs')
 
     # The C# templates the generator does not copy: built in this project with a test of who holds a permission, then taken out again.
     $templates = Join-Path $PSScriptRoot '..\templates\dotnet'
@@ -326,29 +356,12 @@ public partial class M$($id.Substring(0, 14)) : Migration
     $codexGate = Join-Path $plain '.codex\config.toml'; $listed = [IO.File]::ReadAllText($codexGate)
     foreach ($file in $policies) { [IO.File]::WriteAllText($file, "namespace Todo.Api;`n") }
     [IO.File]::WriteAllText($codexGate, "$($listed.TrimEnd())`n`"src/Todo.Api/Modules/Orders/Features/Orders/ListedPolicies.cs`" = `"read`"`n")
-    # A folder no module has, one of each kind of comment next to text that only looks like one, and one break of each boundary between modules next to an allowed use.
+    # A folder no module has, and one break of each boundary between modules next to an allowed use.
     $misplaced = [ordered]@{
         'src/Todo.Api/Modules/Orders/Helpers/Planted.cs' = @'
-// line
 namespace Todo.Api.Modules.Orders.Helpers;
 
-/// <summary>documentation</summary>
-internal static class Planted
-{
-    public const string Url = "https://example.com"; // after code
-    public const string Verbatim = @"c:\//x ""// y"" ";
-    public const char Quote = '"', Slash = '/';
-    public const string Raw = """
-        // text "quoted" /* text */
-        """;
-    public static string Interpolated(string x) => $"https://{x}//y" + $@"{x}\//z";
-    public static string InterpolatedRaw(string x) => $"""
-        https://{x} // text
-        """;
-    /* block
-       over two lines */
-    public static int Divide(int a, int b) => a / b / 2;
-}
+internal static class Planted;
 '@
         'src/Todo.Api/Modules/Orders/Features/Orders/PlantedUses.cs' = @'
 namespace Todo.Api.Modules.Orders.Features.Orders;
@@ -472,7 +485,7 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
     foreach ($file in $misplaced.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $misplaced[$file]) }
     # Every known way to switch a check off that hides a mistake from the build, one of each, next to lines that only look like one.
     $switched = [ordered]@{
-        'src/Todo.Api/Switches.cs'              = "#nullable disable`n#pragma warning disable RS0030, CS4014 // planted`nusing System.Diagnostics.CodeAnalysis;`n`nnamespace Todo.Api;`n`npublic static class Switches`n{`n    [SuppressMessage(`"Usage`", `"CA2016:Planted`")]`n    [SuppressMessage(category: `"Usage`", checkId: `"CA1822`")]`n    [SuppressMessage(checkId: `"CA1305`", category: `"Usage`")]`n    public static string Text() => `"#pragma warning disable CS0618`";`n}`n"
+        'src/Todo.Api/Switches.cs'              = "#nullable disable`n#pragma warning disable RS0030, CS4014`nusing System.Diagnostics.CodeAnalysis;`n`nnamespace Todo.Api;`n`npublic static class Switches`n{`n    [SuppressMessage(`"Usage`", `"CA2016:Planted`")]`n    [SuppressMessage(category: `"Usage`", checkId: `"CA1822`")]`n    [SuppressMessage(checkId: `"CA1305`", category: `"Usage`")]`n    public static string Text() => `"#pragma warning disable CS0618`";`n}`n"
         'tests/Todo.Api.Tests/SkippedTests.cs'  = "#pragma warning disable`nnamespace Todo.Api.Tests;`n`npublic class SkippedTests`n{`n    [Fact(Skip = `"planted`")]`n    public void Skipped() => Assert.Equal(2, new[] { 1, 2 }.Skip(1).Single());`n}`n"
         'src/Todo.Api/Todo.Api.csproj.user'     = '<Project><PropertyGroup><nowarn>RS0030</nowarn></PropertyGroup></Project>'
         'src/Todo.Api/Modules/.editorconfig'    = "[*.cs]`ndotnet_diagnostic.RS0030.severity = none`n"
@@ -499,10 +512,6 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
     $named = @($output | ForEach-Object { if ($_ -match '^\s*(src/.+): switches a build check or a test off') { $Matches[1] -split ', ' } } | Select-Object -Unique)
     $difference = @(Compare-Object $wanted $named | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
     Check 'refused: every known way to switch a build check or a test off, each named with its file, and nothing else' ($difference.Count -eq 0) ($difference, ($output | Select-String 'error|switches a build check'))
-    $wanted = @('// line', '/// <summary>documentation</summary>', '// after code', '/* block' | ForEach-Object { "src/Todo.Api/Modules/Orders/Helpers/Planted.cs: $_" }) + 'src/Todo.Api/Switches.cs: // planted'
-    $named = @($output | ForEach-Object { if ($_ -match '^\s*(src/.+): is a comment') { $Matches[1] -split ', (?=src/|tests/)' } } | Select-Object -Unique)
-    $difference = @(Compare-Object $wanted $named | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
-    Check 'refused: every kind of comment, each named with its file, and no text that only looks like one' ($difference.Count -eq 0) ($difference, ($output | Select-String 'error|is a comment'))
     $features = "$orders/Features/Orders"; $broken = [ordered]@{   # the message, and everything it must name
         'uses the inside of another module' = 'Todo.Api.Modules.Orders.Features.Orders.UsesAnotherModule|Todo.Api.Modules.Orders.Features.Orders.UsesAnotherModulesRoot'
         'is a contract that uses an entity' = 'Todo.Api.Modules.Orders.Contracts.PlantedContract'

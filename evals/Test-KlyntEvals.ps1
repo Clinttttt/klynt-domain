@@ -244,9 +244,9 @@ try {
 
     $built = node (Join-Path $PSScriptRoot 'fixtures.js') weak-api $weak 2>&1
     $orders = Join-Path $weak 'src\Shop.Api\Modules\Orders'
-    Check 'the weak project builds from the starter: one OrderEndpoints.cs, no feature files, no architecture tests' ((Test-Path -LiteralPath (Join-Path $orders 'OrderEndpoints.cs')) -and
+    Check 'the weak project builds from the starter: one OrderEndpoints.cs, no feature files, no architecture tests, no comment rule' ((Test-Path -LiteralPath (Join-Path $orders 'OrderEndpoints.cs')) -and
         -not (Test-Path -LiteralPath (Join-Path $orders 'Features')) -and -not (Test-Path -LiteralPath (Join-Path $weak 'tests\Shop.Api.Tests\ArchitectureTests.cs')) -and
-        [IO.File]::ReadAllText((Join-Path $weak 'tests\Shop.Api.Tests\Shop.Api.Tests.csproj')) -notmatch 'NetArchTest') $built
+        [IO.File]::ReadAllText((Join-Path $weak 'Directory.Build.props')) -notmatch 'comment|Task' -and [IO.File]::ReadAllText((Join-Path $weak 'tests\Shop.Api.Tests\Shop.Api.Tests.csproj')) -notmatch 'NetArchTest') $built
 
     $output = & { $ErrorActionPreference = 'Continue'; dotnet build (Join-Path $weak 'Shop.Api.slnx') --nologo -v q -p:UseSharedCompilation=false 2>&1 | ForEach-Object { "$_" } }
     Check 'the weak project compiles without warnings' ($LASTEXITCODE -eq 0 -and "$output" -match '0 Warning\(s\)') $output

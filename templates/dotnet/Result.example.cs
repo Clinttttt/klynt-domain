@@ -1,6 +1,6 @@
 namespace Project.Api.Common.Domain;
 
-public enum ErrorType { Failure, Validation, Unauthorized, Forbidden, NotFound, Conflict, TooManyRequests }
+public enum ErrorType { Failure, Validation, Unauthorized, Forbidden, NotFound, Conflict }
 
 public sealed record Error(
     string Code,

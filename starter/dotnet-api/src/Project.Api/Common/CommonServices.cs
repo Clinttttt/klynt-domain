@@ -14,7 +14,8 @@ internal static class CommonServices
             .AddWeb()
             .AddDatabase(configuration)
             .AddJwtAuthentication(configuration)
-            .AddRateLimiting(configuration);
+            .AddRateLimiting(configuration)
+            .AddTelemetry(configuration);
 
     private static IServiceCollection AddWeb(this IServiceCollection services)
     {

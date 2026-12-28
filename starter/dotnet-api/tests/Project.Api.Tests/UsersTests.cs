@@ -144,21 +144,18 @@ public sealed class UsersTests(ApiFactory api) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Unknown_username_costs_one_password_check_and_a_slowed_down_one_costs_none()
+    public async Task Unknown_username_costs_one_password_check_like_a_known_one()
     {
         var passwords = new CountingPasswordHasher();
         await using var counted = api.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             services.AddSingleton<IPasswordHasher<User>>(passwords)));
         var client = counted.CreateClient();
-        var username = NewUsername();
+        var known = await RegisterAsync();
 
-        for (var attempt = 1; attempt <= 5; attempt++)
-        {
-            await LoginAsync(client, username, "wrong");
-            Assert.Equal(attempt, passwords.Checks);
-        }
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginAsync(client, username, "wrong")).StatusCode);
-        Assert.Equal(5, passwords.Checks);
+        await LoginAsync(client, NewUsername(), "wrong");
+        Assert.Equal(1, passwords.Checks);
+        await LoginAsync(client, known, "wrong");
+        Assert.Equal(2, passwords.Checks);
     }
 
     [Fact]
@@ -211,35 +208,10 @@ public sealed class UsersTests(ApiFactory api) : IClassFixture<ApiFactory>
         var client = limited.CreateClient();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(client, "nobody", Password)).StatusCode);
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginAsync(client, "nobody", Password)).StatusCode);
-    }
-
-    [Fact]
-    public async Task Five_failed_sign_ins_slow_down_that_username_only()
-    {
-        var client = api.ClientFor(null);
-        var bystander = await RegisterAsync();
-        foreach (var username in new[] { await RegisterAsync(), NewUsername() })
-        {
-            for (var i = 0; i < 5; i++)
-                Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(client, username, "wrong")).StatusCode);
-
-            var response = await LoginAsync(client, username, Password);
-            Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
-            Assert.Equal("Users.TooManyFailedLogins", await CodeAsync(response));
-        }
-        await SignInAsync(bystander);
-    }
-
-    [Fact]
-    public async Task Password_checks_past_the_limit_get_429()
-    {
-        await using var limited = api.WithWebHostBuilder(builder => builder.UseSetting("PasswordChecksAtOnce", "1"));
-        var client = limited.CreateClient();
-
-        var statuses = await Task.WhenAll(Enumerable.Range(0, 20).Select(async _ =>
-            (await LoginAsync(client, NewUsername(), Password)).StatusCode));
-        Assert.Equal([HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests], statuses.Distinct().Order());
+        var limitedResponse = await LoginAsync(client, "nobody", Password);
+        Assert.Equal(HttpStatusCode.TooManyRequests, limitedResponse.StatusCode);
+        Assert.Equal("application/problem+json", limitedResponse.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(TimeSpan.FromMinutes(1), limitedResponse.Headers.RetryAfter?.Delta);
     }
 
     [Fact]

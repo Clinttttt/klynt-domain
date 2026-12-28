@@ -13,10 +13,10 @@ function Get-Anchors([string]$file) {   # GitHub's heading anchors: lower case, 
     @([IO.File]::ReadAllLines($file) | Where-Object { $_ -match '^#+ ' } | ForEach-Object { '#' + ((($_ -replace '^#+ ', '').ToLowerInvariant() -replace '[^\w\s-]', '').Trim() -replace '\s', '-') })
 }
 function Get-DocProblems([string]$root) {
-    # The template's own pattern, so this check and the one in every project agree on what a comment is.
-    $pattern = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'templates\dotnet\ArchitectureTests.example.cs')), 'CommentOrText =\s*""""(.+)""""\s*\+ @"([^"]+)"')
-    if (-not $pattern.Success) { throw 'ArchitectureTests.example.cs no longer holds the pattern CommentOrText in the form this script reads.' }
-    $commentOrText = [regex]($pattern.Groups[1].Value + $pattern.Groups[2].Value)
+    # The starter's own lint pattern, so this check and every project's build agree on what a comment is.
+    $pattern = [regex]::Match([IO.File]::ReadAllText((Join-Path $klynt 'starter\dotnet-api\Directory.Build.props')), 'textOrComment = @"((?:[^"]|"")+)"\s*\+ @"((?:[^"]|"")+)"')
+    if (-not $pattern.Success) { throw 'Directory.Build.props no longer holds the pattern textOrComment in the form this script reads.' }
+    $commentOrText = [regex]($pattern.Groups[1].Value + $pattern.Groups[2].Value).Replace('""', '"')
     $sources = @('skill', 'docs', 'templates', 'starter', 'scripts', 'evals' | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ } |
         ForEach-Object { Get-ChildItem -LiteralPath $_ -Recurse -File -Include *.md, *.ps1, *.cs, *.ts, *.mjs, *.js, *.yml } |
         Where-Object { $_.FullName -notmatch '[\\/](bin|obj|node_modules)[\\/]' }) + @(Get-Item -LiteralPath (Join-Path $root 'README.md'))

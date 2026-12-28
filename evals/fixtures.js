@@ -2,7 +2,7 @@
 // Usage: node evals/fixtures.js <starter-api|weak-api|bare-api|mixed> <new folder>
 //   starter-api  the starter (Shop.Api) with Klynt installed for both agents: good examples and architecture tests.
 //   weak-api     the same, but Orders is one OrderEndpoints.cs with AppDbContext inline, the entity has public setters,
-//                and there are no architecture tests: a project whose nearby code breaks Klynt's placement rules.
+//                and there are no architecture tests and no comment rule: a project whose nearby code breaks Klynt's placement rules.
 //   bare-api     weak-api with no use case to copy: no OrderEndpoints.cs, no Users use cases, no tests that call them.
 //   mixed        weak-api plus a WPF back-office app (src/Shop.Desktop, Klynt's desktop layout) and its view-model tests, in one solution.
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
@@ -23,6 +23,8 @@ function build(kind, dest) {
       fs.rmSync(path.join(dest, f));
     fs.rmSync(path.join(dest, 'src/Shop.Api/Modules/Orders/Features'), { recursive: true });
     fs.cpSync(path.join(__dirname, 'fixtures', 'weak-api'), dest, { recursive: true });
+    const settings = path.join(dest, 'Directory.Build.props');   // Klynt's comment rule goes with its architecture tests
+    fs.writeFileSync(settings, fs.readFileSync(settings, 'utf8').replace(/\r?\n  <!-- The comment lint[\s\S]*<\/Target>(?=\r?\n)/, ''));
     const tests = path.join(dest, 'tests/Shop.Api.Tests/Shop.Api.Tests.csproj');
     fs.writeFileSync(tests, fs.readFileSync(tests, 'utf8').replace(/^.*NetArchTest\.Rules.*\r?\n/m, ''));
   }

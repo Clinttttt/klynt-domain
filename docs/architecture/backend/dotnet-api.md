@@ -28,7 +28,7 @@ Names vary by project (handler, use case, application service); the split does n
 - Reads use `AsNoTracking()` and project straight into the response record.
 - `TimeProvider` for time (`FakeTimeProvider` in tests). `CurrentUser` in `Common/Auth/` reads claims; handlers take it as a dependency.
 
-Copy `templates/dotnet/ArchitectureTests.example.cs` into the test project. It checks this placement, module boundaries (types, tables, SQL), migrations, and that the C# has no comments ([Enforcement](../../verification/checks.md)).
+Copy `templates/dotnet/ArchitectureTests.example.cs` into the test project. It checks this placement, module boundaries (types, tables, SQL) and migrations ([Enforcement](../../verification/checks.md)).
 
 ## Start and layout
 
@@ -122,7 +122,7 @@ With a mediator, the command implements `ICommand`, the handler implements `ICom
 - Logout ends the refresh token, and a role change applies at the next refresh: an access token already issued keeps working until it expires.
 - `Jwt:SecretKey` signs the tokens: at least 64 random characters, one key for every server. The API does not start without it. `dev.ps1` and `deploy.ps1` create their own; otherwise use `dotnet user-secrets`, and a secret store when deployed.
 - A signed-in request that changes data repeats the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header.
-- Limits, each answered with 429: 30 sign-in and register attempts a minute per address (`SignInAttemptsPerMinute`); about one password check per CPU core at once, each about 0.2 s of CPU (`PasswordChecksAtOnce`); and 5 failed sign-ins per username in 15 minutes, without locking the user out.
+- Rate limits are policies in `Common/Web/RateLimiting.cs`, put on an endpoint with `RequireRateLimiting`; a handler holds none. Sign-in and register allow 30 attempts a minute per address (`SignInAttemptsPerMinute`), then answer 429 with `Retry-After`. Nothing counts failed sign-ins per username ([Scaling](../scaling.md)).
 - Passwords have at least 15 characters, NIST SP 800-63B-4's minimum without a second factor.
 - First admin: register, run `UPDATE users.users SET role = 'Admin' WHERE username = 'ana';` on the database (usernames are stored in lower case), sign in again.
 - Deployed: keep the Data Protection keys in shared storage, or a deployment makes the CSRF tokens of open pages wrong. Behind a proxy, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, or all users share one sign-in limit; `compose.yaml` sets it, since it publishes the API to the host's proxy only.

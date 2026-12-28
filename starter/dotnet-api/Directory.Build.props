@@ -9,4 +9,35 @@
   <ItemGroup>
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
   </ItemGroup>
+
+  <!-- The comment lint: a comment in the project's C# fails the build. Generated code (obj, EF Core's Migrations) is left out. -->
+  <UsingTask TaskName="RefuseComments" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <Root Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var textOrComment = @"(?s)\$*(?<quotes>""{3,}).*?\k<quotes>|\$*@\$?""([^""]|"""")*""|\$?""(\\.|[^""\\\n])*"""
+            + @"|'(\\.|[^'\\\n])*'|(?<comment>//[^\r\n]*|/\*.*?\*/)";
+        foreach (var path in Files.Select(file => file.GetMetadata("FullPath")))
+        {
+            if (!path.StartsWith(Root, StringComparison.OrdinalIgnoreCase)) continue;
+            if (Regex.IsMatch(path.Substring(Root.Length), @"(^|[\\/])(obj|Migrations)[\\/]")) continue;
+            var code = File.ReadAllText(path);
+            foreach (Match match in Regex.Matches(code, textOrComment))
+                if (match.Groups["comment"].Success)
+                    Log.LogError(null, "KLYNT001", null, path, code.Take(match.Index).Count(c => c == '\n') + 1, 0, 0, 0,
+                        "This is a comment. Delete it, or say it in code: a clearer name, a smaller method, or a test "
+                        + "that proves the reason. A known limit goes under Known gaps in .klynt/verification.md.");
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="RefuseComments" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+    <RefuseComments Files="@(Compile)" Root="$(MSBuildThisFileDirectory)" ContinueOnError="ErrorAndContinue" />
+  </Target>
 </Project>

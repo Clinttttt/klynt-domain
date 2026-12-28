@@ -10,7 +10,6 @@ builder.Services
     .AddCommon(builder.Configuration)
     .AddUsersModule()
     .AddOrdersModule();
-builder.AddTelemetry();
 
 var app = builder.Build();
 

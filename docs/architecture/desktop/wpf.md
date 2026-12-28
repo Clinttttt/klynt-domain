@@ -4,7 +4,7 @@ One person works in a Windows desktop app. Choosing this shape: [Architecture](.
 
 ## Default shape
 
-One WPF project and one test project. There is no desktop starter yet: create them with `dotnet new wpf` and `dotnet new xunit`, and use the starter's build settings (`Nullable`, `TreatWarningsAsErrors`, `EnforceCodeStyleInBuild`, central package versions in `Directory.Packages.props`).
+One WPF project and one test project. There is no desktop starter yet: create them with `dotnet new wpf` and `dotnet new xunit`, and use the starter's build settings: its `Directory.Build.props` without the `BannedSymbols.txt` item, and central package versions in `Directory.Packages.props`.
 
 ```text
 src/{App}/                      WPF, net11.0-windows
@@ -68,7 +68,7 @@ protected override void OnExit(ExitEventArgs e)
 - **View-model tests** (xUnit) carry the behaviour: create the view model with fake Infrastructure interfaces, run a command, assert its state. Use `FakeTimeProvider` for debounce, timers and "out of date". Add `<InternalsVisibleTo Include="{App}.Tests" />` to the app project.
 - **Core tests**, when Core exists: plain xUnit.
 - **Tests mirror `src/`:** `tests/{App}.Tests/App/Features/<Screen>/` for the app and `Core/<Capability>/` for Core; without Core, `Features/<Screen>/` at the top.
-- **Architecture tests**: copy `templates/dotnet/DesktopArchitectureTests.example.cs`, set `Root` and replace `AnyType` with any public type of `{App}.Core`. Without a Core project, delete `Core` and the two tests that use it. `dotnet new wpf` leaves comments in `AssemblyInfo.cs`: delete them.
+- **Architecture tests**: copy `templates/dotnet/DesktopArchitectureTests.example.cs`, set `Root` and replace `AnyType` with any public type of `{App}.Core`. Without a Core project, delete `Core` and the two tests that use it. `dotnet new wpf` writes comments, which the build refuses: delete them.
 - **UI smoke test**: copy `templates/dotnet/DesktopSmokeTest.example.cs` and set `ExeName`. It starts the exe three times, finds the main window through UI Automation (built into Windows desktop .NET), closes it, and checks exit code 0 and no `errors.log`. It catches startup crashes, missing resources and a hang on close. Every other test that starts the app joins its `Desktop UI` collection, which runs alone: two tests reaching UI Automation at once fail intermittently.
 
 | Check | Enforced by |
@@ -80,7 +80,8 @@ protected override void OnExit(ExitEventArgs e)
 | `{App}.Core` references no WPF or WebView2 assembly | architecture test |
 | The app starts, shows its main window and closes cleanly | UI smoke test |
 | Namespaces follow folders | IDE0130 in the build |
-| The C# has no comments, and no code switches a check off ([Enforcement](../../verification/checks.md)) | architecture test |
+| The C# has no comments ([Enforcement](../../verification/checks.md)) | the build |
+| No code switches a check off | architecture test |
 
 ## Add only when
 

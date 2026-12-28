@@ -72,20 +72,6 @@ public sealed class DesktopArchitectureTests
             + "Keep UI types in the app; Core takes and returns plain values.");
 
     [Fact]
-    public void Code_has_no_comments() =>
-        Compare(Files("*.cs")
-            .Where(file => !file.Contains("/Migrations/"))
-            .SelectMany(file => Regex.Matches(Read(file), CommentOrText)
-                .Where(match => match.Groups["comment"].Success)
-                .Select(match => $"{file}: {match.Value.Split('\n')[0].Trim()}")),
-            "is a comment. Delete it, or say it in code: a clearer name, a smaller method, "
-            + "or a test that proves the reason.");
-
-    private const string CommentOrText =
-        """"(?s)\$*(?<quotes>"{3,}).*?\k<quotes>|\$*@\$?"([^"]|"")*"|\$?"(\\.|[^"\\\n])*"|'(\\.|[^'\\\n])*'""""
-        + @"|(?<comment>//[^\r\n]*|/\*.*?\*/)";
-
-    [Fact]
     public void No_code_switches_a_check_off() =>
         Compare(Files("*")
             .Where(file => file is not ("Directory.Build.props" or "Directory.Packages.props" or ".editorconfig"))

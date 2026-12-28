@@ -26,7 +26,6 @@ internal sealed class LoginUserValidator : AbstractValidator<LoginUserCommand>
 internal sealed class LoginUserHandler(
     AppDbContext db,
     IPasswordHasher<User> passwords,
-    FailedLogins failedLogins,
     JwtProvider jwtProvider,
     TimeProvider clock)
 {
@@ -36,16 +35,10 @@ internal sealed class LoginUserHandler(
     public async Task<Result<AuthTokenResponse>> Handle(LoginUserCommand command, CancellationToken ct)
     {
         var username = User.Normalize(command.Username);
-        if (failedLogins.TooMany(username)) return UserErrors.TooManyFailedLogins;
-
         var user = await db.Users.SingleOrDefaultAsync(u => u.Username == username, ct);
         var hash = user?.PasswordHash ?? SameDurationHashForUnknownUsernames;
         var check = passwords.VerifyHashedPassword(user!, hash, command.Password);
-        if (user is null || check == PasswordVerificationResult.Failed)
-        {
-            failedLogins.Add(username);
-            return UserErrors.InvalidCredentials;
-        }
+        if (user is null || check == PasswordVerificationResult.Failed) return UserErrors.InvalidCredentials;
 
         if (check == PasswordVerificationResult.SuccessRehashNeeded)
             user.ChangePasswordHash(passwords.HashPassword(user, command.Password));
