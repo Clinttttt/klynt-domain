@@ -7,7 +7,7 @@ One person works in a Windows desktop app. Choosing this shape: [Architecture](.
 One WPF project and one test project. There is no desktop starter yet: create them with `dotnet new wpf` and `dotnet new xunit`, and use the starter's build settings (`Nullable`, `TreatWarningsAsErrors`, `EnforceCodeStyleInBuild`, central package versions in `Directory.Packages.props`).
 
 ```text
-src/{App}/                      WPF, net10.0-windows
+src/{App}/                      WPF, net11.0-windows
 ├── App.xaml(.cs)               builds the host, global exception handler; App.xaml only merges Themes/
 ├── app.manifest, the icon
 ├── Shell/                      MainWindow.xaml(.cs), ShellViewModel.cs
@@ -16,7 +16,7 @@ src/{App}/                      WPF, net10.0-windows
 ├── Themes/                     resource dictionaries: styles, brushes
 └── Controls/, Converters/      only what two or more features use
 src/{App}.Core/                 only when a second host exists (Add only when); a folder per capability: Library/, Build/
-tests/{App}.Tests/              net10.0-windows with UseWPF; references the app
+tests/{App}.Tests/              net11.0-windows with UseWPF; references the app
 ```
 
 - **A screen is a feature**, and so is each panel with its own state: a list beside a detail pane is two features in one window. Its view, view model and the types only it uses sit together in `Features/<Screen>/`. A converter or control one feature uses stays in that feature.

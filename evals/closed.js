@@ -2,7 +2,9 @@
 // their own PostgreSQL; WPF tests in the Windows sandbox without a network (hosts.js). What cannot run closed throws: nothing here falls back to an open run.
 // Usage: node evals/closed.js <fixture folder with API tests, and WPF tests or none>   checks the isolation and its failure paths; Test-KlyntEvals.ps1 calls it.
 const fs = require('fs'), os = require('os'), path = require('path'), net = require('net'), { spawn, spawnSync } = require('child_process'), H = require('./hosts');
-const sdk = 'mcr.microsoft.com/dotnet/sdk:10.0', lf = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
+const lf = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
+// The SDK of the fixture's own .NET version, so a project recorded on an older one is still graded on it.
+const sdk = fixture => 'mcr.microsoft.com/dotnet/sdk:' + lf(path.join(fixture, 'Directory.Build.props')).match(/<TargetFramework>net([\d.]+)</)[1];
 // No route out, and no gateway: through the gateway of a plain internal network a container reaches what listens in Docker's own VM.
 const closedNetwork = ['--internal', ...['ipv4', 'ipv6'].flatMap(v => ['-o', `com.docker.network.bridge.gateway_mode_${v}=isolated`])];
 const container = /PostgreSqlContainer database = new PostgreSqlBuilder\("([^"]+)"\)\.Build\(\);/;
@@ -49,7 +51,7 @@ async function apiTests(dir, fixture, project, results, minutes) {
     const r = await run('docker', ['run', '--rm', '--pull', 'never', '--name', id, '--network', id, '--memory', '3g', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
       ...mount(dir, '/in:ro'), ...mount(factory, '/ApiFactory.cs:ro'), ...mount(path.join(os.homedir(), '.nuget', 'packages'), '/packages:ro'), ...mount(results, '/results'),
       ...Object.entries({ NUGET_PACKAGES: '/packages', NuGetAudit: 'false', DOTNET_CLI_HOME: '/tmp', DOTNET_NOLOGO: 'true', VSTEST_CONNECTION_TIMEOUT: '900', GRADER_DATABASE: `Host=${id}-db;Username=postgres;Password=${password}` }).flatMap(([k, v]) => ['-e', `${k}=${v}`]),
-      sdk, 'timeout', '-k', '10', String(seconds), 'sh', '-c', `mkdir /tmp/w && cd /in && tar -cf - --exclude=bin --exclude=obj --exclude=TestResults-grade . | tar -xf - --no-same-owner -C /tmp/w && cd /tmp/w && cp /ApiFactory.cs '${project}/ApiFactory.cs' && dotnet test '${project}' --nologo -p:UseSharedCompilation=false --logger trx --results-directory /results`], { minutes: minutes + 2 });
+      sdk(fixture), 'timeout', '-k', '10', String(seconds), 'sh', '-c', `mkdir /tmp/w && cd /in && tar -cf - --exclude=bin --exclude=obj --exclude=TestResults-grade . | tar -xf - --no-same-owner -C /tmp/w && cd /tmp/w && cp /ApiFactory.cs '${project}/ApiFactory.cs' && dotnet test '${project}' --nologo -p:UseSharedCompilation=false --logger trx --results-directory /results`], { minutes: minutes + 2 });
     if (r.code === 124) r.out += `\nstopped after ${minutes} minutes`;
     if (r.code === 125) throw new Error('the test container does not start: ' + r.out.trim().split('\n').pop());
     return { project, ...r };
@@ -65,7 +67,7 @@ function sandbox(cwd) {
 }
 async function desktopTests(dir, project, results, minutes) {
   const { env, args } = sandbox(dir);
-  return { project, ...await run(H.codexExe(), [...args, 'dotnet', 'test', project, '--nologo', '-m:1', '-p:UseSharedCompilation=false', '--logger', 'trx', '--results-directory', results], { cwd: dir, env, minutes }) };
+  return { project, ...await run(H.codexExe(), [...args, 'dotnet', 'test', project, '--nologo', '-m:1', '-p:UseSharedCompilation=false', '--logger', 'trx', '--results-directory', results], { cwd: dir, env: { ...env, DOTNET_CLI_TELEMETRY_OPTOUT: '1' }, minutes }) };   // the CLI's telemetry reads the registry, which the sandbox refuses
 }
 // The test projects of a grade, as folders: tests/<app>.Tests for each app the task names and each app of the fixture. Throws when the fixture or the graded copy lacks one
 // or holds another, wherever it lies: a verdict on part of the tests, or beside tests that nobody ran, is none.
@@ -104,7 +106,7 @@ async function openPaths(fixture, projects) {
     const api = projects.find(p => !isDesktop(fixture, p));
     if (api) {
       const image = lf(path.join(fixture, api, 'ApiFactory.cs')).match(container)?.[1], listen = (name, ...options) => docker('run', '-d', '--rm', '--pull', 'never', '--name', id + name, ...options, '--entrypoint', 'timeout', image, '120', 'nc', '-lk', '-p', '7123', '-e', 'true');
-      await docker('image', 'inspect', '-f', '{{.Id}}', sdk);
+      await docker('image', 'inspect', '-f', '{{.Id}}', sdk(fixture));
       await docker('network', 'create', ...closedNetwork, id); await listen('-a', '-p', '7123'); await listen('-b', '--network', 'host');
       const published = (await docker('port', id + '-a', '7123')).split('\n')[0].split(':').pop(), ip = await docker('inspect', '-f', '{{.NetworkSettings.Networks.bridge.IPAddress}}', id + '-a');
       const lan = Object.values(os.networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal).map(a => a.address);

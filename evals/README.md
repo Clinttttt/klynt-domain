@@ -50,7 +50,7 @@ Experiments on Klynt's own instructions: does a change to the skill or a doc cha
 - Each experiment states its budget: by default $5 per experiment and $25 per decision. `run.js` stops starting jobs at the cap. That is no billing limit: a running session can end above its bound. Count each job at its upper bound, the task's `cap`, before you start it, and keep an unknown cost visible as unknown.
 - Before a new grader decides anything, it must pass a right reference and fail a planted wrong one in `Test-KlyntEvals.ps1`.
 
-Needs Windows, Claude Code at `%USERPROFILE%\.local\bin\claude.exe`, Codex for its own runs, Node, the .NET 10 SDK, and Docker with Linux containers.
+Needs Windows, Claude Code at `%USERPROFILE%\.local\bin\claude.exe`, Codex for its own runs, Node, the .NET 11 SDK, and Docker with Linux containers.
 
 ## Hidden tests
 

@@ -9,147 +9,146 @@ using Project.Api.Common.Database;
 
 #nullable disable
 
-namespace Project.Api.Common.Database.Migrations
+namespace Project.Api.Common.Database.Migrations;
+
+[DbContext(typeof(AppDbContext))]
+[Migration("20261226151104_Initial")]
+partial class _20261226151104_Initial
 {
-    [DbContext(typeof(AppDbContext))]
-    [Migration("20261226151104_Initial")]
-    partial class Initial
+    /// <inheritdoc />
+    protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
-        /// <inheritdoc />
-        protected override void BuildTargetModel(ModelBuilder modelBuilder)
-        {
 #pragma warning disable 612, 618
-            modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
-                .HasAnnotation("Relational:MaxIdentifierLength", 63);
+        modelBuilder
+            .HasAnnotation("ProductVersion", "11.0.1")
+            .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
-            NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+        NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("Project.Api.Modules.Orders.Domain.Orders.Order", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
+        modelBuilder.Entity("Project.Api.Modules.Orders.Domain.Orders.Order", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
 
-                    b.Property<DateTimeOffset?>("CancelledAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("cancelled_at");
+                b.Property<DateTimeOffset?>("CancelledAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("cancelled_at");
 
-                    b.Property<Guid>("CustomerId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("customer_id");
+                b.Property<Guid>("CustomerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("customer_id");
 
-                    b.Property<int>("Quantity")
-                        .HasColumnType("integer")
-                        .HasColumnName("quantity");
+                b.Property<int>("Quantity")
+                    .HasColumnType("integer")
+                    .HasColumnName("quantity");
 
-                    b.Property<string>("Reference")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("reference");
+                b.Property<string>("Reference")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("reference");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("status");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
 
-                    b.Property<uint>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
 
-                    b.HasKey("Id")
-                        .HasName("pk_orders");
+                b.HasKey("Id")
+                    .HasName("pk_orders");
 
-                    b.HasIndex("CustomerId")
-                        .HasDatabaseName("ix_orders_customer_id");
+                b.HasIndex("CustomerId")
+                    .HasDatabaseName("ix_orders_customer_id");
 
-                    b.ToTable("orders", "orders", t =>
-                        {
-                            t.HasCheckConstraint("ck_orders_status", "status IN ('Placed', 'Cancelled')");
-                        });
-                });
+                b.ToTable("orders", "orders", t =>
+                    {
+                        t.HasCheckConstraint("ck_orders_status", "status IN ('Placed', 'Cancelled')");
+                    });
+            });
 
-            modelBuilder.Entity("Project.Api.Modules.Users.Domain.Users.RefreshToken", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
+        modelBuilder.Entity("Project.Api.Modules.Users.Domain.Users.RefreshToken", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
 
-                    b.Property<DateTimeOffset>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("expires_at");
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
 
-                    b.Property<string>("TokenHash")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("token_hash");
+                b.Property<string>("TokenHash")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("token_hash");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
 
-                    b.HasKey("Id")
-                        .HasName("pk_refresh_tokens");
+                b.HasKey("Id")
+                    .HasName("pk_refresh_tokens");
 
-                    b.HasIndex("TokenHash")
-                        .IsUnique()
-                        .HasDatabaseName("ix_refresh_tokens_token_hash");
+                b.HasIndex("TokenHash")
+                    .IsUnique()
+                    .HasDatabaseName("ix_refresh_tokens_token_hash");
 
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_refresh_tokens_user_id");
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_refresh_tokens_user_id");
 
-                    b.ToTable("refresh_tokens", "users");
-                });
+                b.ToTable("refresh_tokens", "users");
+            });
 
-            modelBuilder.Entity("Project.Api.Modules.Users.Domain.Users.User", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
+        modelBuilder.Entity("Project.Api.Modules.Users.Domain.Users.User", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
 
-                    b.Property<string>("PasswordHash")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("password_hash");
+                b.Property<string>("PasswordHash")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("password_hash");
 
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("role");
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("role");
 
-                    b.Property<string>("Username")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("username");
+                b.Property<string>("Username")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("username");
 
-                    b.HasKey("Id")
-                        .HasName("pk_users");
+                b.HasKey("Id")
+                    .HasName("pk_users");
 
-                    b.HasIndex("Username")
-                        .IsUnique()
-                        .HasDatabaseName("ix_users_username");
+                b.HasIndex("Username")
+                    .IsUnique()
+                    .HasDatabaseName("ix_users_username");
 
-                    b.ToTable("users", "users", t =>
-                        {
-                            t.HasCheckConstraint("ck_users_role", "role IN ('User', 'Admin')");
-                        });
-                });
+                b.ToTable("users", "users", t =>
+                    {
+                        t.HasCheckConstraint("ck_users_role", "role IN ('User', 'Admin')");
+                    });
+            });
 
-            modelBuilder.Entity("Project.Api.Modules.Users.Domain.Users.RefreshToken", b =>
-                {
-                    b.HasOne("Project.Api.Modules.Users.Domain.Users.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_refresh_tokens_users_user_id");
+        modelBuilder.Entity("Project.Api.Modules.Users.Domain.Users.RefreshToken", b =>
+            {
+                b.HasOne("Project.Api.Modules.Users.Domain.Users.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_refresh_tokens_users_user_id");
 
-                    b.Navigation("User");
-                });
+                b.Navigation("User");
+            });
 #pragma warning restore 612, 618
-        }
     }
 }

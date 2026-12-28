@@ -5,7 +5,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Claude_Code-0e7490?style=flat-square" alt="Claude Code">
   <img src="https://img.shields.io/badge/Codex-0e7490?style=flat-square" alt="Codex">
-  <img src="https://img.shields.io/badge/.NET_10-0e7490?style=flat-square" alt=".NET 10">
+  <img src="https://img.shields.io/badge/.NET_11-0e7490?style=flat-square" alt=".NET 11">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0e7490?style=flat-square&labelColor=164e63" alt="MIT license"></a>
 </p>
 

@@ -56,4 +56,4 @@ For multi-project solutions. `scripts/Test-KlyntProjectDependencies.ps1` compare
 - Exit codes: 0 PASS, 1 FAIL (undeclared edge or cycle), 2 BLOCKED (invalid policy or evaluation failure).
 - Needs the .NET SDK with MSBuild 17.8 or later. MSBuild evaluation runs project code, so use it on trusted repositories only.
 - It sees direct `ProjectReference` items only: not packages, transitive type use, reflection or runtime calls. Multi-target projects are reported as blocked.
-- Self-test: `scripts/Test-KlyntSafeguards.ps1 -TargetFramework net10.0`.
+- Self-test: `scripts/Test-KlyntSafeguards.ps1 -TargetFramework net11.0`.

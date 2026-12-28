@@ -1,6 +1,6 @@
 # Isolated fixtures: no real project or machine configuration is modified.
 [CmdletBinding()]
-param([ValidatePattern('^net[0-9]+\.[0-9]+$')][string]$TargetFramework = 'net10.0')
+param([ValidatePattern('^net[0-9]+\.[0-9]+$')][string]$TargetFramework = 'net11.0')
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-verification-' + [guid]::NewGuid().ToString('N'))
 $check = Join-Path $PSScriptRoot 'Test-KlyntProjectDependencies.ps1'

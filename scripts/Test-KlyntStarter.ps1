@@ -1,7 +1,7 @@
 # Proves that the starter's build checks work: a new project builds clean, the build refuses every mistake planted below,
 # test-before.ps1 sorts three planted tests correctly, and every C# template is built here or named as an exception.
 # The owner gate for Codex is tried on Codex itself when it is installed: no model, no sign-in, and a settings folder of its own.
-# Then it runs dev.ps1 and deploy.ps1. Needs the .NET 10 SDK and Git; dev.ps1 and deploy.ps1 also need Docker with Linux containers and dotnet-ef.
+# Then it runs dev.ps1 and deploy.ps1. Needs the .NET 11 SDK and Git; dev.ps1 and deploy.ps1 also need Docker with Linux containers and dotnet-ef.
 # Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-starter-' + [guid]::NewGuid().ToString('N'))

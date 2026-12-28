@@ -8,7 +8,7 @@
 # the runner gives an agent no credential, keeps its budget over restarts and refuses a wrong delivery setup, the lock refuses databases of other projects, and a broken owner instruction fails its check.
 # What each installed host sends to its model is checked by delivery.js, which needs both hosts.
 # The API tests run on a closed Docker network and the WPF tests in Codex's Windows sandbox, as in a real grade (closed.js); without Codex, as in CI, the WPF tests of these references run openly.
-# Needs the .NET 10 SDK and Node. Exit code 0 means every check that ran passed.
+# Needs the .NET 11 SDK and Node. Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
 $failed = 0
 $codex = if ($env:CODEX_EXE) { $env:CODEX_EXE } else { Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin\codex.exe' }

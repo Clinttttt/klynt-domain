@@ -35,7 +35,7 @@ function build(kind, dest) {
   }
   if (kind === 'mixed') {
     fs.cpSync(path.join(__dirname, 'fixtures', 'mixed'), dest, { recursive: true, filter: f => !/[\\/](bin|obj)$/.test(f) });   // an editor may have restored the project here
-    edit('Directory.Packages.props', '<ItemGroup>', '<ItemGroup>\n    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />\n    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />');
+    edit('Directory.Packages.props', '<ItemGroup>', '<ItemGroup>\n    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.0" />\n    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />');
     edit('Shop.Api.slnx', '<Project Path="src/Shop.Api/Shop.Api.csproj" />', '<Project Path="src/Shop.Api/Shop.Api.csproj" />\n    <Project Path="src/Shop.Desktop/Shop.Desktop.csproj" />');
     edit('Shop.Api.slnx', '<Project Path="tests/Shop.Api.Tests/Shop.Api.Tests.csproj" />', '<Project Path="tests/Shop.Api.Tests/Shop.Api.Tests.csproj" />\n    <Project Path="tests/Shop.Desktop.Tests/Shop.Desktop.Tests.csproj" />');
   }
