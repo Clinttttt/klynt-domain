@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Project.Api.Common;
 using Project.Api.Common.Database;
 using Project.Api.Common.Domain;
 using Project.Api.Common.Web;
@@ -13,9 +14,9 @@ internal sealed record RegisterUserCommand(string Username, string Password);
 
 internal sealed record RegisterUserResponse(Guid Id);
 
-internal sealed class RegisterUserValidator : AbstractValidator<RegisterUserCommand>
+internal sealed class RegisterUserCommandValidator : AbstractValidator<RegisterUserCommand>
 {
-    public RegisterUserValidator()
+    public RegisterUserCommandValidator()
     {
         RuleFor(command => command.Username)
             .NotEmpty().Length(User.UsernameMinLength, User.UsernameMaxLength).Matches(@"\A[a-zA-Z0-9_]+\z");
@@ -23,10 +24,13 @@ internal sealed class RegisterUserValidator : AbstractValidator<RegisterUserComm
     }
 }
 
-internal sealed class RegisterUserHandler(AppDbContext db, IPasswordHasher<User> passwords)
+internal sealed class RegisterUserCommandHandler(
+    AppDbContext db, IPasswordHasher<User> passwords, IValidator<RegisterUserCommand> validator)
 {
     public async Task<Result<RegisterUserResponse>> Handle(RegisterUserCommand command, CancellationToken ct)
     {
+        if (await validator.ValidateToErrorAsync(command, ct) is Error validationError) return validationError;
+
         var user = User.Register(command.Username, passwords.HashPassword(null!, command.Password));
         db.Users.Add(user);
 
@@ -48,9 +52,8 @@ internal sealed class RegisterUserEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapPost("/api/users/register",
-                async (RegisterUserCommand command, RegisterUserHandler handler, CancellationToken ct) =>
+                async (RegisterUserCommand command, RegisterUserCommandHandler handler, CancellationToken ct) =>
                     (await handler.Handle(command, ct)).ToCreated(_ => "/api/users/me"))
            .AllowAnonymous()
-           .AddEndpointFilter<ValidationFilter<RegisterUserCommand>>()
            .RequireRateLimiting(RateLimiting.AuthPolicy);
 }

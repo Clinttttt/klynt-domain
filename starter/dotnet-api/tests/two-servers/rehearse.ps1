@@ -84,6 +84,8 @@ try {
     'Deployed: HEAD as ' + $env:TAG + $(if ($olderTag) { ", and $olderTag before it" })
     foreach ($line in [IO.File]::ReadAllLines("$work\.deploy\settings")) { $key, $value = $line -split '=', 2; Set-Item "env:$key" $value }
     $env:IMAGE = $image; $env:API2_PORT = Get-FreePort; $env:PROXY_PORT = Get-FreePort
+    $proxies = (Native { docker network inspect $network --format '{{range .IPAM.Config}}{{.Subnet}},{{end}}' }).TrimEnd(',')
+    $env:TRUSTED_PROXIES = $proxies
     $files += '-f', "$PSScriptRoot\two-servers.yaml"
 
     # CSRF keys in shared storage: someone who signed in on server 1 can change something on server 2.
@@ -98,15 +100,15 @@ try {
 
     # Forwarded headers, and limits counted per server. Two client containers have two addresses.
     foreach ($client in $clients) { Native { docker run -d --name $client --network $network --entrypoint sleep curlimages/curl 900 } | Out-Null }
-    Up @{ FORWARDED = 'true'; SIGN_IN_LIMIT = '3' }
+    Up @{ SIGN_IN_LIMIT = '3' }
     $a = @(Attempts $clients[0] 10); $b = @(Attempts $clients[1] 1)
     Check 'forwarded headers: the limit counts each client, so B gets through after A is limited' ($a[-1] -eq '429' -and $b[0] -eq '401') "A: $($a -join ' '); B: $($b -join ' ')"
     Check 'limits count per server: 3 a minute on each of 2 servers lets one client make 6 attempts' (@($a | Where-Object { $_ -eq '401' }).Count -eq 6) "A: $($a -join ' ')"
-    Up @{ FORWARDED = 'false' }
+    Up @{ TRUSTED_PROXIES = '' }
     $a = @(Attempts $clients[0] 7); $b = @(Attempts $clients[1] 1)
-    Check 'without forwarded headers, every client shares the proxy''s limit (the failure the check catches)' ($b[0] -eq '429') "A: $($a -join ' '); B: $($b -join ' ')"
+    Check 'without a trusted proxy, every client shares the proxy''s limit (the failure the check catches)' ($b[0] -eq '429') "A: $($a -join ' '); B: $($b -join ' ')"
 
-    Up @{ FORWARDED = 'true'; SIGN_IN_LIMIT = '30' }   # back to the defaults for the checks below
+    Up @{ TRUSTED_PROXIES = $proxies; SIGN_IN_LIMIT = '30' }   # back to the defaults for the checks below
 
     # Two versions at once, as during a rolling deploy: HEAD on server 1, the older commit on server 2, on HEAD's schema.
     if ($olderTag) {
@@ -141,6 +143,7 @@ try {
     elseif ($files) {
         foreach ($key in 'DB_PASSWORD', 'JWT_SECRET_KEY') { if (-not (Test-Path "env:$key")) { Set-Item "env:$key" 'unused' } }   # compose stops without them
         foreach ($client in $clients) { docker rm -f $client *> $null }
+        $env:API2_HOME = 'home2'   # down -v removes only the volumes a server uses
         docker compose @files down -v --remove-orphans *> $null
         foreach ($tag in $built) { if ($before -notcontains $tag) { docker rmi "${image}:$tag" *> $null } }   # only the tags this run added
     }

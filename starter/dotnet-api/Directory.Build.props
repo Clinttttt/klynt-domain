@@ -10,8 +10,9 @@
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
   </ItemGroup>
 
-  <!-- The comment lint: a comment in the project's C# fails the build. Generated code (obj, EF Core's Migrations) is left out. -->
-  <UsingTask TaskName="RefuseComments" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+  <!-- Klynt's lint. In the project's C#: no comment (KLYNT001). In a module's Features/{Area}/{UseCase}.cs: one route (KLYNT002), classes
+       named after the file (KLYNT003), and an address that names the module or the area (KLYNT004). Generated code is left out. -->
+  <UsingTask TaskName="KlyntLint" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
       <Root Required="true" />
@@ -26,18 +27,45 @@
         foreach (var path in Files.Select(file => file.GetMetadata("FullPath")))
         {
             if (!path.StartsWith(Root, StringComparison.OrdinalIgnoreCase)) continue;
-            if (Regex.IsMatch(path.Substring(Root.Length), @"(^|[\\/])(obj|Migrations)[\\/]")) continue;
+            var file = path.Substring(Root.Length).Replace('\\', '/');
+            if (Regex.IsMatch(file, "(^|/)(obj|Migrations)/")) continue;
             var code = File.ReadAllText(path);
+            Action<string, Match, string> refuse = (rule, found, message) => Log.LogError(
+                null, rule, null, path, code.Take(found.Index).Count(c => c == '\n') + 1, 0, 0, 0, message);
+
             foreach (Match match in Regex.Matches(code, textOrComment))
                 if (match.Groups["comment"].Success)
-                    Log.LogError(null, "KLYNT001", null, path, code.Take(match.Index).Count(c => c == '\n') + 1, 0, 0, 0,
+                    refuse("KLYNT001", match,
                         "This is a comment. Delete it, or say it in code: a clearer name, a smaller method, or a test "
                         + "that proves the reason. A known limit goes under Known gaps in .klynt/verification.md.");
+
+            var place = Regex.Match(file, @"/Modules/([^/]+)/Features/([^/]+)/([^/]+?)(\.cs$|/)");
+            if (!place.Success) continue;
+            string module = place.Groups[1].Value, area = place.Groups[2].Value, useCase = place.Groups[3].Value;
+
+            foreach (Match route in Regex.Matches(code, @"\.Map(Get|Post|Put|Patch|Delete|Methods)\(").Cast<Match>().Skip(1))
+                refuse("KLYNT002", route,
+                    "This is a second route in one use case. Give it its own {UseCase}.cs with its own command, rules "
+                    + "and handler. A shared rule goes in the entity, shared steps in a {Name}Provider.cs.");
+
+            foreach (Match type in Regex.Matches(code, @"(?m)^((public|internal|file|static|abstract|sealed|partial)\s+)*class\s+(?<name>\w+)"))
+                if (!type.Groups["name"].Value.StartsWith(useCase, StringComparison.Ordinal))
+                    refuse("KLYNT003", type,
+                        type.Groups["name"].Value + " is not named after its file, so nobody finds it. Name it " + useCase
+                        + "..., or move it: another use case, shared steps ({Name}Provider.cs) and the class behind a "
+                        + "contract each get a file of their own.");
+
+            var routes = Regex.Matches(code, @"\.Map(Get|Post|Put|Patch|Delete|Methods|Group)\(\s*\$?""(?<address>[^""]*)""").Cast<Match>().ToArray();
+            Func<string, bool> names = part => new[] { module, area }.Contains(part.Replace("-", ""), StringComparer.OrdinalIgnoreCase);
+            if (routes.Length > 0 && !routes.SelectMany(route => route.Groups["address"].Value.Split('/')).Any(names))
+                refuse("KLYNT004", routes[0],
+                    "This address names neither the module (" + module + ") nor the area (" + area + "). A business area with its "
+                    + "own data and rules is its own module; otherwise put the use case in Features/{Area}, named like the address.");
         }
       ]]></Code>
     </Task>
   </UsingTask>
-  <Target Name="RefuseComments" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
-    <RefuseComments Files="@(Compile)" Root="$(MSBuildThisFileDirectory)" ContinueOnError="ErrorAndContinue" />
+  <Target Name="KlyntLint" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+    <KlyntLint Files="@(Compile)" Root="$(MSBuildThisFileDirectory)" ContinueOnError="ErrorAndContinue" />
   </Target>
 </Project>

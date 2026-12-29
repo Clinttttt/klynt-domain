@@ -9,7 +9,7 @@ namespace Project.Api.Modules.Orders.Features.Orders;
 
 internal sealed record CancelOrderCommand(Guid OrderId);
 
-internal sealed class CancelOrderHandler(AppDbContext db, CurrentUser user, TimeProvider clock)
+internal sealed class CancelOrderCommandHandler(AppDbContext db, CurrentUser user, TimeProvider clock)
 {
     public async Task<Result> Handle(CancelOrderCommand command, CancellationToken ct)
     {
@@ -29,6 +29,6 @@ internal sealed class CancelOrderEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapPost("/api/orders/{id:guid}/cancel",
-            async (Guid id, CancelOrderHandler handler, CancellationToken ct) =>
+            async (Guid id, CancelOrderCommandHandler handler, CancellationToken ct) =>
                 (await handler.Handle(new CancelOrderCommand(id), ct)).ToHttpResult());
 }

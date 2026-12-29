@@ -4,7 +4,7 @@ namespace Shop.Api.Modules.Orders.Domain.Orders;
 
 internal enum OrderStatus { Placed, Cancelled }
 
-internal sealed class Order : BaseEntity
+internal sealed class Order : Entity
 {
     public Guid CustomerId { get; set; }
     public string Reference { get; set; } = "";

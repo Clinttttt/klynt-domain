@@ -18,7 +18,7 @@ House choices and pitfalls that differ from what a model writes by default. Read
 ## ASP.NET Core
 
 - Endpoints stay thin (Code structure).
-- Validation: input shape in the use case's FluentValidation validator (Code structure, Placement rules), business rules in the domain, uniqueness and relations in the database; each catches what the others cannot. `ValidationBehavior` and `ValidationFilter` replace the unsupported `FluentValidation.AspNetCore` auto-validation package.
+- Validation: input shape in the use case's FluentValidation validator (Code structure, Placement rules), business rules in the domain, uniqueness and relations in the database; each catches what the others cannot. `ValidateToErrorAsync` and `ValidationBehavior` replace the unsupported `FluentValidation.AspNetCore` auto-validation package.
 - Errors leave as ProblemDetails. Responses carry the error code and a safe message, never exception text or stack traces.
 - Authorization: `RequireAuthorization(policy)` on the endpoint plus an owner or tenant filter in the handler. Authentication proves identity, not access to this record.
 - Pass the endpoint's `CancellationToken` into every async call.
@@ -51,7 +51,7 @@ internal sealed class ProductStockProvider(AppDbContext db) : IProductStock
 The use case takes the stock and saves the order in one transaction, so an order that fails takes nothing:
 
 ```csharp
-internal sealed class PlaceOrderHandler(AppDbContext db, CurrentUser user, IProductStock stock)
+internal sealed class PlaceOrderCommandHandler(AppDbContext db, CurrentUser user, IProductStock stock)
 {
     public async Task<Result<PlaceOrderResponse>> Handle(PlaceOrderCommand command, CancellationToken ct)
     {

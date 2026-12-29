@@ -6,7 +6,11 @@ public sealed record Error(
     string Code,
     string Message,
     ErrorType Type,
-    IReadOnlyDictionary<string, string[]>? ValidationErrors = null);
+    IReadOnlyDictionary<string, string[]>? ValidationErrors = null)
+{
+    public static Error Validation(IReadOnlyDictionary<string, string[]> errors) =>
+        new("Validation.Failed", "One or more validation errors occurred.", ErrorType.Validation, errors);
+}
 
 public interface IValidationResult<TSelf> where TSelf : Result
 {
@@ -22,10 +26,8 @@ public class Result : IValidationResult<Result>
 
     public static Result Success() => new(null);
     public static implicit operator Result(Error error) => new(error);
-    public static Result ValidationFailure(IReadOnlyDictionary<string, string[]> errors) => new(Invalid(errors));
-
-    protected static Error Invalid(IReadOnlyDictionary<string, string[]> errors) =>
-        new("Validation.Failed", "One or more validation errors occurred.", ErrorType.Validation, errors);
+    public static Result ValidationFailure(IReadOnlyDictionary<string, string[]> errors) =>
+        new(Error.Validation(errors));
 }
 
 public sealed class Result<T> : Result, IValidationResult<Result<T>>
@@ -38,5 +40,5 @@ public sealed class Result<T> : Result, IValidationResult<Result<T>>
     public static implicit operator Result<T>(T value) => new(value, null);
     public static implicit operator Result<T>(Error error) => new(default, error);
     public static new Result<T> ValidationFailure(IReadOnlyDictionary<string, string[]> errors) =>
-        new(default, Invalid(errors));
+        new(default, Error.Validation(errors));
 }

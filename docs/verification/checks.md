@@ -14,10 +14,10 @@ Turning rules into checks. When an agent repeats a mistake, prefer, in this orde
 | `Contracts_show_nothing_from_inside_a_module` | a type in `Contracts` uses an entity, EF Core or ASP.NET Core |
 | `Common_does_not_use_modules` | a type in `Common` uses a module; only `AppDbContext` may |
 | `Handlers_do_not_use_http_types`             | a handler in a module's `Features` uses `HttpContext`, `IHttpContextAccessor`, `IResult`, MVC types or `ClaimsPrincipal` (claims come through `CurrentUser`). When handlers share an interface, select by it (`.That().ImplementInterface(typeof(ICommandHandler<>))`), so a handler with another name is still checked |
-| `Handlers_do_not_call_each_other` | a handler uses another handler (`RefundOrderHandler` injecting `CancelOrderHandler`) |
-| `Code_is_in_the_agreed_folders` | a C# file of the API is outside `Program.cs`, `Common` (`*Services.cs`, `Auth`, `Clients`, `Database`, `Domain`, `Messaging`, `Web`) and `Modules/{Module}` (`{Module}Module.cs`, `Permissions.cs`, `Contracts`, `Database`, `Domain/{Area}`, `Features/{Area}`) |
-| `A_feature_file_holds_the_use_case_it_is_named_after` | a file in `Features/{Area}` holds another use case's handler or endpoint, or none at all: a shared response record, cookies, options. `*Provider`, `*Policies`, `*Controller`, the class behind a contract, and a folder named after its use case are allowed |
-| `Every_validator_runs` | a validator has no `ValidationFilter` on an endpoint and no other validator uses it. Delete this test with a mediator, where `ValidationBehavior` runs them all |
+| `Handlers_do_not_call_each_other` | a handler uses another handler (`RefundOrderCommandHandler` injecting `CancelOrderCommandHandler`) |
+| `Code_is_in_the_agreed_folders` | a C# file of the API is outside `Program.cs`, `Common` (`*Services.cs`, `ValidatorExtensions.cs`, `Auth`, `Clients`, `Database`, `Domain`, `Messaging`, `Web`) and `Modules/{Module}` (`{Module}Module.cs`, `Permissions.cs`, `Contracts`, `Database`, `Domain/{Area}`, `Features/{Area}`) |
+| `A_feature_file_holds_a_use_case` | a file in `Features/{Area}` holds no handler or endpoint: a shared response record, cookies, options. `*Provider`, `*Policies`, `*Controller`, the class behind a contract, and a folder named after its use case are allowed |
+| `Every_validator_runs` | no class takes the validator as `IValidator<...>` and no other validator uses it. Delete this test with a mediator, where `ValidationBehavior` runs them all |
 | `Module_types_are_internal_and_sealed` | a type in a module is public, or a class can be inherited |
 | `Interfaces_wait_for_a_second_implementation` | an interface in a module, outside `Contracts`, has fewer than two implementations; a test's fake counts as one |
 | `Entities_change_only_through_their_methods` | an entity in a module has a public constructor or setter |
@@ -36,7 +36,16 @@ In an existing project, run the tests once and pass today's offenders after the 
 
 - The starter's build refuses: a call not awaited, `async void`, `.Wait()` and `.Result`, a `CancellationToken` not passed on, local time (`DateTime.Now`), a `LIKE` pattern without an escape character, raw SQL (`FromSqlRaw`, `ExecuteSqlRaw`, `SqlQueryRaw`), and namespaces or usings in the old style.
 - It also refuses every comment in the project's C#, `///` included (`KLYNT001`, a build step in `Directory.Build.props`). A comment goes stale unnoticed, and the next agent takes it as true; it also lets an agent explain a shortcut instead of fixing it. The reason goes in a name, a test or the project's guide, and a known limit under Known gaps in `.klynt/verification.md`. The rule needs no judgment: no kind of comment is allowed, and `#pragma` and `NoWarn` do not silence it. EF Core's migrations are left out.
-- For an existing API, merge the starter's `BannedSymbols.txt`, `.editorconfig`, `Directory.Build.props` and the build checks in `Directory.Packages.props`. Ask first: it adds two packages and may fail a build that passes today. Leave the comment step out unless the owner wants it.
+- It refuses misplaced use cases in the same step, in `Modules/{Module}/Features/{Area}/{UseCase}.cs`:
+
+  | Rule | Goes red when |
+  | --- | --- |
+  | `KLYNT002` | the file maps a second route: `AdvanceOrder.cs` with pack, cancel and deliver |
+  | `KLYNT003` | a class is not named after the file: `Riders` inside `ChangeRole.cs` |
+  | `KLYNT004` | the address names neither the module nor the area: `/api/products` in `Orders/Features/Orders` |
+
+  They read the text of one file, so a route or an address built elsewhere passes, and so does a new area where a module was needed.
+- For an existing API, merge the starter's `BannedSymbols.txt`, `.editorconfig`, `Directory.Build.props` and the build checks in `Directory.Packages.props`. Ask first: it adds two packages and may fail a build that passes today. Leave the `KlyntLint` step out unless the owner wants it; `KLYNT002` to `KLYNT004` see only the starter's folders.
 - To ban an API, add a line to `BannedSymbols.txt`. For a code pattern, raise a specific analyzer rule to error in `.editorconfig` (`dotnet_diagnostic.<id>.severity = error`) when it catches a mistake that keeps recurring. Example: `templates/dotnet/editorconfig.example`.
 - After changing the starter's checks, run `scripts/Test-KlyntStarter.ps1`: it plants each mistake and fails if the build accepts one. A new check gets a planted mistake there. `scripts/Test-KlyntDocs.ps1` refuses a comment or a line over 120 characters in the starter's and the templates' C#; projects have no line limit.
 - `internal` hides types from other assemblies only. Inside one project, the architecture tests enforce the boundaries.

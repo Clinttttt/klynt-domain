@@ -66,8 +66,13 @@ function Test-Smoke {   # what a new user does first, as one fixed account: the 
     foreach ($step in $steps.Keys) { $got = & $steps[$step]; if ($got -notmatch "^($($expected[$step]))$") { "$step ($got)" } }
 }
 function Wait-Ready { for ($i = 0; $i -lt 60 -and (Status 'health/ready') -ne '200'; $i++) { Start-Sleep -Seconds 1 } }
+function Get-NetworkRange {   # this stack's Docker network, the range a proxy on the host or in a container calls the API from
+    $db = Run { docker compose -f $compose ps -q db }
+    $network = Run { docker inspect $db --format '{{range .NetworkSettings.Networks}}{{.NetworkID}}{{end}}' }
+    (Run { docker network inspect $network --format '{{range .IPAM.Config}}{{.Subnet}},{{end}}' }).TrimEnd(',')
+}
 function Switch-To([string]$tag) {   # replaces the API container and waits until it is ready
-    $env:TAG = $tag
+    $env:TAG = $tag; $env:TRUSTED_PROXIES = Get-NetworkRange
     Run { docker compose -f $compose up -d --no-deps api } | Out-Null
     Wait-Ready
 }

@@ -4,7 +4,7 @@
 
 ## Check
 
-`dotnet test` is the one check: the build refuses comments and the analyzer and banned-API mistakes, then every test runs. The database tests need Docker; when it is off, ask the owner to start it, and until they have run, begin your report with "not verified". CI runs the same on every push, and `test-before.ps1` on every pull request (a `refactor` label allows a change without a test). Then `.\test-before.ps1` runs each new or changed test on the code before your change; put its lines in your report, and say why each `PASSES BEFORE` test stays. To try the running API: `.\dev.ps1 start`, `send`, `sql`, `stop`; `start -Dashboard` adds a page with each request's traces, SQL and logs.
+`dotnet test` is the one check: the build refuses comments, misplaced use cases and the analyzer and banned-API mistakes, then every test runs. The database tests need Docker; when it is off, ask the owner to start it, never point them at another database, and until they have run, begin your report with "not verified". CI runs the same on every push, and `test-before.ps1` on every pull request (a `refactor` label allows a change without a test). Then, after your last edit to a test, `.\test-before.ps1` runs each new or changed test on the code before your change; put its lines in your report, and say why each `PASSES BEFORE` test stays. To try the running API: `.\dev.ps1 start`, `send`, `sql`, `stop`; `start -Dashboard` adds a page with each request's traces, SQL and logs.
 
 ## Deploy and load
 
@@ -17,7 +17,7 @@ Record each result below with the date and commit, and compare it with the Scale
 
 ## Waits for the owner
 
-Sign-in and roles, authorization policies, migrations (editing, applying, removing), packages, the build checks themselves, CI, and pushing. `.claude/settings.json` makes Claude Code stop and ask before each of these; `.codex/` is the same gate for Codex, only in the mode that `.codex/config.toml` names, and not yet proven in a live session. Codex takes no wildcards: a new `Permissions.cs` or `*Policies.cs` file is unprotected until `.codex/config.toml` lists it, and `ArchitectureTests.cs` fails until then. When one blocks you, finish what you can, then say what you need and why.
+Sign-in and roles, authorization policies, migrations (editing, applying, removing), packages, the build checks themselves, CI, and pushing. `.claude/settings.json` makes Claude Code stop and ask before each of these; `.codex/` is the same gate for Codex, only in the mode that `.codex/config.toml` names, and not yet proven in a live session. Codex takes no wildcards: a new `Permissions.cs` or `*Policies.cs` file is unprotected until `.codex/config.toml` lists it, and `ArchitectureTests.cs` fails until then. Keep the file in its own module and ask the owner to add the line. When one blocks you, finish what you can, then say what you need and why.
 
 ## Known gaps
 

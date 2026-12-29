@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Project.Api.Common;
 using Project.Api.Common.Auth;
 using Project.Api.Common.Database;
 using Project.Api.Common.Domain;
@@ -14,19 +15,20 @@ internal sealed record LoginUserCommand(string Username, string Password);
 
 internal sealed record AuthTokenResponse(string AccessToken, string RefreshToken);
 
-internal sealed class LoginUserValidator : AbstractValidator<LoginUserCommand>
+internal sealed class LoginUserCommandValidator : AbstractValidator<LoginUserCommand>
 {
-    public LoginUserValidator()
+    public LoginUserCommandValidator()
     {
         RuleFor(command => command.Username).NotEmpty().MaximumLength(User.UsernameMaxLength);
         RuleFor(command => command.Password).NotEmpty().MaximumLength(User.PasswordMaxLength);
     }
 }
 
-internal sealed class LoginUserHandler(
+internal sealed class LoginUserCommandHandler(
     AppDbContext db,
     IPasswordHasher<User> passwords,
     JwtProvider jwtProvider,
+    IValidator<LoginUserCommand> validator,
     TimeProvider clock)
 {
     private static readonly string SameDurationHashForUnknownUsernames =
@@ -34,6 +36,8 @@ internal sealed class LoginUserHandler(
 
     public async Task<Result<AuthTokenResponse>> Handle(LoginUserCommand command, CancellationToken ct)
     {
+        if (await validator.ValidateToErrorAsync(command, ct) is Error validationError) return validationError;
+
         var username = User.Normalize(command.Username);
         var user = await db.Users.SingleOrDefaultAsync(u => u.Username == username, ct);
         var hash = user?.PasswordHash ?? SameDurationHashForUnknownUsernames;
@@ -60,11 +64,10 @@ internal sealed class LoginUserEndpoint : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapPost("/api/users/login", LoginAsync)
            .AllowAnonymous()
-           .AddEndpointFilter<ValidationFilter<LoginUserCommand>>()
            .RequireRateLimiting(RateLimiting.AuthPolicy);
 
     private static async Task<Results<NoContent, ApiProblem>> LoginAsync(
-        LoginUserCommand command, LoginUserHandler handler, HttpContext http, CancellationToken ct)
+        LoginUserCommand command, LoginUserCommandHandler handler, HttpContext http, CancellationToken ct)
     {
         var result = await handler.Handle(command, ct);
         if (!result.IsSuccess) return new ApiProblem(result.Error!);

@@ -26,9 +26,9 @@ services:
       ConnectionStrings__Default: Host=db;Database=${DB_NAME:-postgres};Username=api;Password=${API_DB_PASSWORD}
       Jwt__SecretKey: ${JWT_SECRET_KEY:?run .\deploy.ps1}   # signs the access tokens; a new key signs everyone out until they refresh
       OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
-      # Published on 127.0.0.1 only, so outside requests come through a proxy on the host (Caddy, a tunnel): the sign-in limit
-      # counts the client's address from X-Forwarded-For, the last entry only, which the proxy adds and a client cannot set.
-      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      # Published on 127.0.0.1 only, so outside requests come through a proxy (Caddy, a tunnel) on the host or in this network.
+      # deploy.ps1 names the network, and the sign-in limit counts the client's address from X-Forwarded-For instead of the proxy's.
+      ForwardedHeaders__TrustedProxies: ${TRUSTED_PROXIES:-}
     env_file:
       - path: ./.deploy/load.env   # deploy.ps1 load raises the sign-in limit and the token's lifetime for k6
         required: false

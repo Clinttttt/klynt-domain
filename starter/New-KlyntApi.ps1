@@ -35,11 +35,11 @@ Get-ChildItem -LiteralPath $starter -Recurse -File -Force |
         $plan.Add([pscustomobject]@{ Source = $_.FullName; Target = $target })
     }
 $shared = [ordered]@{
-    'templates\dotnet\Result.example.cs'            = 'src\Project.Api\Common\Domain\Result.cs'
-    'templates\dotnet\ResultHttp.example.cs'        = 'src\Project.Api\Common\Web\ResultHttp.cs'
-    'templates\dotnet\Endpoints.example.cs'         = 'src\Project.Api\Common\Web\Endpoints.cs'
-    'templates\dotnet\ValidationFilter.example.cs'  = 'src\Project.Api\Common\Web\ValidationFilter.cs'
-    'templates\dotnet\ArchitectureTests.example.cs' = 'tests\Project.Api.Tests\ArchitectureTests.cs'
+    'templates\dotnet\Result.example.cs'              = 'src\Project.Api\Common\Domain\Result.cs'
+    'templates\dotnet\ApiResults.example.cs'          = 'src\Project.Api\Common\Web\ApiResults.cs'
+    'templates\dotnet\Endpoints.example.cs'           = 'src\Project.Api\Common\Web\Endpoints.cs'
+    'templates\dotnet\ValidatorExtensions.example.cs' = 'src\Project.Api\Common\ValidatorExtensions.cs'
+    'templates\dotnet\ArchitectureTests.example.cs'   = 'tests\Project.Api.Tests\ArchitectureTests.cs'
 }
 foreach ($entry in $shared.GetEnumerator()) {
     $plan.Add([pscustomobject]@{ Source = Join-Path $klyntRoot $entry.Key; Target = $entry.Value })
@@ -79,6 +79,17 @@ $global:LASTEXITCODE = 0   # the project is made, whatever Git said
 Write-Output "Created $Name in $Path ($($written.Count) files)."
 if ($kept.Count) { Write-Output ("Kept existing files (merge the starter's version by hand if needed): " + ($kept -join ', ')) }
 Write-Output $(if ($notCommitted) { "No first commit: $notCommitted. Commit these files before the first feature, or test-before.ps1 has nothing to compare it with." } else { 'Committed them as the first commit; test-before.ps1 compares the first feature with it.' })
+# A missing tool shows up halfway through the first feature, and an agent then works around it. Say it now.
+function Test-Tool([scriptblock]$command, [string]$pattern) { $ErrorActionPreference = 'Continue'; try { "$(& $command 2>&1)" -match $pattern } catch { $false } }
+$dotnet = [regex]::Match([IO.File]::ReadAllText((Join-Path $starter 'Directory.Build.props')), '<TargetFramework>net(\d+)').Groups[1].Value
+$ef = [regex]::Match([IO.File]::ReadAllText((Join-Path $starter 'Directory.Packages.props')), 'EntityFrameworkCore\.Design" Version="([\d.]+)').Groups[1].Value
+$missing = @(
+    if (-not (Test-Tool { dotnet --list-sdks } "(^|\s)$dotnet\.")) { "the .NET $dotnet SDK" }
+    if (-not (Test-Tool { dotnet ef --version } "\s$dotnet\.")) { "dotnet-ef $dotnet (dotnet tool update -g dotnet-ef --version $ef)" }
+    if (-not (Test-Tool { docker info --format '{{.OSType}}' } '(^|\s)linux(\s|$)')) { 'Docker, running with Linux containers' }
+)
+$global:LASTEXITCODE = 0
+if ($missing) { Write-Output "Not ready on this PC: $($missing -join '; '). Ask the owner to install or start it before the first feature; do not work around it." }
 Write-Output 'Next: dotnet test (needs Docker). To try the running API: .\dev.ps1 start. Modules/Users is the sign-in: register, log in, refresh, log out. First admin, after registering, in the database:'
 Write-Output "  UPDATE users.users SET role = 'Admin' WHERE username = '<username in lower case>';"
 Write-Output 'Then replace the Orders example with the real feature, keeping its shape. Start by reading, in Modules/Orders: OrdersModule.cs,'

@@ -1,7 +1,9 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Shop.Api.Common;
 using Shop.Api.Common.Auth;
 using Shop.Api.Common.Database;
+using Shop.Api.Common.Domain;
 using Shop.Api.Common.Web;
 using Shop.Api.Modules.Orders.Domain.Orders;
 
@@ -22,15 +24,17 @@ internal sealed class OrderEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/orders", async (PlaceOrderRequest request, AppDbContext db, CurrentUser user, CancellationToken ct) =>
+        app.MapPost("/api/orders", async (PlaceOrderRequest request, IValidator<PlaceOrderRequest> validator, AppDbContext db, CurrentUser user, CancellationToken ct) =>
         {
+            if (await validator.ValidateToErrorAsync(request, ct) is Error validationError) return new ApiProblem(validationError);
+
             if (await db.Orders.AnyAsync(o => o.CustomerId == user.Id && o.Reference == request.Reference, ct)) return Duplicate(request.Reference);
 
             var order = new Order { CustomerId = user.Id, Reference = request.Reference, Quantity = request.Quantity };
             db.Orders.Add(order);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/orders/{order.Id}", new { id = order.Id });
-        }).AddEndpointFilter<ValidationFilter<PlaceOrderRequest>>();
+        });
 
         app.MapGet("/api/orders/{id:guid}", async (Guid id, AppDbContext db, CurrentUser user, CancellationToken ct) =>
         {

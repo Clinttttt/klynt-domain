@@ -10,7 +10,7 @@ namespace Project.Api.Modules.Users.Features.Authentication;
 
 internal sealed record RefreshTokenCommand(string RefreshToken);
 
-internal sealed class RefreshTokenHandler(AppDbContext db, JwtProvider jwtProvider, TimeProvider clock)
+internal sealed class RefreshTokenCommandHandler(AppDbContext db, JwtProvider jwtProvider, TimeProvider clock)
 {
     public async Task<Result<AuthTokenResponse>> Handle(RefreshTokenCommand command, CancellationToken ct)
     {
@@ -35,7 +35,7 @@ internal sealed class RefreshTokenEndpoint : IEndpoint
         app.MapPost("/api/users/refresh", RefreshAsync).AllowAnonymous();
 
     private static async Task<Results<NoContent, ApiProblem>> RefreshAsync(
-        RefreshTokenHandler handler, HttpContext http, CancellationToken ct)
+        RefreshTokenCommandHandler handler, HttpContext http, CancellationToken ct)
     {
         var result = await handler.Handle(new RefreshTokenCommand(http.GetRefreshToken()), ct);
         if (!result.IsSuccess) return new ApiProblem(result.Error!);

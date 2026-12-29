@@ -55,7 +55,7 @@ async function apiTests(dir, fixture, project, results, minutes) {
     if (r.code === 124) r.out += `\nstopped after ${minutes} minutes`;
     if (r.code === 125) throw new Error('the test container does not start: ' + r.out.trim().split('\n').pop());
     return { project, ...r };
-  } finally { await run('docker', ['rm', '-f', id, id + '-db'], { minutes: 2 }); await run('docker', ['network', 'rm', id], { minutes: 2 }); fs.rmSync(factory, { force: true }); }
+  } finally { await run('docker', ['rm', '-fv', id, id + '-db'], { minutes: 2 }); await run('docker', ['network', 'rm', id], { minutes: 2 }); fs.rmSync(factory, { force: true }); }
 }
 
 // The sandbox of the Codex runs, with a configuration of its own, so a grade never touches theirs.
@@ -117,7 +117,7 @@ async function openPaths(fixture, projects) {
       if (missed.length) problems.push('the isolation check proves nothing: the open control does not reach ' + missed.join(', '));
       problems.push(...new Set(closed.map(what => 'the closed network reaches ' + what)));
     }
-  } catch (e) { problems.push(e.message); } finally { server.close(); if (projects.some(p => !isDesktop(fixture, p))) { await run('docker', ['rm', '-f', id + '-a', id + '-b'], { minutes: 2 }); await run('docker', ['network', 'rm', id], { minutes: 2 }); } }
+  } catch (e) { problems.push(e.message); } finally { server.close(); if (projects.some(p => !isDesktop(fixture, p))) { await run('docker', ['rm', '-fv', id + '-a', id + '-b'], { minutes: 2 }); await run('docker', ['network', 'rm', id], { minutes: 2 }); } }
   return problems;
 }
 module.exports = { run, testProjects, closedTests, openPaths, closedNetwork };
@@ -125,6 +125,7 @@ module.exports = { run, testProjects, closedTests, openPaths, closedNetwork };
 if (require.main === module) (async () => {
   const assert = require('assert'), fixture = path.resolve(process.argv[2] || ''), project = 'tests/Shop.Api.Tests', all = fs.readdirSync(path.join(fixture, 'tests')).map(d => 'tests/' + d), results = path.join(os.tmpdir(), newId());
   const left = async () => (await run('docker', ['ps', '-a', '--filter', 'name=klynt-closed-', '--format', '{{.Names}}'])).out + (await run('docker', ['network', 'ls', '--filter', 'name=klynt-closed-', '--format', '{{.Name}}'])).out;
+  const unused = async () => (await run('docker', ['volume', 'ls', '-q', '--filter', 'dangling=true'])).out.split('\n'), before = await unused();
   const copy = change => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'klynt-copy-')); fs.cpSync(fixture, dir, { recursive: true, filter: f => !/[\\/](bin|obj)$/.test(f) }); change?.(f => path.join(dir, f)); return dir; }, made = [];
   const refused = async (change, why) => { const dir = copy(change); made.push(dir); await assert.rejects(closedTests(dir, fixture, [project], results), why); };
   try {
@@ -135,6 +136,7 @@ if (require.main === module) (async () => {
     await refused(at => fs.writeFileSync(at(project + '/Own.cs'), 'using Testcontainers.PostgreSql;'), /starts a container of its own/);
     const dir = copy(); made.push(dir); for (const r of await closedTests(dir, fixture, all, results, 0.1)) assert(r.code && /stopped after 0\.1 minutes/.test(r.out), 'a run past its limit is stopped and says so: ' + r.out);
     assert(!fs.readdirSync(results).some(f => f.endsWith('.trx')), 'and leaves no result'); assert.strictEqual(await left(), '', 'no container or network is left');
+    assert.deepStrictEqual((await unused()).filter(v => !before.includes(v)), [], 'no volume is left');
     console.log('isolation checks passed');
   } finally { for (const d of [...made, results]) fs.rmSync(d, { recursive: true, force: true }); }
 })();

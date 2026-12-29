@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-starter-' + [guid]::NewGuid().ToString('N'))
 $plain = "$root-plain"   # made without -Delivery
 $codexHome = "$root-codex"; $unreadable = "$root-unreadable"
-$origin = "$root-origin.git"; $fakeBin = "$root-bin"   # a pushed copy for agent.ps1's start check, and a claude that only records a call
+$origin = "$root-origin.git"; $fakeBin = "$root-bin"; $fakeTools = "$root-tools"   # a pushed copy for agent.ps1's start check, and a claude that only records a call
 $planted = Join-Path $PSScriptRoot '..\starter\dotnet-api\.deploy\klynt-test-planted'   # a deploy record the starter copy must skip
 
 # Each comment names the error the build must report on that line. To add a mistake, add a line. The comments are mistakes themselves:
@@ -64,6 +64,76 @@ internal static class Commented
 }
 '@ -replace "`r", ''
 
+# Misplaced use cases, one break of each rule next to a use that stays allowed. The text after each // is the error the build must report there.
+$ordersFeatures = 'src\Todo.Api\Modules\Orders\Features'
+$placement = [ordered]@{
+    "$ordersFeatures\Orders\AdvanceOrder.cs"        = @'
+using Todo.Api.Common.Web;
+
+namespace Todo.Api.Modules.Orders.Features.Orders;
+
+internal sealed record RowOfAnyName(Guid Id);
+
+internal sealed class AdvanceOrderCommandHandler
+{
+    private sealed class Nested;
+}
+
+internal sealed class AdvanceOrderEndpoint : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        app.MapPost("/api/orders/{id:guid}/pack", () => 1);
+        app.MapPost("/api/orders/{id:guid}/deliver", () => 1);   // KLYNT002
+        app.MapDelete("/api/orders/{id:guid}", () => 1);   // KLYNT002
+    }
+}
+
+internal sealed class Riders;   // KLYNT003
+
+public static partial class OrderQueries;   // KLYNT003
+'@
+    "$ordersFeatures\Orders\ListProducts.cs"        = @'
+using Todo.Api.Common.Web;
+
+namespace Todo.Api.Modules.Orders.Features.Orders;
+
+internal sealed class ListProductsEndpoint : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app) =>
+        app.MapGet("/api/products", () => 1);   // KLYNT004
+}
+'@
+    "$ordersFeatures\OpenReturns\ListReturns.cs"    = @'
+using Todo.Api.Common.Web;
+
+namespace Todo.Api.Modules.Orders.Features.OpenReturns;
+
+internal sealed class ListReturnsEndpoint : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app) => app.MapGet("/api/customers/{id:guid}/open-returns", () => 1);
+}
+'@
+    "$ordersFeatures\Orders\ShipOrder\Endpoint.cs"  = @'
+using Todo.Api.Common.Web;
+
+namespace Todo.Api.Modules.Orders.Features.Orders.ShipOrder;
+
+internal sealed class ShipOrderEndpoint : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app) => app.MapPost("/api/orders/{id:guid}/ship", () => 1);
+}
+'@
+    'src\Todo.Api\Common\Web\Elsewhere.cs'    = @'
+namespace Todo.Api.Common.Web;
+
+internal static class AnyName
+{
+    public static void Map(IEndpointRouteBuilder app) { app.MapGet("/a", () => 1); app.MapGet("/b", () => 1); }
+}
+'@
+}
+
 function Build { $ErrorActionPreference = 'Continue'; & dotnet build (Join-Path $root 'Todo.Api.slnx') --nologo }
 function Test-Docker { $ErrorActionPreference = 'Continue'; (docker info --format '{{.OSType}}' 2>$null) -eq 'linux' }   # a Windows runner's Docker has no Linux containers
 $dev = Join-Path $root 'dev.ps1'
@@ -89,6 +159,14 @@ try {
     $status = @(& git -C $plain status --porcelain); $commits = & git -C $plain rev-list --count HEAD
     Check 'the starter commits its own files once, and leaves a file that was already there alone' ($commits -eq '1' -and ($status -join '|') -eq '?? mine.txt') ($commits, $status)
     Check 'the starter keeps a .git that Git cannot read' ([IO.File]::ReadAllText("$unreadable\.git\HEAD") -eq 'planted' -and "$output" -match 'No first commit: the folder is already in a Git repository') $output
+    # Stand-ins for dotnet and docker: a PC with older or stopped tools hears about each one, and a ready PC about none.
+    New-Item -ItemType Directory -Force -Path $fakeTools | Out-Null
+    [IO.File]::WriteAllText((Join-Path $fakeTools 'dotnet.cmd'), "@if `"%1`"==`"--list-sdks`" (echo %FAKE_VERSION%.100 [C:\sdk]) else (echo Entity Framework Core&echo %FAKE_VERSION%.1)`r`n")
+    [IO.File]::WriteAllText((Join-Path $fakeTools 'docker.cmd'), "@echo %FAKE_DOCKER%`r`n")
+    $path = $env:PATH; $env:PATH = "$fakeTools;$path"; $said = @{}
+    try { foreach ($case in @('10.0', 'failed to connect'), @('11.0', 'linux')) { $env:FAKE_VERSION, $env:FAKE_DOCKER = $case; $said[$case[0]] = "$(& $new -Name Todo.Api -Path "$fakeTools-$($case[0])" | Select-String 'Not ready')" } }
+    finally { $env:PATH = $path; $env:FAKE_VERSION = $null; $env:FAKE_DOCKER = $null }
+    Check 'the starter names an older SDK, an older dotnet-ef and a stopped Docker, and nothing on a PC that is ready' ($said['10.0'] -match 'the \.NET 11 SDK; dotnet-ef 11 \(.*--version 11\.[\d.]+\); Docker' -and -not $said['11.0']) $said.Values
     if ($plantedNew) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
     Check 'the starter copy skips what its gitignore lists, such as .deploy/' (-not (Test-Path -LiteralPath (Join-Path $root '.deploy')) -and -not (Test-Path -LiteralPath (Join-Path $plain '.deploy'))) (Get-ChildItem -Force $root)
     $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load', 'tests\two-servers', '.klynt\incidents.md'
@@ -236,7 +314,15 @@ if ($env:FAKE_NO_DRAFT -and $args -contains '--draft') { [Console]::Error.WriteL
 
     [IO.File]::WriteAllText((Join-Path $root 'src\Todo.Api\Mistakes.cs'), $mistakes)
     [IO.File]::WriteAllText((Join-Path $root 'src\Todo.Api\Commented.cs'), $comments)
+    $wantedPlacement = foreach ($file in $placement.Keys) {
+        New-Item -ItemType Directory -Force -Path (Split-Path (Join-Path $root $file)) | Out-Null
+        [IO.File]::WriteAllText((Join-Path $root $file), ($placement[$file] -replace ' *// KLYNT\d+', ''))
+        $number = 0; foreach ($line in $placement[$file] -split '\r?\n') { $number++; if ($line -match '// (KLYNT\d+)') { "$(Split-Path $file -Leaf) $number $($Matches[1])" } }
+    }
     $output = Build
+    $named = @($output | Select-String '([^\\/]+\.cs)\((\d+)\): error (KLYNT00[2-9])' | ForEach-Object { ($_.Matches[0].Groups[1..3].Value) -join ' ' } | Select-Object -Unique)
+    $difference = @(Compare-Object @($wantedPlacement) $named | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
+    Check 'refused by the build: a second route, a class not named after its file and an address of another area, each on its line, and nothing else' (@($wantedPlacement).Count -eq 5 -and -not $difference) ($difference, ($output | Select-String 'KLYNT00[2-9]'))
     $lines = @($output | Select-String 'Commented\.cs\((\d+)\): error KLYNT001' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique) -join ' '
     Check 'refused by the build: every kind of comment on its own line, and no text that only looks like one' ($lines -eq '1 4 7 17 19') ($lines, ($output | Select-String 'Commented'))
     $errors = $output | Select-String 'Mistakes\.cs\((\d+),\d+\): error (\w+)' | ForEach-Object { $_.Matches[0].Groups[1].Value + ' ' + $_.Matches[0].Groups[2].Value }
@@ -247,6 +333,8 @@ if ($env:FAKE_NO_DRAFT -and $args -contains '--draft') { [Console]::Error.WriteL
     }
 
     Remove-Item -LiteralPath (Join-Path $root 'src\Todo.Api\Mistakes.cs'), (Join-Path $root 'src\Todo.Api\Commented.cs')
+    foreach ($file in $placement.Keys) { Remove-Item -LiteralPath (Join-Path $root $file) }
+    Remove-Item -LiteralPath (Join-Path $root "$ordersFeatures\OpenReturns"), (Join-Path $root "$ordersFeatures\Orders\ShipOrder")
 
     # The C# templates the generator does not copy: built in this project with a test of who holds a permission, then taken out again.
     $templates = Join-Path $PSScriptRoot '..\templates\dotnet'
@@ -376,22 +464,22 @@ internal static class Planted;
         'src/Todo.Api/Modules/Orders/Features/Orders/PlantedUses.cs' = @'
 namespace Todo.Api.Modules.Orders.Features.Orders;
 
-internal sealed class UsesAnotherModule
+internal sealed class PlantedUsesAnotherModule
 {
     public Type Entity => typeof(Users.Domain.Users.User);
 }
 
-internal sealed class UsesAnotherModulesRoot
+internal sealed class PlantedUsesAnotherModulesRoot
 {
     public Type Module => typeof(Users.UsersModule);
 }
 
-internal sealed class UsesContracts
+internal sealed class PlantedUsesContracts
 {
     public Type Roles => typeof(Users.Contracts.Roles);
 }
 
-internal sealed class PlantedHandler(CancelOrderHandler other)
+internal sealed class PlantedUsesHandler(CancelOrderCommandHandler other)
 {
     public object Handle() => other;
 }
@@ -406,7 +494,6 @@ internal sealed class PlantedHandler(CancelOrderHandler other)
         'src/Todo.Api/Common/Helpers.cs'                    = "namespace Todo.Api.Common;`n"
         'src/Todo.Api/Services/Thing.cs'                    = "namespace Todo.Api.Services;`n"
         "$orders/Features/Orders/OrderAnswer.cs"            = "$here.Features.Orders;`n`ninternal sealed record OrderAnswer(Guid Id);`n"
-        "$orders/Features/Orders/Stuff.cs"                  = "$here.Features.Orders;`n`ninternal sealed class RenameOrderHandler;`n"
         "$orders/Features/Orders/PriceProvider.cs"          = "$here.Features.Orders;`n`ninternal sealed class PriceProvider;`n"
         "$orders/Features/Orders/ShipOrder/ShipOrderHandler.cs" = "$here.Features.Orders.ShipOrder;`n`ninternal sealed class ShipOrderHandler;`n"
         "$orders/Features/Orders/ShipOrder/ShipOrderLabel.cs"   = "$here.Features.Orders.ShipOrder;`n`ninternal sealed record ShipOrderLabel(string Text);`n"
@@ -424,8 +511,6 @@ internal sealed record BulkOrderItem(string Sku);
 
 internal sealed record BulkOrderCommand(IReadOnlyList<BulkOrderItem> Items);
 
-internal sealed record NoteCommand(string Text);
-
 internal sealed class BulkOrderValidator : AbstractValidator<BulkOrderCommand>
 {
     public BulkOrderValidator()
@@ -437,11 +522,22 @@ internal sealed class BulkOrderValidator : AbstractValidator<BulkOrderCommand>
 
 internal sealed class BulkOrderEndpoint : IEndpoint
 {
-    public void MapEndpoint(IEndpointRouteBuilder app)
-    {
+    public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapPost("/api/orders/bulk", (BulkOrderCommand command) => command.Items.Count);
-        app.MapPost("/api/orders/note", (NoteCommand command) => command.Text.Length);
-    }
+}
+'@
+        "$orders/Features/Orders/NoteOrder.cs"              = @'
+#nullable enable
+using Todo.Api.Common.Web;
+
+namespace Todo.Api.Modules.Orders.Features.Orders;
+
+internal sealed record NoteOrderCommand(string Text);
+
+internal sealed class NoteOrderEndpoint : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app) =>
+        app.MapPost("/api/orders/note", (NoteOrderCommand command) => command.Text.Length);
 }
 '@
         "$orders/Features/Orders/ReadUsers.cs"              = @'
@@ -461,11 +557,11 @@ using Todo.Api.Common.Domain;
 
 namespace Todo.Api.Modules.Orders.Domain.Orders;
 
-internal sealed class OpenNote : BaseEntity { public string Text { get; set; } = ""; }
+internal sealed class OpenNote : Entity { public string Text { get; set; } = ""; }
 
-internal sealed class LostNote : BaseEntity { private LostNote() { } }
+internal sealed class LostNote : Entity { private LostNote() { } }
 
-internal sealed class StrayNote : BaseEntity { private StrayNote() { } }
+internal sealed class StrayNote : Entity { private StrayNote() { } }
 '@
         "$orders/Database/NoteConfigurations.cs"            = @'
 using Microsoft.EntityFrameworkCore;
@@ -523,19 +619,19 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
     $difference = @(Compare-Object $wanted $named | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
     Check 'refused: every known way to switch a build check or a test off, each named with its file, and nothing else' ($difference.Count -eq 0) ($difference, ($output | Select-String 'error|switches a build check'))
     $features = "$orders/Features/Orders"; $broken = [ordered]@{   # the message, and everything it must name
-        'uses the inside of another module' = 'Todo.Api.Modules.Orders.Features.Orders.UsesAnotherModule|Todo.Api.Modules.Orders.Features.Orders.UsesAnotherModulesRoot'
+        'uses the inside of another module' = 'Todo.Api.Modules.Orders.Features.Orders.PlantedUsesAnotherModule|Todo.Api.Modules.Orders.Features.Orders.PlantedUsesAnotherModulesRoot'
         'is a contract that uses an entity' = 'Todo.Api.Modules.Orders.Contracts.PlantedContract'
         'uses a module\. Common'            = 'Todo.Api.Common.Web.PlantedCommon'
-        'calls another use case'            = 'Todo.Api.Modules.Orders.Features.Orders.PlantedHandler'
+        'calls another use case'            = 'Todo.Api.Modules.Orders.Features.Orders.PlantedUsesHandler'
         'is outside the agreed layout'      = "src/Todo.Api/Common/Helpers.cs|$orders/Helpers/Planted.cs|$orders/Loose.cs|src/Todo.Api/Services/Thing.cs|src/Todo.Api/Switches.cs"
-        'is not one use case named after its file' = "$features/OrderAnswer.cs|$features/PlantedUses.cs|$features/Stuff.cs"
+        'holds no use case'                 = "$features/OrderAnswer.cs"
         'never runs'                        = 'BulkOrderValidator'
         'is public or can be inherited'     = 'Todo.Api.Modules.Orders.Features.Orders.OpenOrderHandler'
         'is an interface with fewer than two implementations' = 'Todo.Api.Modules.Orders.Features.Orders.IOpenOrders'
         'is an entity that other code can create or change'   = 'Todo.Api.Modules.Orders.Domain.Orders.OpenNote'
         'is not in its module''s schema'    = 'LostNote in public|StrayNote in users'
         'runs SQL on another module''s tables' = "$features/ReadUsers.cs on users"
-        'a missing value reaches the handler'  = 'BulkOrderCommand {"items":[null]}: items[0]|NoteCommand {}: text'
+        'a missing value reaches the handler'  = 'BulkOrderCommand {"items":[null]}: items[0]|NoteOrderCommand {}: text'
     }
     foreach ($problem in $broken.Keys) {
         $named = @($output | ForEach-Object { if ($_ -match "^\s*(.+): $problem") { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
@@ -587,7 +683,7 @@ using Todo.Api.Common.Domain;
 
 namespace Todo.Api.Modules.Catalog.Domain.Products;
 
-internal sealed class Product : BaseEntity
+internal sealed class Product : Entity
 {
     private Product() { }
 
@@ -642,7 +738,7 @@ $($counter[1])
 internal sealed class PlaceOrderEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/api/orders", async (PlaceOrderCommand command, PlaceOrderHandler handler, CancellationToken ct) =>
+        app.MapPost("/api/orders", async (PlaceOrderCommand command, PlaceOrderCommandHandler handler, CancellationToken ct) =>
             (await handler.Handle(command, ct)).ToCreated(placed => `$"/api/orders/{placed.Id}"));
 }
 "@
@@ -797,8 +893,9 @@ public sealed class CounterTests(ApiFactory api) : IClassFixture<ApiFactory>
         for ($i = 0; $i -lt 20 -and "$spans" -notmatch 'INSERT INTO orders'; $i++) { Start-Sleep 1; $spans = curl.exe -s -m 10 "$page/api/telemetry/traces" }   # the API sends them every few seconds
         Check 'dev.ps1 start -Dashboard: the page has the request with its SQL, and no password' ("$spans" -match 'POST /api/orders' -and "$spans" -match 'INSERT INTO orders' -and "$spans" -notmatch 'throwaway-database-only') "$spans".Substring(0, [Math]::Min(2000, "$spans".Length))
         $started = 'container', 'dashboard' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $root ".dev\$_")) }
+        $volume = docker inspect $started[0] --format '{{range .Mounts}}{{.Name}}{{end}}'
         & $dev stop
-        Check 'dev.ps1 stop removes its database and its dashboard' (-not ($started | Where-Object { docker ps -aq --no-trunc --filter "id=$_" })) (docker ps)
+        Check 'dev.ps1 stop removes its database with its volume, and its dashboard' ($volume -and -not (docker volume ls -q --filter "name=$volume") -and -not ($started | Where-Object { docker ps -aq --no-trunc --filter "id=$_" })) ($volume, (docker ps))
         $output = & (Join-Path $root 'deploy.ps1') deploy
         Check 'deploy.ps1 deploys and passes its smoke test' ($LASTEXITCODE -eq 0) $output
         foreach ($line in [IO.File]::ReadAllLines((Join-Path $root '.deploy\settings'))) { $name, $value = $line -split '=', 2; Set-Item "env:$name" $value }
@@ -807,6 +904,10 @@ public sealed class CounterTests(ApiFactory api) : IClassFixture<ApiFactory>
             & docker compose -f (Join-Path $root 'compose.yaml') exec -T -e "PGPASSWORD=$password" db psql -h localhost -U $user -d postgres -At -c $command 2>&1 | ForEach-Object { "$_" } }
         $create = & $sql api 'CREATE TABLE planted (id int)'; $program = & $sql api "COPY orders.orders FROM PROGRAM 'id'"
         Check 'the API''s database role cannot change the schema or run a program on the server' ("$create" -match 'permission denied for schema public' -and "$program" -match 'pg_execute_server_program') ($create, $program)
+        # A proxy on the host calls the published port. The limit is 30 a minute, and the first attempt starts an address's minute.
+        $attempt = { param([string]$forwardedFor) '{"username":"nobody_here","password":"wrong-password-123"}' | curl.exe -s -o NUL -w '%{http_code}' -H 'Content-Type: application/json' -H "X-Forwarded-For: $forwardedFor" --data-binary '@-' "http://localhost:$env:API_PORT/api/users/login" }
+        $limited = @(1..31 | ForEach-Object { & $attempt '203.0.113.9' }); $other = & $attempt '203.0.113.10'; $forged = & $attempt '1.2.3.4, 203.0.113.9'
+        Check 'behind a proxy on the host, the sign-in limit counts each client, and a client cannot change its address' ($limited[29] -eq '401' -and $limited[30] -eq '429' -and $other -eq '401' -and $forged -eq '429') "one client: $limited; another: $other; the first with a false address: $forged"
         $output = & (Join-Path $root 'deploy.ps1') backup
         Check 'deploy.ps1 backup writes a dump' ($LASTEXITCODE -eq 0 -and (Get-ChildItem -LiteralPath (Join-Path $root '.deploy\backups') -Filter '*.dump')) $output
         $output = & (Join-Path $root 'deploy.ps1') restore-test
@@ -814,9 +915,11 @@ public sealed class CounterTests(ApiFactory api) : IClassFixture<ApiFactory>
         $smoke = & $sql postgres "SELECT username FROM users.users WHERE username LIKE 'smoke%'"
         Check 'the smoke test signs in as one fixed account, so deploys leave no extra accounts' ("$smoke" -eq 'smoke_check') $smoke
         $current = [IO.File]::ReadAllText((Join-Path $root '.deploy\current'))
+        $volumes = @(docker volume ls -q --filter 'name=two-servers-')
         $output = & { $ErrorActionPreference = 'Continue'; & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tests\two-servers\rehearse.ps1') 2>&1 | ForEach-Object { "$_" } }
         $exit = $LASTEXITCODE; $left = & $sql postgres "SELECT count(*) FROM users.users WHERE username LIKE 'rehearsal%'"
-        Check 'the second-server rehearsal passes every check, on a clone that leaves this deploy alone' ($exit -eq 0 -and "$output" -match 'SUMMARY: all passed' -and "$output" -notmatch 'NOT RUN' -and "$left" -eq '0' -and [IO.File]::ReadAllText((Join-Path $root '.deploy\current')) -eq $current) ($output, "rehearsal accounts in this deploy: $left")
+        $kept = @(docker volume ls -q --filter 'name=two-servers-' | Where-Object { $_ -notin $volumes })
+        Check 'the second-server rehearsal passes every check, on a clone that leaves this deploy alone and no volume behind' ($exit -eq 0 -and -not $kept -and "$output" -match 'SUMMARY: all passed' -and "$output" -notmatch 'NOT RUN' -and "$left" -eq '0' -and [IO.File]::ReadAllText((Join-Path $root '.deploy\current')) -eq $current) ($output, "rehearsal accounts in this deploy: $left", "volumes left: $kept")
     } else { Write-Output 'NOT RUN: the counter code, dev.ps1 and deploy.ps1 (no Linux containers: Docker is off, or this is a Windows runner)' }
 } finally {
     if (Test-Path -LiteralPath $dev) { & $dev stop }
@@ -826,7 +929,7 @@ public sealed class CounterTests(ApiFactory api) : IClassFixture<ApiFactory>
         docker images todo.api -q | ForEach-Object { docker rmi -f $_ *> $null }
     }
     if ($plantedNew -and (Test-Path -LiteralPath (Split-Path $planted))) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
-    foreach ($folder in $root, $plain, $codexHome, $origin, $fakeBin, $unreadable, "$plain-none", "$plain-step.ps1", "$plain-summary.md") { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force } }
+    foreach ($folder in $root, $plain, $codexHome, $origin, $fakeBin, $fakeTools, "$fakeTools-10.0", "$fakeTools-11.0", $unreadable, "$plain-none", "$plain-step.ps1", "$plain-summary.md") { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force } }
 }
 Write-Output $(if ($failed) { "SUMMARY: $failed failed" } else { 'SUMMARY: all passed' })
 exit [int]($failed -gt 0)

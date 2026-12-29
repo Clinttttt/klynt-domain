@@ -3,7 +3,7 @@ using Project.Api.Modules.Users.Contracts;
 
 namespace Project.Api.Modules.Users.Domain.Users;
 
-internal sealed class User : BaseEntity
+internal sealed class User : Entity
 {
     public const int UsernameMinLength = 3;
     public const int UsernameMaxLength = 32;

@@ -6,7 +6,7 @@ using Project.Api.Common.Domain;
 
 namespace Project.Api.Common.Web;
 
-public static class ResultHttp
+public static class ApiResults
 {
     public static Results<NoContent, ApiProblem> ToHttpResult(this Result result) =>
         result.IsSuccess ? TypedResults.NoContent() : new ApiProblem(result.Error!);

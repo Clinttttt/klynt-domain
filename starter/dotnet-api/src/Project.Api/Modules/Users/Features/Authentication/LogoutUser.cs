@@ -9,7 +9,7 @@ namespace Project.Api.Modules.Users.Features.Authentication;
 
 internal sealed record LogoutUserCommand(string RefreshToken);
 
-internal sealed class LogoutUserHandler(AppDbContext db)
+internal sealed class LogoutUserCommandHandler(AppDbContext db)
 {
     public async Task<Result> Handle(LogoutUserCommand command, CancellationToken ct)
     {
@@ -22,10 +22,11 @@ internal sealed class LogoutUserHandler(AppDbContext db)
 internal sealed class LogoutUserEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/api/users/logout", async (LogoutUserHandler handler, HttpContext http, CancellationToken ct) =>
-        {
-            var result = await handler.Handle(new LogoutUserCommand(http.GetRefreshToken()), ct);
-            http.DeleteAuthCookies();
-            return result.ToHttpResult();
-        }).AllowAnonymous();
+        app.MapPost("/api/users/logout",
+            async (LogoutUserCommandHandler handler, HttpContext http, CancellationToken ct) =>
+            {
+                var result = await handler.Handle(new LogoutUserCommand(http.GetRefreshToken()), ct);
+                http.DeleteAuthCookies();
+                return result.ToHttpResult();
+            }).AllowAnonymous();
 }

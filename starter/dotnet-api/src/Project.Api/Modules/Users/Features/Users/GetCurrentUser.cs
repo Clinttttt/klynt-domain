@@ -9,7 +9,7 @@ namespace Project.Api.Modules.Users.Features.Users;
 
 internal sealed record UserResponse(Guid Id, string Username, string Role);
 
-internal sealed class GetCurrentUserHandler(AppDbContext db, CurrentUser currentUser)
+internal sealed class GetCurrentUserQueryHandler(AppDbContext db, CurrentUser currentUser)
 {
     public async Task<Result<UserResponse>> Handle(CancellationToken ct)
     {
@@ -25,6 +25,6 @@ internal sealed class GetCurrentUserHandler(AppDbContext db, CurrentUser current
 internal sealed class GetCurrentUserEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/api/users/me", async (GetCurrentUserHandler handler, CancellationToken ct) =>
+        app.MapGet("/api/users/me", async (GetCurrentUserQueryHandler handler, CancellationToken ct) =>
             (await handler.Handle(ct)).ToHttpResult());
 }

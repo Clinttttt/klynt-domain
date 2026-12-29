@@ -21,4 +21,4 @@ The HTTP contract between an API and its clients: paths, JSON, lists, IDs, versi
 | Not found | 404 |
 | Duplicate, stale version, wrong state | 409 |
 
-Errors are ProblemDetails with a stable `code` extension (`Orders.AlreadyCancelled`). Clients branch on `code` and `status`, never on `detail` text. `templates/dotnet/ResultHttp.example.cs` maps results onto these statuses.
+Errors are ProblemDetails with a stable `code` extension (`Orders.AlreadyCancelled`). Clients branch on `code` and `status`, never on `detail` text. `templates/dotnet/ApiResults.example.cs` maps results onto these statuses.

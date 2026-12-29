@@ -32,7 +32,7 @@ function Stop-All {
         Get-Process -Id $ids -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process
     }
     foreach ($container in (Read-State 'container'), (Read-State 'dashboard')) {
-        if ($container -and (docker ps -aq --no-trunc --filter "id=$container")) { Run { docker rm -f $container } | Out-Null }
+        if ($container -and (docker ps -aq --no-trunc --filter "id=$container")) { Run { docker rm -fv $container } | Out-Null }   # -v: the database keeps its rows in a volume of its own
     }
     if (Test-Path -LiteralPath $state) { Remove-Item -LiteralPath $state -Recurse -Force }
 }

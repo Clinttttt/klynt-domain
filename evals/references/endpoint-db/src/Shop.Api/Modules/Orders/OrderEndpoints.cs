@@ -1,7 +1,9 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Shop.Api.Common;
 using Shop.Api.Common.Auth;
 using Shop.Api.Common.Database;
+using Shop.Api.Common.Domain;
 using Shop.Api.Common.Web;
 using Shop.Api.Modules.Orders.Domain.Orders;
 
@@ -22,13 +24,15 @@ internal sealed class OrderEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/orders", async (PlaceOrderRequest request, AppDbContext db, CurrentUser user, CancellationToken ct) =>
+        app.MapPost("/api/orders", async (PlaceOrderRequest request, IValidator<PlaceOrderRequest> validator, AppDbContext db, CurrentUser user, CancellationToken ct) =>
         {
+            if (await validator.ValidateToErrorAsync(request, ct) is Error validationError) return new ApiProblem(validationError);
+
             var order = new Order { CustomerId = user.Id, Reference = request.Reference, Quantity = request.Quantity };
             db.Orders.Add(order);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/orders/{order.Id}", new { id = order.Id });
-        }).AddEndpointFilter<ValidationFilter<PlaceOrderRequest>>();
+        });
 
         app.MapGet("/api/orders/{id:guid}", async (Guid id, AppDbContext db, CurrentUser user, CancellationToken ct) =>
         {
@@ -53,8 +57,10 @@ internal sealed class OrderEndpoints : IEndpoint
             return Results.NoContent();
         });
 
-        app.MapPost("/api/orders/{id:guid}/quantity", async (Guid id, ChangeQuantityRequest request, AppDbContext db, CurrentUser user, CancellationToken ct) =>
+        app.MapPost("/api/orders/{id:guid}/quantity", async (Guid id, ChangeQuantityRequest request, IValidator<ChangeQuantityRequest> validator, AppDbContext db, CurrentUser user, CancellationToken ct) =>
         {
+            if (await validator.ValidateToErrorAsync(request, ct) is Error validationError) return new ApiProblem(validationError);
+
             var order = await db.Orders.SingleOrDefaultAsync(o => o.Id == id && o.CustomerId == user.Id, ct);
             if (order is null) return NotFound(id);
 
@@ -64,7 +70,7 @@ internal sealed class OrderEndpoints : IEndpoint
             order.Quantity = request.Quantity;
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
-        }).AddEndpointFilter<ValidationFilter<ChangeQuantityRequest>>();
+        });
     }
 
     private static IResult NotFound(Guid id) =>

@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Shop.Api.Common;
 using Shop.Api.Common.Auth;
 using Shop.Api.Common.Database;
 using Shop.Api.Common.Domain;
@@ -14,10 +15,12 @@ internal sealed class Validator : AbstractValidator<Body>
     public Validator() => RuleFor(body => body.Quantity).InclusiveBetween(1, 100);
 }
 
-internal sealed class Handler(AppDbContext db, CurrentUser user)
+internal sealed class Handler(AppDbContext db, CurrentUser user, IValidator<Body> validator)
 {
     public async Task<Result> Handle(Guid orderId, int quantity, CancellationToken ct)
     {
+        if (await validator.ValidateToErrorAsync(new Body(quantity), ct) is Error validationError) return validationError;
+
         var order = await db.Orders.SingleOrDefaultAsync(o => o.Id == orderId && o.CustomerId == user.Id, ct);
         if (order is null) return new Error("Orders.NotFound", $"Order {orderId} was not found.", ErrorType.NotFound);
 
@@ -34,6 +37,5 @@ internal sealed class Endpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapPost("/api/orders/{id:guid}/quantity",
-                async (Guid id, Body body, Handler handler, CancellationToken ct) => (await handler.Handle(id, body.Quantity, ct)).ToHttpResult())
-           .AddEndpointFilter<ValidationFilter<Body>>();
+                async (Guid id, Body body, Handler handler, CancellationToken ct) => (await handler.Handle(id, body.Quantity, ct)).ToHttpResult());
 }

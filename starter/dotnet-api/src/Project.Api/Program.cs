@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Project.Api.Common;
 using Project.Api.Common.Auth;
+using Project.Api.Common.Web;
 using Project.Api.Modules.Orders;
 using Project.Api.Modules.Users;
 
@@ -13,6 +14,7 @@ builder.Services
 
 var app = builder.Build();
 
+app.UseTrustedProxyForwarding();
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
     StatusCodeSelector = exception => exception is BadHttpRequestException badRequest

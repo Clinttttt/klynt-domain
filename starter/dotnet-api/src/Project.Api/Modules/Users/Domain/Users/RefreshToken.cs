@@ -4,7 +4,7 @@ using Project.Api.Common.Domain;
 
 namespace Project.Api.Modules.Users.Domain.Users;
 
-internal sealed class RefreshToken : BaseEntity
+internal sealed class RefreshToken : Entity
 {
     private RefreshToken() { }
 

@@ -14,6 +14,7 @@ internal static class CommonServices
             .AddWeb()
             .AddDatabase(configuration)
             .AddJwtAuthentication(configuration)
+            .AddTrustedProxyForwarding(configuration)
             .AddRateLimiting(configuration)
             .AddTelemetry(configuration);
 

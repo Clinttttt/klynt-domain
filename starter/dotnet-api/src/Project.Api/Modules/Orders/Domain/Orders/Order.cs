@@ -4,7 +4,7 @@ namespace Project.Api.Modules.Orders.Domain.Orders;
 
 internal enum OrderStatus { Placed, Cancelled }
 
-internal sealed class Order : BaseEntity
+internal sealed class Order : Entity
 {
     private Order() { }
 

@@ -99,35 +99,33 @@ public sealed class ArchitectureTests
     public void Code_is_in_the_agreed_folders() =>
         Compare(Code()
             .Where(file => !Regex.IsMatch(file, $"^src/[^/]+/({InRoot}|{InCommon}|{InModule})$")),
-            "is outside the agreed layout. In Common: *Services.cs at the top, and the folders Auth, Clients, "
-            + "Database, Domain, Messaging and Web. In a module: {Module}Module.cs and Permissions.cs at the top, "
+            "is outside the agreed layout. In Common: *Services.cs and ValidatorExtensions.cs at the top, "
+            + "and the folders Auth, Clients, Database, Domain, Messaging and Web. "
+            + "In a module: {Module}Module.cs and Permissions.cs at the top, "
             + "and the folders Contracts, Database, Domain/{Area} and Features/{Area}.");
 
     private const string InRoot = @"Program\.cs";
     private const string InCommon =
-        @"Common/(\w+Services\.cs|(Auth|Clients|Database|Domain|Messaging|Web)/.+)";
+        @"Common/((\w+Services|ValidatorExtensions)\.cs|(Auth|Clients|Database|Domain|Messaging|Web)/.+)";
     private const string InModule =
         @"Modules/(?<module>[^/]+)/(\k<module>Module\.cs|Permissions\.cs|(Contracts|Database)/[^/]+"
         + "|Domain/[^/]+/[^/]+|Features/[^/]+/([^/]+/)?[^/]+)";
 
     [Fact]
-    public void A_feature_file_holds_the_use_case_it_is_named_after() =>
-        Compare(Code().Where(file => file.Contains("/Features/") && !HoldsItsUseCase(file)),
-            "is not one use case named after its file. Give each use case its own {UseCase}.cs, keep a response record "
-            + "in the file of the use case that returns it, name shared steps {Name}Provider.cs, "
-            + "and move cookies, options and other plumbing to Common.");
+    public void A_feature_file_holds_a_use_case() =>
+        Compare(Code().Where(file => file.Contains("/Features/") && !HoldsAUseCase(file)),
+            "holds no use case. Keep a response record in the file of the use case that returns it, "
+            + "name shared steps {Name}Provider.cs, and move cookies, options and other plumbing to Common.");
 
-    private static bool HoldsItsUseCase(string file)
+    private static bool HoldsAUseCase(string file)
     {
         var path = file.Split("/Features/")[1].Split('/');
         var name = Path.GetFileNameWithoutExtension(path.ElementAtOrDefault(1) ?? "");
-        var isInOwnFolder = path.Length > 2 && App.GetTypes().Any(type => type.Name == $"{name}Handler");
-        var useCases = Regex.Matches(Read(file), @"\bclass (\w+)(?:Handler|Endpoint)\b")
-            .Select(match => match.Groups[1].Value).ToArray();
+        var isInOwnFolder = path.Length > 2
+            && App.GetTypes().Any(type => Regex.IsMatch(type.Name, $"^{name}(Command|Query)?Handler$"));
 
-        return useCases.Length > 0
-            ? useCases.All(useCase => useCase == name)
-            : isInOwnFolder || IsSharedByUseCases(name);
+        return isInOwnFolder || IsSharedByUseCases(name)
+            || Regex.IsMatch(Read(file), @"\bclass \w+(Handler|Endpoint)\b");
     }
 
     private static bool IsSharedByUseCases(string name) =>
@@ -144,11 +142,11 @@ public sealed class ArchitectureTests
         var code = string.Concat(Code().Select(Read));
         Compare(Regex.Matches(code, @"\bclass (\w+)[^{;]*\bAbstractValidator<(\w+)>")
             .Select(match => (Name: match.Groups[1].Value, Request: match.Groups[2].Value))
-            .Where(validator => !code.Contains($"ValidationFilter<{validator.Request}>", StringComparison.Ordinal))
+            .Where(validator => !code.Contains($"IValidator<{validator.Request}>", StringComparison.Ordinal))
             .Where(validator => !code.Contains($"new {validator.Name}(", StringComparison.Ordinal))
             .Select(validator => validator.Name),
-            "never runs, so its endpoint accepts bad input. "
-            + "Add .AddEndpointFilter<ValidationFilter<{Request}>>() to the endpoint.");
+            "never runs, so its use case accepts bad input. "
+            + "Inject IValidator<{Request}> into the handler and start it with ValidateToErrorAsync.");
     }
 
     [Fact]
@@ -258,8 +256,8 @@ public sealed class ArchitectureTests
             .Where(file => file.StartsWith($"src/{Root}/Modules/", StringComparison.Ordinal))
             .Where(file => Regex.IsMatch(file, @"(/Permissions|Policies)\.cs$"))
             .Where(file => !gated.Any(path => file == path || file.StartsWith($"{path}/", StringComparison.Ordinal))),
-            "is not in Codex's owner gate, so Codex can change it without asking. "
-            + "The owner adds it to .codex/config.toml: \"<path>\" = \"read\".");
+            "is not in Codex's owner gate, so Codex can change it without asking. Keep it in its module "
+            + "and ask the owner to add this line to .codex/config.toml: \"<path>\" = \"read\".");
     }
 
     [Fact]

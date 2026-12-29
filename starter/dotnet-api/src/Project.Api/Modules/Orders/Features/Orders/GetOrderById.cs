@@ -12,7 +12,7 @@ internal sealed record GetOrderByIdQuery(Guid OrderId);
 internal sealed record OrderResponse(
     Guid Id, string Reference, int Quantity, string Status, DateTimeOffset? CancelledAt);
 
-internal sealed class GetOrderByIdHandler(AppDbContext db, CurrentUser user)
+internal sealed class GetOrderByIdQueryHandler(AppDbContext db, CurrentUser user)
 {
     public async Task<Result<OrderResponse>> Handle(GetOrderByIdQuery query, CancellationToken ct)
     {
@@ -29,6 +29,6 @@ internal sealed class GetOrderByIdEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapGet("/api/orders/{id:guid}",
-            async (Guid id, GetOrderByIdHandler handler, CancellationToken ct) =>
+            async (Guid id, GetOrderByIdQueryHandler handler, CancellationToken ct) =>
                 (await handler.Handle(new GetOrderByIdQuery(id), ct)).ToHttpResult());
 }
