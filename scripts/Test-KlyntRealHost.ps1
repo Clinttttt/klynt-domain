@@ -40,8 +40,9 @@ try {
     $tunnel = Start-Process cloudflared -ArgumentList 'tunnel', '--no-autoupdate', '--url', $local -RedirectStandardError $log -RedirectStandardOutput "$log.out" -PassThru
     $public = ''
     for ($i = 0; $i -lt 60 -and -not $public; $i++) { Start-Sleep -Seconds 1; if (Test-Path -LiteralPath $log) { $public = [regex]::Match([IO.File]::ReadAllText($log), 'https://[a-z0-9-]+\.trycloudflare\.com').Value } }
-    for ($i = 0; $i -lt 90 -and $public -and (Request $public GET 'health/ready') -ne '200'; $i++) { Start-Sleep -Seconds 1 }   # the new name takes a while to resolve
-    Check "the API answers from the internet over HTTPS, through the tunnel ($public)" ($public -and (Request $public GET 'health/ready') -eq '200') (Get-Content -Raw -LiteralPath $log)
+    for ($i = 0; $i -lt 300 -and $public -and (Request $public GET 'health/ready') -ne '200'; $i++) { Start-Sleep -Seconds 1 }   # a lookup made before the name exists is remembered as "not found" for a minute, by more than one resolver
+    $answer = & { $ErrorActionPreference = 'Continue'; "$(& curl -sS -o $body -w '%{http_code}' "$public/health/ready" 2>&1)" }
+    Check "the API answers from the internet over HTTPS, through the tunnel ($public)" ($public -and $answer -eq '200') ("last answer: $answer", (Get-Content -Raw -LiteralPath $log))
     if ($failed) { throw 'The API is not reachable from the internet.' }
 
     $password = -join (1..18 | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) })
@@ -53,7 +54,7 @@ try {
     $steps += Request $public GET "api/orders/$id"
     Check 'over HTTPS through the proxy, a person registers, signs in, places an order and reads it (cookie and CSRF header intact)' ("$steps" -eq '201 204 201 200') "$steps"
 
-    # 30 sign-in attempts a minute per address. A new username each time, so the lockout after 5 failures per username never answers first.
+    # 30 sign-in attempts a minute per address, whatever the username.
     Remove-Item -LiteralPath $cookies
     $codes = @(); for ($i = 1; $i -le 70 -and $codes[-1] -ne '429'; $i++) { $codes += Login $public "nobody_$i" }
     $server = Login $local 'nobody_on_server'   # cloudflared and this request reach the API from the same address
