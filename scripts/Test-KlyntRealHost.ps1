@@ -40,7 +40,7 @@ try {
     $tunnel = Start-Process cloudflared -ArgumentList 'tunnel', '--no-autoupdate', '--url', $local -RedirectStandardError $log -RedirectStandardOutput "$log.out" -PassThru
     $public = ''
     for ($i = 0; $i -lt 60 -and -not $public; $i++) { Start-Sleep -Seconds 1; if (Test-Path -LiteralPath $log) { $public = [regex]::Match([IO.File]::ReadAllText($log), 'https://[a-z0-9.-]+\.trycloudflare\.com').Value } }
-    for ($i = 0; $i -lt 300 -and $public -and (Request $public GET 'health/ready') -ne '200'; $i++) { Start-Sleep -Seconds 1 }   # a lookup made before the name exists is remembered as "not found" for a minute, by more than one resolver
+    for ($i = 0; $i -lt 1200 -and $public -and (Request $public GET 'health/ready') -ne '200'; $i++) { Start-Sleep -Seconds 1 }   # Cloudflare can publish a new name many minutes late (cloudflared issue 1835); a new tunnel would start that wait again
     $answer = & { $ErrorActionPreference = 'Continue'; "$(& curl -sS -o $body -w '%{http_code}' "$public/health/ready" 2>&1)" }
     Check "the API answers from the internet over HTTPS, through the tunnel ($public)" ($public -and $answer -eq '200') ("last answer: $answer", (Get-Content -Raw -LiteralPath $log))
     if ($failed) { throw 'The API is not reachable from the internet.' }
