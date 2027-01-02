@@ -36,50 +36,53 @@ House choices and pitfalls that differ from what a model writes by default. Read
 
 ### Counters
 
-Stock, seats, a balance: the database changes the number, in one statement. Loading the row and saving it back answers 409 to the second of two buyers while stock is left, because each sale changes the row's concurrency token.
+Stock, seats, a balance: lock the rows, then let the entity do the arithmetic. Without the lock, the second of two buyers gets 409 while stock is left, because each sale changes the row's concurrency token.
+
+The module's `Database/` holds the one line of SQL. EF Core needs `xmin` named when it is the concurrency token, and the order of the ids keeps two orders for the same products from a deadlock:
 
 ```csharp
-internal sealed class ProductStockProvider(CatalogDbContext db) : IProductStock
+internal static class StockItemLock
 {
-    public async Task<bool> TakeAsync(Guid productId, int quantity, CancellationToken ct) =>
-        await db.Products
-            .Where(p => p.Id == productId && p.Stock >= quantity)
-            .ExecuteUpdateAsync(set => set.SetProperty(p => p.Stock, p => p.Stock - quantity), ct) == 1;
-}
-```
-
-The use case takes the stock and saves the order in one transaction, so an order that fails takes nothing:
-
-```csharp
-internal sealed class PlaceOrderCommandHandler(OrdersDbContext db, CurrentUser user, IProductStock stock)
-{
-    public async Task<Result<PlaceOrderResponse>> Handle(PlaceOrderCommand command, CancellationToken ct)
+    public static Task<List<StockItem>> LockAsync(
+        this DbSet<StockItem> stockItems, IEnumerable<Guid> productIds, CancellationToken cancellationToken)
     {
-        var order = Order.Place(user.Id, command.Items);
-        return await db.Database.CreateExecutionStrategy().ExecuteAsync<Result<PlaceOrderResponse>>(async () =>
-        {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            foreach (var item in command.Items.OrderBy(item => item.ProductId))
-            {
-                if (!await stock.TakeAsync(item.ProductId, item.Quantity, ct))
-                    return OrderErrors.OutOfStock(item.ProductId);
-            }
-
-            db.Orders.Add(order);
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-            return new PlaceOrderResponse(order.Id);
-        });
+        Guid[] ids = productIds.ToArray();
+        return stockItems
+            .FromSql($"""
+                SELECT *, xmin FROM inventory.stock_items
+                WHERE product_id = ANY({ids}) ORDER BY id FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
     }
 }
 ```
 
-- After a lost connection the execution strategy repeats the whole block. Clear the change tracker first and load what you change inside the block, or the repeat saves nothing.
-- Take items in id order, or two orders for the same products can deadlock.
-- Putting stock back (a cancelled order, a delivery) is the same statement with `+`, in the transaction that saves the reason.
-- A check constraint, `stock >= 0`, covers code that forgets the condition.
-- Test it with 20 orders at once for the last 10 pieces: 10 succeed, 10 get 409, and the stock is 0.
+The use case locks, calls the entity and saves, in one transaction:
+
+```csharp
+private async Task<Result> RestockAsync(RestockItemCommand command, CancellationToken cancellationToken)
+{
+    List<StockItem> stockItems = await db.StockItems.LockAsync([command.ProductId], cancellationToken);
+    StockItem? stockItem = stockItems.SingleOrDefault();
+    if (stockItem is null)
+    {
+        return StockItemErrors.NotFound(command.ProductId);
+    }
+
+    Result restocked = stockItem.Restock(command.Quantity);
+    if (restocked.IsSuccess)
+    {
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    return restocked;
+}
+```
+
+- `Handle` calls it with `db.InTransactionAsync(() => RestockAsync(command, cancellationToken), cancellationToken)`. After a lost connection the whole block runs again, so load what you change inside it.
+- A check constraint, `quantity_reserved BETWEEN 0 AND quantity_on_hand`, covers code that forgets the rule.
+- A command that must not happen twice, such as an order or a payment, takes a `RequestId` from the client with a unique index: the same request again returns the first result. `PlaceOrder` in the starter's example does this.
+- Test it with 20 orders at once for the last 10 pieces: 10 succeed, 10 are refused, and nothing is left.
 
 ## Dependency injection
 

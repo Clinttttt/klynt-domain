@@ -1,7 +1,8 @@
 # Creates every module that .klynt/modules.md lists and the project does not have yet. New-KlyntApi.ps1 runs it for a new project;
 # after the owner approved a new line in the list, run it from the project folder:
 #   & "<KLYNT_ROOT>\starter\Add-KlyntModule.ps1"
-# A module starts as its folder, database context, schema, and two lines in Program.cs. Existing modules are left alone.
+# A module starts as its folder, database context, schema, and two lines in Program.cs. Existing modules are left alone, except that one
+# the list now gives an event or later work gets the event tables in its context. The event code itself (starter/events) arrives with the first such module.
 [CmdletBinding()]
 param([string]$Path = (Get-Location).Path, [switch]$CheckOnly)   # -CheckOnly reads the list and changes nothing
 $ErrorActionPreference = 'Stop'
@@ -40,9 +41,34 @@ $program = Get-ChildItem -Path (Join-Path $Path 'src\*\Program.cs') | Select-Obj
 if (-not $program) { throw "No src\*\Program.cs in $Path. Run this in a project made by New-KlyntApi.ps1." }
 $api = $program.Directory.Name; $common = ($api -replace '\.Api$', '') + '.Common'
 $codex = Join-Path $Path '.codex\config.toml'
+
+# Event code comes with the first module that tells, listens or works later, and with no other project.
+$withEvents = @($modules | Where-Object { $_.Tells -or $_.ListensTo -or (Get-Names $_.Later) } | ForEach-Object { $_.Name })
+$source = Join-Path $PSScriptRoot 'events'
+if ($withEvents -and -not (Test-Path -LiteralPath (Join-Path $Path "src\$common\Events"))) {
+    Get-ChildItem -LiteralPath $source -Recurse -File | ForEach-Object {
+        $target = Join-Path $Path ($_.FullName.Substring($source.Length + 1) -replace 'Project\.(?=(Common|IntegrationTests)\b)', ($common -replace 'Common$', ''))
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+        [IO.File]::WriteAllText($target, ([IO.File]::ReadAllText($_.FullName) -replace '(?<![\w.])Project\.(?=(Common|IntegrationTests)\b)', ($common -replace 'Common$', '')), $utf8)
+    }
+    $text = [IO.File]::ReadAllText($program.FullName)
+    $text = ([regex]'(?m)^builder\.Services\.AddUsersModule\(\);$').Replace($text, "builder.Services.AddEvents(typeof(Program).Assembly);`nbuilder.Services.AddUsersModule();", 1)
+    $text = $text.Replace("using $common.Database;`n", "using $common.Database;`nusing $common.Events;`n")
+    if ($text -notmatch 'AddEvents' -or $text -notmatch "using $([regex]::Escape($common))\.Events;") { throw "Program.cs has changed too much to add the events to it. Add by hand: using $common.Events; and, before the modules, builder.Services.AddEvents(typeof(Program).Assembly);" }
+    [IO.File]::WriteAllText($program.FullName, $text, $utf8)
+    Write-Output "Added the event code: src/$common/Events, and its line in Program.cs. Read Klynt's docs/architecture/backend/dotnet-events.md before the first event."
+}
 foreach ($module in $modules) {
     $name = $module.Name; $folder = Join-Path $program.DirectoryName "Modules\$name"
-    if (Test-Path -LiteralPath $folder) { continue }
+    $events = $withEvents -ccontains $name
+    if (Test-Path -LiteralPath $folder) {
+        $context = Join-Path $folder "Database\${name}DbContext.cs"; $text = [IO.File]::ReadAllText($context)
+        if ($events -and $text -match ': ModuleDbContext\(') {
+            [IO.File]::WriteAllText($context, $text.Replace(': ModuleDbContext(', ': EventDbContext(').Replace("using $common.Database;", "using $common.Events;"), $utf8)
+            Write-Output "$name now has the event tables in its context. Add their migration: dotnet ef migrations add Events --project src/$api --context ${name}DbContext --output-dir Modules/$name/Database/Migrations"
+        }
+        continue
+    }
     $schema = ($name -creplace '(?<=[a-z0-9])(?=[A-Z])', '_').ToLowerInvariant()
     $files = [ordered]@{
         "${name}Module.cs" = @"
@@ -65,12 +91,12 @@ internal static class ${name}Module
 "@
         "Database\${name}DbContext.cs" = @"
 using Microsoft.EntityFrameworkCore;
-using $common.Database;
+using $common.$(if ($events) { 'Events' } else { 'Database' });
 
 namespace $api.Modules.$name.Database;
 
 internal sealed class ${name}DbContext(DbContextOptions<${name}DbContext> options)
-    : ModuleDbContext(options, Schemas.$name);
+    : $(if ($events) { 'EventDbContext' } else { 'ModuleDbContext' })(options, Schemas.$name);
 "@
         'Database\Schemas.cs' = @"
 namespace $api.Modules.$name.Database;

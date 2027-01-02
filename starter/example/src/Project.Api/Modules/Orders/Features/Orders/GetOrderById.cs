@@ -10,7 +10,9 @@ namespace Project.Api.Modules.Orders.Features.Orders;
 internal sealed record GetOrderByIdQuery(Guid OrderId);
 
 internal sealed record OrderResponse(
-    Guid Id, string Reference, int Quantity, string Status, DateTimeOffset? CancelledAt);
+    Guid Id, string Status, decimal Total, DateTimeOffset PlacedAt, IReadOnlyList<OrderLineResponse> Lines);
+
+internal sealed record OrderLineResponse(Guid ProductId, string ProductName, decimal UnitPrice, int Quantity);
 
 internal sealed class GetOrderByIdQueryHandler(OrdersDbContext db, CurrentUser currentUser)
 {
@@ -18,7 +20,13 @@ internal sealed class GetOrderByIdQueryHandler(OrdersDbContext db, CurrentUser c
     {
         OrderResponse? order = await db.Orders.AsNoTracking()
             .Where(o => o.Id == query.OrderId && o.CustomerId == currentUser.Id)
-            .Select(o => new OrderResponse(o.Id, o.Reference, o.Quantity, o.Status.ToString(), o.CancelledAt))
+            .Select(o => new OrderResponse(
+                o.Id,
+                o.Status.ToString(),
+                o.Total,
+                o.PlacedAt,
+                o.Lines.Select(line =>
+                    new OrderLineResponse(line.ProductId, line.ProductName, line.UnitPrice, line.Quantity)).ToList()))
             .SingleOrDefaultAsync(cancellationToken);
 
         return order is null ? OrderErrors.NotFound(query.OrderId) : order;

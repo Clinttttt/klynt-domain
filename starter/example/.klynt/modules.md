@@ -5,4 +5,6 @@ A module is a business area with its own data and its own decisions. The owner a
 | Module | Owns (tables) | Must never go wrong | Tells others | Listens to | Later work |
 | --- | --- | --- | --- | --- | --- |
 | Users | users, refresh_tokens | nobody signs in as someone else | - | - | - |
-| Orders | orders | nobody sees or cancels another person's order | - | - | - |
+| Catalog | products | a product has one price, above zero | ProductCreated | - | - |
+| Inventory | stock_items, stock_reservations, stock_reservation_lines | no more is reserved than there is, and an order reserves once | OrderStockReserved, OrderStockRejected | ProductCreated, OrderPlaced, OrderCancelled | - |
+| Orders | orders, order_lines | a request places one order, and only its customer sees it | OrderPlaced, OrderCancelled | OrderStockReserved, OrderStockRejected | cancel an order that waits longer than 15 minutes for its stock |

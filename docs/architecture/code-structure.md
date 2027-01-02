@@ -15,11 +15,11 @@ In any stack:
 | Interface | a second implementation exists, or an external system needs a test fake | the concrete class |
 | Shared helper, component or base class | its callers depend on the same rule, so one change must reach all of them | the copies: two limits that are both 100 for different reasons stay two |
 | Domain service | a rule spans several entities and belongs to none | a method on the entity |
-| Domain events | a side effect must reach another feature without a direct reference | a direct call in the handler |
+| Domain events | another module must act on what happened, or a side effect must be tried again when it fails | a method on the entity |
 | Caching | a read is measured hot and every invalidating write is known | none |
 | Separate projects (Clean Architecture) | two of: boundaries already eroded once with several developers; real invariants worth compiler protection; a second host reuses the application layer; an external requirement for visible layers | one project plus architecture tests |
 | A project per module, a second service | see [Architecture](system-design.md#topology) | module folders in one project |
-| Outbox and inbox ([Integration patterns](patterns/integration.md)) | work after the save can fail on its own and must not be lost or done twice: an email, a payment, a later step in another module | a direct call through `Contracts`, in the same transaction |
+| Outbox and inbox ([Integration patterns](patterns/integration.md); .NET: [events](backend/dotnet-events.md)) | work after the save can fail on its own and must not be lost or done twice: an email, a payment, a later step in another module | one transaction in one module; `Contracts` only to read |
 | Message broker (RabbitMQ) | a second deployed service needs the events, or the outbox table is measured as the limit | the outbox table |
 | API gateway | a second service exists | none |
 

@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Project.Api.Modules.Orders.Contracts;
 using Project.Api.Modules.Orders.Database;
 using Project.Api.Modules.Orders.Domain.Orders;
 using Project.Common.Auth;
 using Project.Common.Domain;
+using Project.Common.Events;
 using Project.Common.Web;
 
 namespace Project.Api.Modules.Orders.Features.Orders;
@@ -29,6 +31,14 @@ internal sealed class CancelOrderCommandHandler(OrdersDbContext db, CurrentUser 
         await db.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
+}
+
+internal sealed class OrderCancelledDomainEventHandler(IEventBus eventBus)
+    : IDomainEventHandler<OrderCancelledDomainEvent>
+{
+    public Task Handle(OrderCancelledDomainEvent domainEvent, CancellationToken cancellationToken) =>
+        eventBus.PublishAsync(
+            new OrderCancelledIntegrationEvent(domainEvent.Id, domainEvent.OrderId), cancellationToken);
 }
 
 internal sealed class CancelOrderEndpoint : IEndpoint

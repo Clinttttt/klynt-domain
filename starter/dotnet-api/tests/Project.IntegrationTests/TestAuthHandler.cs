@@ -13,6 +13,7 @@ public sealed class TestAuthHandler(
 {
     public const string SchemeName = "Test";
     public const string UserHeader = "X-Test-User";
+    public const string RoleHeader = "X-Test-Role";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -21,7 +22,8 @@ public sealed class TestAuthHandler(
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        ClaimsIdentity identity = new([new Claim("sub", userId.ToString())], SchemeName);
+        Claim[] claims = [new("sub", userId.ToString()), new("role", Request.Headers[RoleHeader].ToString())];
+        ClaimsIdentity identity = new(claims, SchemeName, "name", "role");
         AuthenticationTicket ticket = new(new ClaimsPrincipal(identity), SchemeName);
         return Task.FromResult(AuthenticateResult.Success(ticket));
     }

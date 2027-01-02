@@ -15,12 +15,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     private readonly PostgreSqlContainer database = new PostgreSqlBuilder("postgres:18-alpine").Build();
 
-    public HttpClient ClientFor(Guid? userId)
+    public HttpClient ClientFor(Guid? userId, string role = "")
     {
         HttpClient client = CreateClient();
         if (userId is { } id)
         {
             client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, id.ToString());
+            client.DefaultRequestHeaders.Add(TestAuthHandler.RoleHeader, role);
         }
 
         return client;
@@ -36,7 +37,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await Services.ApplyModuleMigrationsAsync();
     }
 
-    Task IAsyncLifetime.DisposeAsync() => database.DisposeAsync().AsTask();
+    async Task IAsyncLifetime.DisposeAsync()
+    {
+        await base.DisposeAsync();
+        await database.DisposeAsync();
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

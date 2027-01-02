@@ -24,7 +24,8 @@ Place new code by this table before the first edit. In an existing project, keep
 - Error codes live in one catalog per entity, next to it: `OrderErrors.NotFound(id)`, `OrderErrors.AlreadyCancelled`.
 - Input rules live in the use case's FluentValidation validator and check shape: required, length, format, range. The handler starts with `ValidateToErrorAsync`, or `ValidationBehavior` runs them (mediator); each field stops at its first error. A list also needs `RuleForEach(c => c.Items).NotNull()`. Business rules stay in the entity, uniqueness in the database.
 - Reads use `AsNoTracking()` and project straight into the response record. A list that can grow returns `PagedList<T>`: `query.OrderBy(...).Select(...).ToPagedListAsync(page, pageSize, cancellationToken)`, 25 rows a page and 100 at most.
-- A number that many requests change at once (stock, seats, a balance) changes in one conditional `UPDATE`. Loading and saving it answers 409 to a buyer while stock is left. Code: [Counters](../../stacks/backend/dotnet.md#counters).
+- A number that many requests change at once (stock, seats, a balance): lock the row, then call the entity (`stockItem.Reserve(quantity)`). Loading and saving without the lock answers 409 to a buyer while stock is left. Code: [Counters](../../stacks/backend/dotnet.md#counters).
+- Work in another module happens through an event, never in the same handler: [.NET events](dotnet-events.md).
 - `TimeProvider` for time (`FakeTimeProvider` in tests). `CurrentUser` reads claims; handlers take it as a dependency.
 
 Copy `templates/dotnet/ArchitectureTests.example.cs` into `tests/Project.ArchitectureTests`. It checks this placement, module boundaries and migrations ([Enforcement](../../verification/checks.md)). A failure names the file and the fix, so do not read the tests first.

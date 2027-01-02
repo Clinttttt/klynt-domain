@@ -207,16 +207,17 @@ try {
     if ($plantedNew) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
     Check 'the starter copy skips what its gitignore lists, such as .deploy/' (-not (Test-Path -LiteralPath (Join-Path $root '.deploy')) -and -not (Test-Path -LiteralPath (Join-Path $plain '.deploy'))) (Get-ChildItem -Force $root)
     # The list gets a module later: only that one is created, and Program.cs and Codex's gate know it.
-    Set-ModuleList $plain "| Orders | orders | x | - | - | - |`n| CustomerSupport | tickets | x | - | - | - |`n"
+    [IO.File]::AppendAllText((Join-Path $plain '.klynt\modules.md'), "| CustomerSupport | tickets | x | - | OrderCancelled | - |`n")
     & (Join-Path $PSScriptRoot '..\starter\Add-KlyntModule.ps1') -Path $plain | Out-Null
     $changed = @(& git -C $plain status --porcelain --untracked-files=all | ForEach-Object { $_.Substring(3) }) -join ' '
-    $wired = [IO.File]::ReadAllText((Join-Path $plain 'src\Todo.Api\Program.cs')) -match '(?s)using Todo\.Api\.Modules\.CustomerSupport;\nusing Todo\.Api\.Modules\.Orders;.*AddOrdersModule\(\);\nbuilder\.Services\.AddCustomerSupportModule\(\);.*MapOrdersEndpoints\(\);\napp\.MapCustomerSupportEndpoints\(\);' -and
+    $wired = [IO.File]::ReadAllText((Join-Path $plain 'src\Todo.Api\Program.cs')) -match '(?s)using Todo\.Api\.Modules\.CustomerSupport;\nusing Todo\.Api\.Modules\.Inventory;.*AddOrdersModule\(\);\nbuilder\.Services\.AddCustomerSupportModule\(\);.*MapOrdersEndpoints\(\);\napp\.MapCustomerSupportEndpoints\(\);' -and
         [IO.File]::ReadAllText((Join-Path $plain '.codex\config.toml')).Contains('"src/Todo.Api/Modules/CustomerSupport/Database/Migrations" = "read"')
     Check 'Add-KlyntModule.ps1 creates only the module that is new in the list, and connects it' ($wired -and $changed -eq '.codex/config.toml .klynt/modules.md src/Todo.Api/Program.cs mine.txt src/Todo.Api/Modules/CustomerSupport/CustomerSupportModule.cs src/Todo.Api/Modules/CustomerSupport/Database/CustomerSupportDbContext.cs src/Todo.Api/Modules/CustomerSupport/Database/Schemas.cs') $changed
     Invoke-TestGit $plain checkout -q -- .; Remove-Item -LiteralPath (Join-Path $plain 'src\Todo.Api\Modules\CustomerSupport') -Recurse -Force
     Add-Example $root; Add-Example $plain
     $output = @(& git -C $plain diff --name-only)
-    Check 'the example''s module starts as Add-KlyntModule.ps1 creates it' (($output -join ' ') -eq 'src/Todo.Api/Modules/Orders/Database/OrdersDbContext.cs') $output
+    $grown = 'Catalog/CatalogModule.cs', 'Catalog/Database/CatalogDbContext.cs', 'Inventory/Database/InventoryDbContext.cs', 'Orders/Database/OrdersDbContext.cs', 'Orders/OrdersModule.cs' | ForEach-Object { "src/Todo.Api/Modules/$_" }
+    Check 'the example''s modules start as Add-KlyntModule.ps1 creates them, and add only tables, a contract and a job' (-not (Compare-Object $grown $output)) $output
     Invoke-TestGit $plain add -- src tests; Invoke-TestGit $plain commit -qm Example
     $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load', 'tests\two-servers', '.klynt\incidents.md'
     Check 'without -Delivery: no CI, Dependabot, deploy, load tests, second-server rehearsal or incident log' (-not ($extras | Where-Object { Test-Path -LiteralPath (Join-Path $plain $_) })) $extras
@@ -447,40 +448,40 @@ public sealed class PermissionTests
 
     # test-before.ps1 against the starter's own first commit: one code change and three new tests in one file, each with a known answer.
     $testBefore = Join-Path $plain 'test-before.ps1'
-    $order = Join-Path $plain 'src\Todo.Api\Modules\Orders\Domain\Orders\Order.cs'
-    [IO.File]::WriteAllText($order, [IO.File]::ReadAllText($order).Replace('Reference = reference,', 'Reference = reference.Trim(),').Replace(
-        '    public Result Cancel(', "    public bool IsOpen => Status == OrderStatus.Placed;`n`n    public Result Cancel("))
-    $orderTests = Join-Path $plain 'tests\Todo.UnitTests\Orders\OrderTests.cs'
-    $original = [IO.File]::ReadAllText($orderTests)
-    $placed = "`n    [Fact]`n    public void A_new_order_is_placed() => Assert.Equal(OrderStatus.Placed, Order.Place(Guid.CreateVersion7(), `"A-1`", 1).Status);`n"
-    $others = "`n    [Fact]`n    public void Place_trims_the_reference() => Assert.Equal(`"A-1`", Order.Place(Guid.CreateVersion7(), `" A-1 `", 1).Reference);`n" +
-        "`n    [Fact]`n    public void A_new_order_is_open() => Assert.True(Order.Place(Guid.CreateVersion7(), `"A-1`", 1).IsOpen);`n"
-    $withTests = { param($added) [IO.File]::WriteAllText($orderTests, $original.TrimEnd().TrimEnd('}').TrimEnd() + "`n" + $added + "}`n") }
+    $product = Join-Path $plain 'src\Todo.Api\Modules\Catalog\Domain\Products\Product.cs'
+    [IO.File]::WriteAllText($product, [IO.File]::ReadAllText($product).Replace('Price = price }', 'Price = decimal.Round(price, 2) }').Replace(
+        '    public static Product Create(', "    public bool IsCheap => Price < 1;`n`n    public static Product Create("))
+    $productTests = Join-Path $plain 'tests\Todo.UnitTests\Catalog\ProductTests.cs'
+    $original = [IO.File]::ReadAllText($productTests)
+    $placed = "`n    [Fact]`n    public void A_product_keeps_its_name() => Assert.Equal(`"Pen`", Product.Create(`"Pen`", 1m).Name);`n"
+    $others = "`n    [Fact]`n    public void A_price_has_two_decimals() => Assert.Equal(1.23m, Product.Create(`"Pen`", 1.234m).Price);`n" +
+        "`n    [Fact]`n    public void A_small_price_is_cheap() => Assert.True(Product.Create(`"Pen`", 0.5m).IsCheap);`n"
+    $withTests = { param($added) [IO.File]::WriteAllText($productTests, $original.TrimEnd().TrimEnd('}').TrimEnd() + "`n" + $added + "}`n") }
     & $withTests ($placed + $others)
     $output = & $testBefore; $exit = $LASTEXITCODE
-    Check 'test-before: a test that fails on the old code is RED BEFORE' ("$output" -match 'RED BEFORE\s+OrderTests\.Place_trims_the_reference') $output
-    Check 'test-before: a test that passed already is PASSES BEFORE, a warning next to a red test' ("$output" -match 'PASSES BEFORE\s+OrderTests\.A_new_order_is_placed' -and $exit -eq 0) $output
-    Check 'test-before: a test that needs new code is NO BUILD BEFORE, next to the others in its file' ("$output" -match 'NO BUILD BEFORE\s+OrderTests\.A_new_order_is_open') $output
+    Check 'test-before: a test that fails on the old code is RED BEFORE' ("$output" -match 'RED BEFORE\s+ProductTests\.A_price_has_two_decimals') $output
+    Check 'test-before: a test that passed already is PASSES BEFORE, a warning next to a red test' ("$output" -match 'PASSES BEFORE\s+ProductTests\.A_product_keeps_its_name' -and $exit -eq 0) $output
+    Check 'test-before: a test that needs new code is NO BUILD BEFORE, next to the others in its file' ("$output" -match 'NO BUILD BEFORE\s+ProductTests\.A_small_price_is_cheap') $output
     & $withTests $placed
     $output = & $testBefore
     Check 'test-before: a code change whose only new test passed already fails' ($LASTEXITCODE -eq 1 -and "$output" -match 'NO RED TEST') $output
-    [IO.File]::WriteAllText($orderTests, $original)
+    [IO.File]::WriteAllText($productTests, $original)
     $output = & $testBefore
     Check 'test-before: a code change without a new test fails' ($LASTEXITCODE -eq 1 -and "$output" -match 'NO TEST') $output
     $output = & $testBefore -Refactor
     Check 'test-before: with -Refactor, the same change passes with a warning' ($LASTEXITCODE -eq 0 -and "$output" -match 'NO TEST.*refactor: a warning') $output
     Check 'test-before: the working folder is left as it was' (-not ((& git -C $plain worktree list) -match 'test-before-')) (& git -C $plain worktree list)
-    [IO.File]::WriteAllText($orderTests, ($original -replace '(?ms)^    \[Fact\].*?^    \}\r?\n', ''))
+    [IO.File]::WriteAllText($productTests, ($original -replace '(?ms)^    \[Fact\].*?^    \}\r?\n', ''))
     $output = & $testBefore
-    Check 'test-before: a deleted test method is a REMOVED TEST warning' ("$output" -match 'REMOVED TEST\s+OrderTests\.A_cancelled_order_cannot_be_cancelled_again') $output
-    [IO.File]::WriteAllText($orderTests, $original)
+    Check 'test-before: a deleted test method is a REMOVED TEST warning' ("$output" -match 'REMOVED TEST\s+ProductTests\.A_new_product_is_told') $output
+    [IO.File]::WriteAllText($productTests, $original)
 
     # A migration that renames a column breaks the previous version after a rollback, and a plain index on an existing table blocks
     # its writes while it builds. The architecture tests must name both, and not the concurrent index or the first migration.
     $migrations = Join-Path $plain 'src\Todo.Api\Modules\Orders\Database\Migrations'
     $migrationCases = [ordered]@{
-        '20990101000000_Rename'          = 'migrationBuilder.RenameColumn(name: "reference", schema: "orders", table: "orders", newName: "code")'
-        '20990101000001_PlainIndex'      = 'migrationBuilder.CreateIndex(name: "ix_orders_quantity", schema: "orders", table: "orders", column: "quantity")'
+        '20990101000000_Rename'          = 'migrationBuilder.RenameColumn(name: "total", schema: "orders", table: "orders", newName: "amount")'
+        '20990101000001_PlainIndex'      = 'migrationBuilder.CreateIndex(name: "ix_orders_total", schema: "orders", table: "orders", column: "total")'
         '20990101000002_ConcurrentIndex' = 'migrationBuilder.CreateIndex(name: "ix_orders_status", schema: "orders", table: "orders", column: "status").Annotation("Npgsql:CreatedConcurrently", true)'
     }
     foreach ($id in $migrationCases.Keys) {
@@ -597,7 +598,7 @@ namespace Todo.Api.Modules.Orders.Features.Orders;
 internal sealed class ReadUsersHandler(OrdersDbContext db)
 {
     public IQueryable<string> Names() => db.Database.SqlQuery<string>($"SELECT username FROM users.users");
-    public IQueryable<int> Own() => db.Database.SqlQuery<int>($"SELECT quantity FROM orders.orders");
+    public IQueryable<int> Own() => db.Database.SqlQuery<int>($"SELECT count(*) FROM orders.orders");
 }
 '@
         "$orders/Domain/Orders/Notes.cs"                    = @'
@@ -634,7 +635,7 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
 }
 '@
     }
-    $newFolders = 'Modules\Orders\Helpers', 'Modules\Orders\Contracts', 'Modules\Orders\Features\Orders\ShipOrder', 'Services' | ForEach-Object { Join-Path $plain "src\Todo.Api\$_" }
+    $newFolders = 'Modules\Orders\Helpers', 'Modules\Orders\Features\Orders\ShipOrder', 'Services' | ForEach-Object { Join-Path $plain "src\Todo.Api\$_" }
     New-Item -ItemType Directory -Path $newFolders | Out-Null
     foreach ($file in $misplaced.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $misplaced[$file]) }
     # Every known way to switch a check off that hides a mistake from the build, one of each, next to lines that only look like one.
@@ -703,16 +704,25 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
 
     if (Test-Docker) {
         # A new project with modules that have no table yet, before anyone wrote code in it.
-        Set-ModuleList "$root-new" "| Enrollments | enrollments, classes | a class is never over its seats | - | - | - |`n| CustomerBilling | invoices | a payment counts once | - | - | - |`n"
+        Set-ModuleList "$root-new" "| Enrollments | enrollments, classes | a class is never over its seats | - | - | - |`n| CustomerBilling | invoices | a payment counts once | - | - | - |`n| Library | loans | a book is lent once | - | - | - |`n"
         & $new -Name School -Path "$root-new" | Out-Null
         $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path "$root-new" 'School.slnx') --nologo 2>&1 | ForEach-Object { "$_" } }
-        Check 'a new project passes all its tests before its first use case' ($LASTEXITCODE -eq 0 -and @($output -match '^Passed!').Count -eq 3) ($output | Select-String ': error |Failed|Error Message' -Context 0, 3)
+        $school = { [IO.File]::ReadAllText((Join-Path "$root-new" 'src\School\Program.cs')) -match 'AddEvents'; Test-Path -LiteralPath (Join-Path "$root-new" 'src\School.Common\Events'); [IO.File]::ReadAllText((Join-Path "$root-new" 'src\School\Modules\Enrollments\Database\EnrollmentsDbContext.cs')) -match ': EventDbContext\('; [IO.File]::ReadAllText((Join-Path "$root-new" 'src\School\Modules\Library\Database\LibraryDbContext.cs')) -match ': EventDbContext\(' }
+        Check 'a new project passes all its tests before its first use case, without event code when no module has events' ($LASTEXITCODE -eq 0 -and @($output -match '^Passed!').Count -eq 3 -and "$(& $school)" -eq 'False False False False') ((& $school), ($output | Select-String ': error |Failed|Error Message' -Context 0, 3))
+        Set-ModuleList "$root-new" "| Enrollments | enrollments, classes | a class is never over its seats | EnrollmentConfirmed | - | - |`n| CustomerBilling | invoices | a payment counts once | - | EnrollmentConfirmed | - |`n| Library | loans | a book is lent once | - | - | - |`n"
+        $said = & (Join-Path $PSScriptRoot '..\starter\Add-KlyntModule.ps1') -Path "$root-new"
+        $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path "$root-new" 'School.slnx') --nologo 2>&1 | ForEach-Object { "$_" } }
+        Check 'a project gets the event code when its list gets the first event, only in the modules that have one, and still passes' ($LASTEXITCODE -eq 0 -and @($output -match '^Passed!').Count -eq 3 -and "$(& $school)" -eq 'True True True False' -and "$said" -match 'Enrollments now has the event tables') ($said, (& $school), ($output | Select-String ': error |Failed|Error Message' -Context 0, 3))
+        $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $root 'Todo.Api.slnx') --nologo 2>&1 | ForEach-Object { "$_" } }
+        Check 'the example passes all its tests' ($LASTEXITCODE -eq 0 -and @($output -match '^Passed!').Count -eq 3) ($output | Select-String ': error |Failed|Error Message' -Context 0, 3)
         $output = & $dev start -Dashboard
         Check 'dev.ps1 starts the API' ($LASTEXITCODE -eq 0) $output
-        $output = & $dev send user POST api/orders '{"reference":"A-1","quantity":2}'
-        Check 'dev.ps1 sends a signed-in request and shows its SQL' ("$output" -match '^HTTP/\S+ 201' -and "$output" -match 'INSERT INTO orders') $output
-        $output = & $dev sql 'SELECT reference FROM orders.orders'
-        Check 'dev.ps1 reads the database' ("$output" -match 'A-1') $output
+        $output = & $dev send admin POST api/products '{"name":"Pen","price":2.5}'; $id = [regex]::Match("$output", '"id":"([^"]+)"').Groups[1].Value
+        Check 'dev.ps1 sends a signed-in request and shows its SQL' ("$output" -match '^HTTP/\S+ 201' -and "$output" -match 'INSERT INTO catalog') $output
+        for ($i = 0; $i -lt 20 -and "$restocked" -notmatch '^HTTP/\S+ 204'; $i++) { Start-Sleep 1; $restocked = & $dev send admin POST api/inventory/restock "{`"productId`":`"$id`",`"quantity`":5}" }
+        $ordered = & $dev send user POST api/orders "{`"requestId`":`"$([guid]::NewGuid())`",`"items`":[{`"productId`":`"$id`",`"quantity`":2}]}"
+        for ($i = 0; $i -lt 20 -and "$output" -notmatch 'Confirmed'; $i++) { Start-Sleep 1; $output = & $dev sql 'SELECT status FROM orders.orders' }
+        Check 'dev.ps1 reads the database, where the events between the modules have confirmed the order' ("$ordered" -match '^HTTP/\S+ 201' -and "$output" -match 'Confirmed') ($restocked, $ordered, $output)
         $page = [IO.File]::ReadAllText((Join-Path $root '.dev\dashboard')) | ForEach-Object { 'http://' + (docker port $_ '18888/tcp') }
         for ($i = 0; $i -lt 20 -and "$spans" -notmatch 'INSERT INTO orders'; $i++) { Start-Sleep 1; $spans = curl.exe -s -m 10 "$page/api/telemetry/traces" }   # the API sends them every few seconds
         Check 'dev.ps1 start -Dashboard: the page has the request with its SQL, and no password' ("$spans" -match 'POST /api/orders' -and "$spans" -match 'INSERT INTO orders' -and "$spans" -notmatch 'throwaway-database-only') "$spans".Substring(0, [Math]::Min(2000, "$spans".Length))

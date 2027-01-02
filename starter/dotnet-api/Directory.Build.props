@@ -11,7 +11,7 @@
   </ItemGroup>
 
   <!-- Klynt's lint. In the project's C#: no comment (KLYNT001). In a module's Features/{Area}/{UseCase}.cs: one route (KLYNT002), classes
-       named after the file (KLYNT003), and an address that names the module or the area (KLYNT004). Generated code is left out. -->
+       named after the file or the event it handles (KLYNT003), and an address that names the module or the area (KLYNT004). Generated code is left out. -->
   <UsingTask TaskName="KlyntLint" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
@@ -49,7 +49,8 @@
                     + "and handler. A shared rule goes in the entity, shared steps in a {Name}Provider.cs.");
 
             foreach (Match type in Regex.Matches(code, @"(?m)^((public|internal|file|static|abstract|sealed|partial)\s+)*class\s+(?<name>\w+)"))
-                if (!type.Groups["name"].Value.StartsWith(useCase, StringComparison.Ordinal))
+                if (!type.Groups["name"].Value.StartsWith(useCase, StringComparison.Ordinal)
+                    && !Regex.IsMatch(type.Groups["name"].Value, "(Domain|Integration)EventHandler$"))
                     refuse("KLYNT003", type,
                         type.Groups["name"].Value + " is not named after its file, so nobody finds it. Name it " + useCase
                         + "..., or move it: another use case, shared steps ({Name}Provider.cs) and the class behind a "

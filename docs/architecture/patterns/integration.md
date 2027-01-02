@@ -24,7 +24,7 @@ Correctness rules for work that crosses a process, a transaction or time. Defaul
 
 ## Transactional outbox
 
-Use when an event must not be lost after its state change commits.
+Use when an event must not be lost after its state change commits. The .NET starter has it built and tested: [.NET events](../backend/dotnet-events.md).
 
 - Write the state change and the outbox row in the same transaction.
 - A background relay (`BackgroundService`, one DI scope per batch) reads unsent rows, publishes, then marks them sent. A crash between publish and mark produces a duplicate, so consumers deduplicate by message id.

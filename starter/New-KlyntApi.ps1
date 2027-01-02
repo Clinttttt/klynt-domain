@@ -66,6 +66,9 @@ foreach ($item in $plan) {
     [IO.File]::WriteAllText($target, $text, $utf8); $written.Add($file)
 }
 $modules = @(& $addModules -Path $Path)
+$events = Join-Path $PSScriptRoot 'events'   # there only when a module has events
+Get-ChildItem -LiteralPath $events -Recurse -File | ForEach-Object { Rename $_.FullName.Substring($events.Length + 1) } |
+    Where-Object { Test-Path -LiteralPath (Join-Path $Path $_) } | ForEach-Object { $written.Add($_) }
 
 # The first commit gives test-before.ps1 code to compare the first feature with. A failure leaves no half-made repository behind; a .git
 # that was already here stays, even one that Git cannot read.

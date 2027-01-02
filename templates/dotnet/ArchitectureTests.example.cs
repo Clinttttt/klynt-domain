@@ -84,24 +84,31 @@ public sealed class ArchitectureTests
         Compare(handlers.SelectMany(handler => Types.InAssembly(App)
             .That().ResideInNamespace(handler.Namespace).And().HaveName(handler.Name)
             .ShouldNot().HaveDependencyOnAny(
-                handlers.Where(other => other != handler).Select(other => other.FullName).ToArray())
+                handlers.Where(other => other != handler && (!IsListener(handler) || IsListener(other)))
+                    .Select(other => other.FullName).ToArray())
             .GetResult().FailingTypeNames ?? []),
             "calls another use case. Move the shared rule to the entity, "
-            + "or the shared steps to a {Name}Provider.cs beside both handlers.");
+            + "or the shared steps to a {Name}Provider.cs beside both handlers. "
+            + "Only an integration event handler starts a use case, one of its own module.");
     }
+
+    private static bool IsListener(Type handler) =>
+        handler.Name.EndsWith("IntegrationEventHandler", StringComparison.Ordinal);
 
     [Fact]
     public void Code_is_in_the_agreed_folders() =>
         Compare(Code()
             .Where(file => !Regex.IsMatch(file, $"^src/({Root}/({InRoot}|{InModule})|{Common}/{InCommon})$")),
             "is outside the agreed layout. In the Common project: *Configuration.cs, PagedList.cs and "
-            + "ValidatorExtensions.cs at the top, and the folders Auth, Clients, Database, Domain, Messaging and Web. "
+            + "ValidatorExtensions.cs at the top, "
+            + "and the folders Auth, Clients, Database, Domain, Events, Messaging and Web. "
             + "In a module: {Module}Module.cs and Permissions.cs at the top, "
             + "and the folders Contracts, Database, Domain/{Area} and Features/{Area}.");
 
     private const string InRoot = @"Program\.cs";
     private const string InCommon =
-        @"((\w+Configuration|PagedList|ValidatorExtensions)\.cs|(Auth|Clients|Database|Domain|Messaging|Web)/.+)";
+        @"((\w+Configuration|PagedList|ValidatorExtensions)\.cs"
+        + "|(Auth|Clients|Database|Domain|Events|Messaging|Web)/.+)";
     private const string InModule =
         @"Modules/(?<module>[^/]+)/(\k<module>Module\.cs|Permissions\.cs|(Contracts|Database|Database/Migrations)/[^/]+"
         + "|Domain/[^/]+/[^/]+|Features/[^/]+/([^/]+/)?[^/]+)";

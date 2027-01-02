@@ -32,7 +32,7 @@ A module is a business capability (Orders, Billing), not an entity or a table. I
 - `Contracts/` becomes a `{Module}.Contracts` project and stays the only way in: one interface plus request and response records. The implementation is `internal sealed`. Extracting a service later turns that interface into an HTTP client.
 - Inside, it keeps its `Domain`, `Database` and `Features` folders.
 - A module writes only its own tables. Cross-module reads go through the other module's contracts; add batch methods to avoid N+1; copy rarely changing data into your own schema through events.
-- One database is not one transaction: a transaction across two `DbContext`s needs one shared connection. Pick consistency by the cost of being wrong: one transaction where a mistake costs money (selling the last item twice), events with an outbox where a retry later is fine (a carrier notification).
+- One database is not one transaction: a transaction across two `DbContext`s needs one shared connection. Changes that must happen together belong to one module. Across modules, use events with an outbox and a waiting state: an order is `PendingStock` until Inventory answers ([.NET events](backend/dotnet-events.md)).
 - Architecture tests guard module references. The compiler accepts a "just for today" reference, and agents take the same shortcut.
 - Extract a module only when it needs its own team, release schedule or scaling: first its own host project in the same solution, then HTTP instead of method calls, then a message broker.
 

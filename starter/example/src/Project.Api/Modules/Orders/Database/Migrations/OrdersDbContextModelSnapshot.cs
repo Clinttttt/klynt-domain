@@ -16,7 +16,7 @@ partial class OrdersDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270102041930_Initial";
+    public override string LastMigrationId => "20270102050334_Initial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -42,19 +42,23 @@ partial class OrdersDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("customer_id");
 
-                b.Property<int>("Quantity")
-                    .HasColumnType("integer")
-                    .HasColumnName("quantity");
+                b.Property<DateTimeOffset>("PlacedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("placed_at");
 
-                b.Property<string>("Reference")
-                    .IsRequired()
-                    .HasColumnType("text")
-                    .HasColumnName("reference");
+                b.Property<Guid>("RequestId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("request_id");
 
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasColumnType("text")
                     .HasColumnName("status");
+
+                b.Property<decimal>("Total")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("total");
 
                 b.Property<uint>("Version")
                     .IsConcurrencyToken()
@@ -65,13 +69,125 @@ partial class OrdersDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("pk_orders");
 
-                b.HasIndex("CustomerId")
-                    .HasDatabaseName("ix_orders_customer_id");
+                b.HasIndex("PlacedAt")
+                    .HasDatabaseName("ix_orders_placed_at")
+                    .HasFilter("status = 'PendingStock'");
+
+                b.HasIndex("CustomerId", "RequestId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_orders_customer_id_request_id");
 
                 b.ToTable("orders", "orders", t =>
                     {
-                        t.HasCheckConstraint("ck_orders_status", "status IN ('Placed', 'Cancelled')");
+                        t.HasCheckConstraint("ck_orders_status", "status IN ('PendingStock', 'Confirmed', 'Rejected', 'Cancelled')");
                     });
+            });
+
+        modelBuilder.Entity("Project.Common.Events.InboxMessage", b =>
+            {
+                b.Property<Guid>("EventId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("event_id");
+
+                b.Property<string>("Handler")
+                    .HasColumnType("text")
+                    .HasColumnName("handler");
+
+                b.Property<DateTimeOffset>("ProcessedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("processed_at");
+
+                b.HasKey("EventId", "Handler")
+                    .HasName("pk_inbox_messages");
+
+                b.ToTable("inbox_messages", "orders");
+            });
+
+        modelBuilder.Entity("Project.Common.Events.OutboxMessage", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<int>("Attempts")
+                    .HasColumnType("integer")
+                    .HasColumnName("attempts");
+
+                b.Property<string>("Content")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("content");
+
+                b.Property<string>("Error")
+                    .HasColumnType("text")
+                    .HasColumnName("error");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("name");
+
+                b.Property<DateTimeOffset>("NextAttemptAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_attempt_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<DateTimeOffset?>("ProcessedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("processed_at");
+
+                b.Property<string>("TraceId")
+                    .HasColumnType("text")
+                    .HasColumnName("trace_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_outbox_messages");
+
+                b.HasIndex("Id")
+                    .HasDatabaseName("ix_outbox_messages_waiting")
+                    .HasFilter("processed_at IS NULL");
+
+                b.ToTable("outbox_messages", "orders");
+            });
+
+        modelBuilder.Entity("Project.Api.Modules.Orders.Domain.Orders.Order", b =>
+            {
+                b.OwnsMany("Project.Api.Modules.Orders.Domain.Orders.OrderLine", "Lines", b1 =>
+                    {
+                        b1.Property<Guid>("OrderId")
+                            .HasColumnType("uuid")
+                            .HasColumnName("order_id");
+
+                        b1.Property<Guid>("ProductId")
+                            .HasColumnType("uuid")
+                            .HasColumnName("product_id");
+
+                        b1.Property<string>("ProductName")
+                            .IsRequired()
+                            .HasColumnType("text")
+                            .HasColumnName("product_name");
+
+                        b1.Property<int>("Quantity")
+                            .HasColumnType("integer")
+                            .HasColumnName("quantity");
+
+                        b1.Property<decimal>("UnitPrice")
+                            .HasPrecision(18, 2)
+                            .HasColumnType("numeric(18,2)")
+                            .HasColumnName("unit_price");
+
+                        b1.HasKey("OrderId", "ProductId")
+                            .HasName("pk_order_lines");
+
+                        b1.ToTable("order_lines", "orders");
+
+                        b1.WithOwner()
+                            .HasForeignKey("OrderId")
+                            .HasConstraintName("fk_order_lines_orders_order_id");
+                    });
+
+                b.Navigation("Lines");
             });
 #pragma warning restore 612, 618
     }
