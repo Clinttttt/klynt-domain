@@ -23,6 +23,7 @@ if ($existingProject) { throw "A .NET project already exists ($($existingProject
 
 $addModules = Join-Path $PSScriptRoot 'Add-KlyntModule.ps1'
 & $addModules -Path $Path -CheckOnly   # no list, or a wrong one: stop before anything is written
+if (Test-Path -LiteralPath (Join-Path $Path '.codex\config.toml')) { throw 'The folder has its own .codex/config.toml, so the starter cannot put its owner gate there. Move it away, run this again, and add your settings to the new file.' }
 
 $plan = New-Object 'System.Collections.Generic.List[object]'
 # What the starter's gitignore lists is never copied: build output, and the dev, deploy and run records a starter used in place can

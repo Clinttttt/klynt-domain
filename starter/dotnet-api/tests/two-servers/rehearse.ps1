@@ -68,7 +68,7 @@ try {
     Native { git clone -q $project $work } | Out-Null
     if (-not (Test-Path -LiteralPath "$work\deploy.ps1")) { throw "No deploy.ps1 in the last commit of $project; the rehearsal needs Git and a commit." }
     $files = @('-f', "$work\compose.yaml")
-    $image = (Get-ChildItem "$work\src\*\*.csproj" | Select-Object -First 1).BaseName.ToLowerInvariant()   # deploy.ps1 names the image after the project
+    $image = (Get-Item "$work\src\*\Modules\Users" | Select-Object -First 1).Parent.Parent.Name.ToLowerInvariant()   # deploy.ps1 names the image after the project
     $before = @(Native { docker images $image --format '{{.Tag}}' })
     $head = "$(Native { git -C $work rev-parse HEAD })"
     $current = if (Test-Path -LiteralPath "$project\.deploy\current") { ([IO.File]::ReadAllText("$project\.deploy\current").Trim() -split '-')[0] }

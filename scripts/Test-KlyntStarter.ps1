@@ -252,6 +252,8 @@ try {
         'Classes owns no table'     = "| Classes | - | never over its seats | - | - | - |`n"
         'does not say what must'    = "| Classes | classes | - | - | - | - |`n"
         'has 3 columns'             = "| Classes | classes | never over its seats |`n"
+        'has the name of its entity' = "| Class | classes | never over its seats | - | - | - |`n"
+        'is not a row'              = "| Classes | classes | never over its seats | - | - | - |`nBilling | invoices | paid once | - | - | - |`n"
         'Classes is listed twice'   = "| Classes | classes | a | - | - | - |`n| Classes | seats | a | - | - | - |`n"
     }
     $accepted = foreach ($reason in $refusedLists.Keys) {
@@ -260,6 +262,9 @@ try {
         if ("$said" -notmatch [regex]::Escape($reason) -or @(Get-ChildItem -LiteralPath "$root-list" -Recurse -File -Force).Count -gt 1) { "${reason}: $said" }
     }
     Check 'the starter stops before it writes anything when the module list is missing or wrong, and says why' (-not $accepted) $accepted
+    Set-ModuleList "$root-list"; New-Item -ItemType Directory -Force -Path "$root-list\.codex" | Out-Null; [IO.File]::WriteAllText("$root-list\.codex\config.toml", 'model = "planted"')
+    $said = try { & $new -Name Todo.Api -Path "$root-list" } catch { "$_" }
+    Check 'the starter stops before it writes anything when the folder has its own Codex settings' ("$said" -match 'its own \.codex/config\.toml' -and @(Get-ChildItem -LiteralPath "$root-list" -Recurse -File -Force).Count -eq 2) $said
     Remove-Item -LiteralPath "$root-list" -Recurse -Force
     foreach ($project in $root, $plain, $unreadable, "$fakeTools-10.0", "$fakeTools-11.0") { Set-ModuleList $project }
     & $setEnvironment $noName; try { $output = & $new -Name Todo.Api -Path $root -Delivery; $exit = $LASTEXITCODE } finally { & $unset $noName }
@@ -286,6 +291,20 @@ try {
         [IO.File]::ReadAllText((Join-Path $plain '.codex\config.toml')).Contains('"src/Todo.Api/Modules/CustomerSupport/Database/Migrations" = "read"')
     Check 'Add-KlyntModule.ps1 creates only the module that is new in the list, and connects it' ($wired -and $changed -eq '.codex/config.toml .klynt/modules.md src/Todo.Api/Program.cs mine.txt src/Todo.Api/Modules/CustomerSupport/CustomerSupportModule.cs src/Todo.Api/Modules/CustomerSupport/Database/CustomerSupportDbContext.cs src/Todo.Api/Modules/CustomerSupport/Database/Schemas.cs') $changed
     Invoke-TestGit $plain checkout -q -- .; Remove-Item -LiteralPath (Join-Path $plain 'src\Todo.Api\Modules\CustomerSupport') -Recurse -Force
+    # Something by hand in the way: named before the first file changes, so a second run has nothing half-made to skip.
+    $support = Join-Path $plain 'src\Todo.Api\Modules\CustomerSupport'; $program = Join-Path $plain 'src\Todo.Api\Program.cs'; $codexFile = Join-Path $plain '.codex\config.toml'
+    $inTheWay = [ordered]@{
+        'Program.cs has no line like'      = { [IO.File]::WriteAllText($program, ([IO.File]::ReadAllText($program) -replace 'app\.Map\w+Endpoints\(\);', '')) }
+        'the owner gate in .codex/config'  = { [IO.File]::WriteAllText($codexFile, [IO.File]::ReadAllText($codexFile).Replace('"src/Todo.Api/Modules/Users" = "read"', '')) }
+        'Program.cs does not connect it'   = { New-Item -ItemType Directory -Path $support | Out-Null }
+    }
+    $halfMade = foreach ($reason in $inTheWay.Keys) {
+        [IO.File]::AppendAllText((Join-Path $plain '.klynt\modules.md'), "| CustomerSupport | tickets | x | - | - | - |`n"); & $inTheWay[$reason]
+        $said = try { & (Join-Path $PSScriptRoot '..\starter\Add-KlyntModule.ps1') -Path $plain } catch { "$_" }
+        if ("$said" -notmatch [regex]::Escape($reason) -or (Test-Path -LiteralPath "$support\CustomerSupportModule.cs")) { "${reason}: $said" }
+        Invoke-TestGit $plain checkout -q -- .; if (Test-Path -LiteralPath $support) { Remove-Item -LiteralPath $support -Recurse -Force }
+    }
+    Check 'Add-KlyntModule.ps1 changes nothing when Program.cs, the Codex gate or a folder is in the way, and says what to correct' (-not $halfMade) $halfMade
     Add-Example $root; Add-Example $plain
     $output = @(& git -C $plain diff --name-only)
     $grown = 'Catalog/CatalogModule.cs', 'Catalog/Database/CatalogDbContext.cs', 'Inventory/Database/InventoryDbContext.cs', 'Orders/Database/OrdersDbContext.cs', 'Orders/OrdersModule.cs' | ForEach-Object { "src/Todo.Api/Modules/$_" }
@@ -361,6 +380,7 @@ foreach ($path in $args) {
         'deny agent.ps1 itself'              = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\agent.ps1" } }
         'deny test-before.ps1'               = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\test-before.ps1" } }
         'deny BannedSymbols.txt'             = @{ tool_name = 'Write'; tool_input = @{ file_path = "$work\BannedSymbols.txt" } }
+        'deny the module list'              = @{ tool_name = 'Write'; tool_input = @{ file_path = "$work\.klynt\modules.md" } }
         'deny Directory.Build.props'         = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\Directory.Build.props" } }
         'deny .editorconfig'                 = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\.editorconfig" } }
         'deny the CI workflow'               = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\.github\workflows\test.yml" } }

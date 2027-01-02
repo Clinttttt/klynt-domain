@@ -15,6 +15,13 @@ public static class ModuleTransactions
             return work();
         }
 
+        if (db.ChangeTracker.Entries().Any())
+        {
+            throw new InvalidOperationException(
+                "Load and change entities inside InTransactionAsync, and use it once per request: "
+                + "each try starts with an empty change tracker, so a change made before it would be lost.");
+        }
+
         return db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
@@ -23,6 +30,10 @@ public static class ModuleTransactions
             if (result.IsSuccess)
             {
                 await transaction.CommitAsync(cancellationToken);
+            }
+            else
+            {
+                db.ChangeTracker.Clear();
             }
 
             return result;

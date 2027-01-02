@@ -50,6 +50,36 @@ public sealed class DatabaseTests(ApiFactory api) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task A_refused_change_is_not_saved_later()
+    {
+        string username = NewUsername();
+
+        await WithDatabaseAsync(api, async db =>
+        {
+            await db.InTransactionAsync<Result>(() =>
+            {
+                db.Users.Add(User.Register(username, "hash"));
+                return Task.FromResult<Result>(Refused);
+            }, CancellationToken.None);
+            return await db.SaveChangesAsync();
+        });
+
+        Assert.Equal(0, await CountAsync(username));
+    }
+
+    [Fact]
+    public async Task A_change_made_before_the_transaction_is_an_error_and_not_lost() =>
+        await Assert.ThrowsAsync<InvalidOperationException>(() => WithDatabaseAsync(api, db =>
+        {
+            db.Users.Add(User.Register(NewUsername(), "hash"));
+            return db.InTransactionAsync(async () =>
+            {
+                await db.SaveChangesAsync();
+                return Result.Success();
+            }, CancellationToken.None);
+        }));
+
+    [Fact]
     public async Task A_lost_connection_repeats_the_whole_transaction()
     {
         string username = NewUsername();
@@ -99,8 +129,7 @@ public sealed class DatabaseTests(ApiFactory api) : IClassFixture<ApiFactory>
     public async Task A_page_without_an_order_is_refused() =>
         await Assert.ThrowsAsync<InvalidOperationException>(() => WithDatabaseAsync(api, async db =>
         {
-            await AddAsync(db, NewUsername());
-            return await db.Users.ToPagedListAsync(1, 1, CancellationToken.None);
+            return await db.Users.Where(user => user.Username == "").ToPagedListAsync(1, 1, CancellationToken.None);
         }));
 
     private static string NewUsername() => $"t{Guid.NewGuid():N}"[..20];

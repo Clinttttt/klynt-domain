@@ -8,6 +8,8 @@ namespace Project.Common.Database;
 
 public static class ModuleDatabase
 {
+    private static readonly TimeSpan LongestMigrationStep = TimeSpan.FromHours(1);
+
     public static IServiceCollection AddModuleDatabase<TContext>(this IServiceCollection services, string schema)
         where TContext : ModuleDbContext
     {
@@ -27,10 +29,14 @@ public static class ModuleDatabase
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         foreach (ModuleDbContext db in scope.ServiceProvider.GetServices<ModuleDbContext>())
         {
-            if (db.Database.GetMigrations().Any())
+            if (db.Database.GetMigrations().Any() || HasOwnTables(db))
             {
+                db.Database.SetCommandTimeout(LongestMigrationStep);
                 await db.Database.MigrateAsync();
             }
         }
     }
+
+    private static bool HasOwnTables(ModuleDbContext db) =>
+        db.Model.GetEntityTypes().Any(entity => entity.ClrType.Assembly != typeof(ModuleDbContext).Assembly);
 }

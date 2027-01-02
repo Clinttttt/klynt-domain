@@ -13,6 +13,13 @@ prefix_rule(
     match = ["dotnet ef database update"],
 )
 prefix_rule(
+    pattern = ["dotnet", "run"],
+    decision = "prompt",
+    justification = "With --migrate it changes a database. dev.ps1 runs the API on a throwaway one.",
+    match = ["dotnet run --project src/Project.Api -- --migrate"],
+    not_match = ["dotnet test"],
+)
+prefix_rule(
     pattern = ["dotnet", "ef", "migrations", "remove"],
     decision = "prompt",
     justification = "Removing a migration waits for the owner.",

@@ -25,9 +25,8 @@ public static class Paging
     {
         (int normalizedPage, int normalizedPageSize, long offset) = Normalize(page, pageSize);
         int totalCount = await query.CountAsync(cancellationToken);
-        List<T> items = offset >= totalCount
-            ? []
-            : await query.Skip((int)offset).Take(normalizedPageSize).ToListAsync(cancellationToken);
+        List<T> items = await query
+            .Skip((int)Math.Min(offset, totalCount)).Take(normalizedPageSize).ToListAsync(cancellationToken);
         return new PagedList<T>(items, normalizedPage, normalizedPageSize, totalCount);
     }
 }

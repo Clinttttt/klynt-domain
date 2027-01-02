@@ -14,16 +14,21 @@ if (-not (Test-Path -LiteralPath $list)) {
 }
 
 $columns = 'Module', 'Owns (tables)', 'Must never go wrong', 'Tells others', 'Listens to', 'Later work'
-$rows = @([IO.File]::ReadAllLines($list) | Where-Object { $_ -match '^\s*\|' } | ForEach-Object { , @($_.Trim().Trim('|') -split '\|' | ForEach-Object { $_.Trim() }) })
-if ($rows.Count -lt 3 -or ($rows[0] -join '|') -ne ($columns -join '|')) { throw "$list needs one table with the columns: $($columns -join ' | ')." }
+$text = @([IO.File]::ReadAllLines($list) | ForEach-Object { $_.Trim() })
+$rows = @($text | Where-Object { $_.StartsWith('|') } | ForEach-Object { , @($_.Trim('|') -split '\|' | ForEach-Object { $_.Trim() }) })
+if ($rows.Count -lt 3 -or ($rows[0] -join '|') -ne ($columns -join '|') -or ($rows[1] -join '') -notmatch '^[-: ]+$') { throw "$list needs one table with the columns $($columns -join ' | '), a row of | --- | under them, and a row for each module." }
 function Get-Names([string]$cell) { @($cell -split ',' | ForEach-Object { $_.Trim(' ', '`') } | Where-Object { $_ -and $_ -ne '-' }) }
 $wrong = New-Object 'System.Collections.Generic.List[string]'
+for ($i = 1; $i -lt $text.Count; $i++) { if ($text[$i] -and -not $text[$i].StartsWith('|') -and $text[$i - 1].StartsWith('|')) { $wrong.Add("the line under the table, '$($text[$i])', is not a row: start it with |, or leave a line empty before it") } }
+function Get-Schema([string]$name) { ($name -creplace '(?<=[a-z0-9])(?=[A-Z])', '_').ToLowerInvariant() }
 $modules = @($rows | Select-Object -Skip 2 | ForEach-Object {
     if ($_.Count -ne $columns.Count) { $wrong.Add("'$($_[0])' has $($_.Count) columns, not $($columns.Count)"); return }
     [pscustomobject]@{ Name = $_[0]; Owns = Get-Names $_[1]; Rule = $_[2]; Tells = Get-Names $_[3]; ListensTo = Get-Names $_[4]; Later = $_[5] }
 })
 foreach ($module in $modules) {
     if ($module.Name -cnotmatch '^[A-Z][A-Za-z0-9]*$') { $wrong.Add("'$($module.Name)' is not a module name: one word in PascalCase, such as Enrollments") }
+    $one = Get-Schema $module.Name; $entity = $module.Owns | Where-Object { $_ -in "${one}s", "${one}es", "$($one -replace 'y$')ies" }
+    if ($entity) { $wrong.Add("$($module.Name) has the name of its entity (table $entity), which does not compile. Name the module in the plural or after its area") }
     if (-not $module.Owns) { $wrong.Add("$($module.Name) owns no table. An area without data of its own belongs to another module") }
     if (-not (Get-Names $module.Rule)) { $wrong.Add("$($module.Name) does not say what must never go wrong") }
     foreach ($table in $module.Owns) { if ($table -cnotmatch '^[a-z][a-z0-9_]*$') { $wrong.Add("$($module.Name) owns '$table': write table names in snake_case") } }
@@ -37,39 +42,57 @@ if (-not ($modules | Where-Object Name -ceq 'Users')) { $wrong.Add('the Users ro
 if ($wrong) { throw "$list needs a correction:`n  $($wrong -join "`n  ")" }
 if ($CheckOnly) { return }
 
-$program = Get-ChildItem -Path (Join-Path $Path 'src\*\Program.cs') | Select-Object -First 1
-if (-not $program) { throw "No src\*\Program.cs in $Path. Run this in a project made by New-KlyntApi.ps1." }
+$program = Get-ChildItem -Path (Join-Path $Path 'src\*\Program.cs') | Where-Object { Test-Path -LiteralPath (Join-Path $_.DirectoryName 'Modules\Users') } | Select-Object -First 1
+if (-not $program) { throw "No src\*\Program.cs beside a Modules\Users in $Path. Run this in a project made by New-KlyntApi.ps1." }
 $api = $program.Directory.Name; $common = ($api -replace '\.Api$', '') + '.Common'
-$codex = Join-Path $Path '.codex\config.toml'
+$codex = Join-Path $Path '.codex\config.toml'; $gateLine = "`"src/$api/Modules/Users`" = `"read`""
+$lines = New-Object 'System.Collections.Generic.List[string]' (, [string[]][IO.File]::ReadAllText($program.FullName).Replace("`r`n", "`n").TrimEnd("`n").Split("`n"))
+$addLine = '^builder\.Services\.Add\w+Module\(.*\);$'; $mapLine = '^app\.Map\w+Endpoints\(.*\);$'
+function Find-Line([string]$pattern, [switch]$Last) { if ($Last) { $lines.FindLastIndex([Predicate[string]] { param($line) $line -match $pattern }) } else { $lines.FindIndex([Predicate[string]] { param($line) $line -match $pattern }) } }
+function Add-Using([string]$using, [string]$group) {   # in alphabetical order among the usings that start the same
+    $after = $lines.FindIndex([Predicate[string]] { param($line) $line.StartsWith($group) -and [string]::CompareOrdinal($line, $using) -gt 0 })
+    $lines.Insert($(if ($after -ge 0) { $after } else { $lines.FindLastIndex([Predicate[string]] { param($line) $line.StartsWith($group) }) + 1 }), $using)
+}
 
 # Event code comes with the first module that tells, listens or works later, and with no other project.
 $withEvents = @($modules | Where-Object { $_.Tells -or $_.ListensTo -or (Get-Names $_.Later) } | ForEach-Object { $_.Name })
 $source = Join-Path $PSScriptRoot 'events'
+$missing = @($modules | Where-Object { -not (Test-Path -LiteralPath (Join-Path $program.DirectoryName "Modules\$($_.Name)")) } | ForEach-Object { $_.Name })
+
+# Everything that would stop the work halfway is checked before the first file changes.
+if ($missing -or $withEvents) { foreach ($needed in $addLine, $mapLine) { if ((Find-Line $needed) -lt 0) { $wrong.Add("Program.cs has no line like $needed, so there is no place for the new lines") } } }
+if ($missing -and (Test-Path -LiteralPath $codex) -and -not [IO.File]::ReadAllText($codex).Contains($gateLine)) { $wrong.Add("the owner gate in .codex/config.toml has no line $gateLine, so the new module's migrations cannot be added after it") }
+foreach ($name in $modules | ForEach-Object { $_.Name } | Where-Object { $_ -notin $missing }) {
+    if ((Find-Line "\.Add${name}Module\(") -lt 0 -or (Find-Line "\.Map${name}Endpoints\(") -lt 0) { $wrong.Add("the folder Modules/$name exists, and Program.cs does not connect it: add builder.Services.Add${name}Module(); and app.Map${name}Endpoints();, or remove the folder to have it created") }
+    if ($withEvents -ccontains $name -and -not (Test-Path -LiteralPath (Join-Path $program.DirectoryName "Modules\$name\Database\${name}DbContext.cs"))) { $wrong.Add("Modules/$name has events in the list and no Database/${name}DbContext.cs to add their tables to") }
+}
+if ($wrong) { throw "Nothing was changed. Correct this by hand, then run it again:`n  $($wrong -join "`n  ")" }
+
 if ($withEvents -and -not (Test-Path -LiteralPath (Join-Path $Path "src\$common\Events"))) {
     Get-ChildItem -LiteralPath $source -Recurse -File | ForEach-Object {
         $target = Join-Path $Path ($_.FullName.Substring($source.Length + 1) -replace 'Project\.(?=(Common|IntegrationTests)\b)', ($common -replace 'Common$', ''))
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
         [IO.File]::WriteAllText($target, ([IO.File]::ReadAllText($_.FullName) -replace '(?<![\w.])Project\.(?=(Common|IntegrationTests)\b)', ($common -replace 'Common$', '')), $utf8)
     }
-    $text = [IO.File]::ReadAllText($program.FullName)
-    $text = ([regex]'(?m)^builder\.Services\.AddUsersModule\(\);$').Replace($text, "builder.Services.AddEvents(typeof(Program).Assembly);`nbuilder.Services.AddUsersModule();", 1)
-    $text = $text.Replace("using $common.Database;`n", "using $common.Database;`nusing $common.Events;`n")
-    if ($text -notmatch 'AddEvents' -or $text -notmatch "using $([regex]::Escape($common))\.Events;") { throw "Program.cs has changed too much to add the events to it. Add by hand: using $common.Events; and, before the modules, builder.Services.AddEvents(typeof(Program).Assembly);" }
-    [IO.File]::WriteAllText($program.FullName, $text, $utf8)
+    if ((Find-Line '\.AddEvents\(') -lt 0) {
+        $lines.Insert((Find-Line $addLine), 'builder.Services.AddEvents(typeof(Program).Assembly);'); Add-Using "using $common.Events;" "using $common."
+        [IO.File]::WriteAllText($program.FullName, ($lines -join "`n") + "`n", $utf8)
+    }
     Write-Output "Added the event code: src/$common/Events, and its line in Program.cs. Read Klynt's docs/architecture/backend/dotnet-events.md before the first event."
 }
 foreach ($module in $modules) {
     $name = $module.Name; $folder = Join-Path $program.DirectoryName "Modules\$name"
     $events = $withEvents -ccontains $name
     if (Test-Path -LiteralPath $folder) {
+        if (-not $events) { continue }
         $context = Join-Path $folder "Database\${name}DbContext.cs"; $text = [IO.File]::ReadAllText($context)
-        if ($events -and $text -match ': ModuleDbContext\(') {
+        if ($text -match ': ModuleDbContext\(') {
             [IO.File]::WriteAllText($context, $text.Replace(': ModuleDbContext(', ': EventDbContext(').Replace("using $common.Database;", "using $common.Events;"), $utf8)
             Write-Output "$name now has the event tables in its context. Add their migration: dotnet ef migrations add Events --project src/$api --context ${name}DbContext --output-dir Modules/$name/Database/Migrations"
         }
         continue
     }
-    $schema = ($name -creplace '(?<=[a-z0-9])(?=[A-Z])', '_').ToLowerInvariant()
+    $schema = Get-Schema $name
     $files = [ordered]@{
         "${name}Module.cs" = @"
 using $api.Modules.$name.Database;
@@ -110,23 +133,11 @@ internal static class Schemas
     New-Item -ItemType Directory -Force -Path (Join-Path $folder 'Database') | Out-Null
     foreach ($file in $files.GetEnumerator()) { [IO.File]::WriteAllText((Join-Path $folder $file.Key), $file.Value.Replace("`r`n", "`n").TrimEnd() + "`n", $utf8) }
 
-    # Program.cs: the using in alphabetical order, the other two lines after the last module's.
-    $lines = New-Object 'System.Collections.Generic.List[string]' (, [string[]][IO.File]::ReadAllText($program.FullName).Replace("`r`n", "`n").TrimEnd("`n").Split("`n"))
-    $using = "using $api.Modules.$name;"
-    $first = $lines.FindIndex([Predicate[string]] { param($line) $line.StartsWith("using $api.Modules.") -and [string]::CompareOrdinal($line, $using) -gt 0 })
-    $last = $lines.FindLastIndex([Predicate[string]] { param($line) $line.StartsWith("using $api.Modules.") })
-    $lines.Insert($(if ($first -ge 0) { $first } else { $last + 1 }), $using)
-    foreach ($wiring in @("builder.Services.Add${name}Module();", '^builder\.Services\.Add\w+Module\(\);$'), @("app.Map${name}Endpoints();", '^app\.Map\w+Endpoints\(\);$')) {
-        $after = $lines.FindLastIndex([Predicate[string]] { param($line) $line -match $wiring[1] })
-        if ($after -lt 0) { throw "Program.cs has no line like '$($wiring[0])' to put the new module after. Add it by hand." }
-        $lines.Insert($after + 1, $wiring[0])
-    }
+    Add-Using "using $api.Modules.$name;" "using $api.Modules."
+    $lines.Insert((Find-Line $addLine -Last) + 1, "builder.Services.Add${name}Module();"); $lines.Insert((Find-Line $mapLine -Last) + 1, "app.Map${name}Endpoints();")
     [IO.File]::WriteAllText($program.FullName, ($lines -join "`n") + "`n", $utf8)
-
     if (Test-Path -LiteralPath $codex) {   # Codex takes no wildcards, so its owner gate names each module's migrations
-        $gate = [IO.File]::ReadAllText($codex); $users = "`"src/$api/Modules/Users`" = `"read`""
-        if (-not $gate.Contains($users)) { throw ".codex/config.toml has no line for Modules/Users. Ask the owner to add src/$api/Modules/$name/Database/Migrations there." }
-        [IO.File]::WriteAllText($codex, $gate.Replace($users, "$users`n`"src/$api/Modules/$name/Database/Migrations`" = `"read`""), $utf8)
+        [IO.File]::WriteAllText($codex, [IO.File]::ReadAllText($codex).Replace($gateLine, "$gateLine`n`"src/$api/Modules/$name/Database/Migrations`" = `"read`""), $utf8)
     }
     Write-Output "Created the module $name (schema $schema). After its first entity: dotnet ef migrations add Initial --project src/$api --context ${name}DbContext --output-dir Modules/$name/Database/Migrations"
 }
