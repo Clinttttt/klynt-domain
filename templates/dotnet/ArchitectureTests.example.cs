@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Project.ArchitectureTests;
 
-public sealed class ArchitectureTests
+public sealed partial class ArchitectureTests
 {
     private static readonly Assembly App = typeof(Program).Assembly;
     private static readonly Assembly Shared = typeof(ModuleDbContext).Assembly;

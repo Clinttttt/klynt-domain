@@ -17,6 +17,7 @@ extends = ":workspace"   # keeps .git, .agents and .codex read-only
 "Directory.Build.props" = "read"
 "Directory.Packages.props" = "read"
 "BannedSymbols.txt" = "read"
+"CodeMetricsConfig.txt" = "read"
 ".editorconfig" = "read"
 "tests/Project.ArchitectureTests" = "read"
 ".github" = "read"

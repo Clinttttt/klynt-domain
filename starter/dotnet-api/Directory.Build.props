@@ -8,10 +8,12 @@
   </PropertyGroup>
   <ItemGroup>
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)CodeMetricsConfig.txt" />
   </ItemGroup>
 
   <!-- Klynt's lint. In the project's C#: no comment (KLYNT001). In a module's Features/{Area}/{UseCase}.cs: one route (KLYNT002), classes
-       named after the file or the event it handles (KLYNT003), and an address that names the module or the area (KLYNT004). Generated code is left out. -->
+       named after the file or the event it handles (KLYNT003), an address that names the module or the area (KLYNT004), no transaction or
+       SQL (KLYNT005), no changing arithmetic (KLYNT006), no error text (KLYNT007), and no list without an end (KLYNT008). Generated code is left out. -->
   <UsingTask TaskName="KlyntLint" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
@@ -30,7 +32,7 @@
             var file = path.Substring(Root.Length).Replace('\\', '/');
             if (Regex.IsMatch(file, "(^|/)(obj|Migrations)/")) continue;
             var code = File.ReadAllText(path);
-            Action<string, Match, string> refuse = (rule, found, message) => Log.LogError(
+            Action<string, Capture, string> refuse = (rule, found, message) => Log.LogError(
                 null, rule, null, path, code.Take(found.Index).Count(c => c == '\n') + 1, 0, 0, 0, message);
 
             foreach (Match match in Regex.Matches(code, textOrComment))
@@ -62,6 +64,27 @@
                 refuse("KLYNT004", routes[0],
                     "This address names neither the module (" + module + ") nor the area (" + area + "). A business area with its "
                     + "own data and rules is its own module; otherwise put the use case in Features/{Area}, named like the address.");
+
+            var bare = Regex.Replace(code, textOrComment, text => new string(' ', text.Length));
+            foreach (Match found in Regex.Matches(bare, @"\b(BeginTransaction|CreateExecutionStrategy|ExecuteUpdate|ExecuteSql|SqlQuery|FromSql)\w*"))
+                refuse("KLYNT005", found,
+                    found.Value + " does not belong in a use case. For a transaction use db.InTransactionAsync(...). SQL, a row lock "
+                    + "and a direct update go in a method with a name in the module's Database folder, such as StockItemLock.cs.");
+
+            foreach (Match found in Regex.Matches(bare, @"[-+*/]=(?!=)"))
+                refuse("KLYNT006", found,
+                    "This use case calculates. Put the rule in the entity, in a method with a name such as stockItem.Reserve(quantity), "
+                    + "with a unit test; the use case loads, calls it and saves. A total of rows is a Sum(...).");
+
+            foreach (Match found in Regex.Matches(bare, @"\bnew\s+Error\s*\(|\bError\s+\w+\s*=\s*new\s*\("))
+                refuse("KLYNT007", found,
+                    "This error is written in the use case. Put it in Domain/{Area}/{Entity}Errors.cs, so the same mistake has one code and one text.");
+
+            if (Regex.IsMatch(bare, @"\bclass\s+\w+QueryHandler\b"))
+                foreach (Match found in Regex.Matches(bare, @"(?<query>[^;]*?)(?<call>\.(ToListAsync|ToArrayAsync)\()"))
+                    if (!found.Groups["query"].Value.Contains(".Take("))
+                        refuse("KLYNT008", found.Groups["call"],
+                            "This list grows without an end. Return ToPagedListAsync(page, pageSize, cancellationToken), or Take(...) a fixed number.");
         }
       ]]></Code>
     </Task>

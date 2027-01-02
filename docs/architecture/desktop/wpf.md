@@ -4,7 +4,7 @@ One person works in a Windows desktop app. Choosing this shape: [Architecture](.
 
 ## Default shape
 
-One WPF project and one test project. There is no desktop starter yet: create them with `dotnet new wpf` and `dotnet new xunit`, and use the starter's build settings: its `Directory.Build.props` without the `BannedSymbols.txt` item, and central package versions in `Directory.Packages.props`.
+One WPF project and one test project. There is no desktop starter yet: create them with `dotnet new wpf` and `dotnet new xunit`, and use the starter's build settings: its `Directory.Build.props` without the `BannedSymbols.txt` and `CodeMetricsConfig.txt` items, and central package versions in `Directory.Packages.props`.
 
 ```text
 src/{App}/                      WPF, net11.0-windows

@@ -28,6 +28,10 @@ dotnet_style_qualification_for_method = false:suggestion
 dotnet_diagnostic.CA2016.severity = warning
 dotnet_diagnostic.VSTHRD200.severity = none
 
+# A method with more than 8 branches: CodeMetricsConfig.txt has the number.
+[src/**.cs]
+dotnet_diagnostic.CA1502.severity = warning
+
 # EF Core writes these files.
 [**/Migrations/*.cs]
 generated_code = true

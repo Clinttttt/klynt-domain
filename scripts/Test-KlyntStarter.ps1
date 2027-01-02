@@ -125,6 +125,78 @@ internal sealed class ShipOrderEndpoint : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app) => app.MapPost("/api/orders/{id:guid}/ship", () => 1);
 }
 '@
+    "$ordersFeatures\Orders\BuyProducts.cs"         = @'
+using Microsoft.EntityFrameworkCore;
+using Todo.Api.Modules.Orders.Database;
+using Todo.Common.Domain;
+
+namespace Todo.Api.Modules.Orders.Features.Orders;
+
+internal sealed record BuyProductsCommand(string Coupon, IReadOnlyList<BuyLine> Lines);
+
+internal sealed record BuyLine(Guid ProductId, int Quantity, decimal Price, int Stock);
+
+internal sealed class BuyProductsCommandHandler(OrdersDbContext db)
+{
+    private const string Text = "a += b; BeginTransaction; new Error(";
+
+    public async Task<Result<decimal>> Handle(BuyProductsCommand command, CancellationToken cancellationToken)
+    {
+        await db.Database.BeginTransactionAsync(cancellationToken);   // KLYNT005
+        decimal total = Text.Length;
+        foreach (BuyLine line in command.Lines)
+        {
+            if (line.Stock < line.Quantity)
+            {
+                return new Error("Orders.NoStock", "Not enough stock.", ErrorType.Conflict);   // KLYNT007
+            }
+
+            if (line.Quantity <= 0)
+            {
+                Error wrong = new("Orders.NoQuantity", "Order at least one.", ErrorType.Conflict);   // KLYNT007
+                return wrong;
+            }
+
+            total += line.Price * line.Quantity;   // KLYNT006
+            if (line.Quantity >= 10)
+            {
+                total -= line.Price;   // KLYNT006
+            }
+        }
+
+        if (command.Coupon == "TEN" || command.Coupon == "ten")
+        {
+            total *= 0.9m;   // KLYNT006
+        }
+
+        if (total != 0 && total <= 20)
+        {
+            total += 4.95m;   // KLYNT006
+        }
+
+        await db.Orders.ExecuteUpdateAsync(set => set.SetProperty(order => order.Total, total), cancellationToken);   // KLYNT005
+        return total;
+    }
+}
+'@
+    "$ordersFeatures\Orders\ListIds.cs"             = @'
+using Microsoft.EntityFrameworkCore;
+using Todo.Api.Modules.Orders.Database;
+
+namespace Todo.Api.Modules.Orders.Features.Orders;
+
+internal sealed class ListIdsQueryHandler(OrdersDbContext db)
+{
+    public async Task<Guid[]> Handle(CancellationToken cancellationToken)
+    {
+        List<Guid> first =
+            await db.Orders.Select(order => order.Id).OrderBy(id => id).Take(10).ToListAsync(cancellationToken);
+        return await db.Orders
+            .Where(order => first.Contains(order.Id)).Select(order => order.Id)
+            .ToArrayAsync(cancellationToken);   // KLYNT008
+    }
+}
+'@
     'src\Todo.Common\Web\Elsewhere.cs'       = @'
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -372,7 +444,9 @@ if ($env:FAKE_NO_DRAFT -and $args -contains '--draft') { [Console]::Error.WriteL
     $output = Build
     $named = @($output | Select-String '([^\\/]+\.cs)\((\d+)\): error (KLYNT00[2-9])' | ForEach-Object { ($_.Matches[0].Groups[1..3].Value) -join ' ' } | Select-Object -Unique)
     $difference = @(Compare-Object @($wantedPlacement) $named | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
-    Check 'refused by the build: a second route, a class not named after its file and an address of another area, each on its line, and nothing else' (@($wantedPlacement).Count -eq 5 -and -not $difference) ($difference, ($output | Select-String 'KLYNT00[2-9]'))
+    Check 'refused by the build: a second route, a class not named after its file, an address of another area, and a handler with its own transaction, arithmetic, error text or endless list, each on its line, and nothing else' (@($wantedPlacement).Count -eq 14 -and -not $difference) ($difference, ($output | Select-String 'KLYNT00[2-9]'))
+    $branches = @($output | Select-String '([^\\/]+\.cs)\(\d+,\d+\): error CA1502' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique) -join ' '
+    Check 'refused by the build: a handler with more than 8 branches, and no method of the starter or the example' ($branches -eq 'BuyProducts.cs') $branches
     $lines = @($output | Select-String 'Commented\.cs\((\d+)\): error KLYNT001' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique) -join ' '
     Check 'refused by the build: every kind of comment on its own line, and no text that only looks like one' ($lines -eq '1 4 7 17 19') ($lines, ($output | Select-String 'Commented'))
     $errors = $output | Select-String 'Mistakes\.cs\((\d+),\d+\): error (\w+)' | ForEach-Object { $_.Matches[0].Groups[1].Value + ' ' + $_.Matches[0].Groups[2].Value }
@@ -589,13 +663,49 @@ internal sealed class NoteOrderEndpoint : IEndpoint
         app.MapPost("/api/orders/note", (NoteOrderCommand command) => command.Text.Length);
 }
 '@
-        "$orders/Features/Orders/ReadUsers.cs"              = @'
-using Microsoft.EntityFrameworkCore;
-using Todo.Api.Modules.Orders.Database;
+        "$orders/Contracts/OrderLostIntegrationEvent.cs"    = "using Todo.Common.Events;`n`n$here.Contracts;`n`ninternal sealed record OrderLostIntegrationEvent(Guid Id) : IntegrationEvent(Id);`n"
+        "$orders/Domain/Orders/OrderForgotten.cs"           = "using Todo.Common.Domain;`n`n$here.Domain.Orders;`n`n[EventName(`"orders.forgotten`")]`ninternal sealed record OrderForgotten : DomainEvent;`n"
+        "$orders/Features/Orders/ForgetOrder.cs"            = @'
+using Todo.Api.Modules.Catalog.Contracts;
+using Todo.Api.Modules.Orders.Domain.Orders;
+using Todo.Common.Domain;
+using Todo.Common.Events;
 
 namespace Todo.Api.Modules.Orders.Features.Orders;
 
-internal sealed class ReadUsersHandler(OrdersDbContext db)
+internal sealed class ForgetOrderHandler(IEventBus eventBus) : IDomainEventHandler<OrderForgotten>
+{
+    public Task Handle(OrderForgotten domainEvent, CancellationToken cancellationToken) =>
+        eventBus.PublishAsync(new ProductCreatedIntegrationEvent(domainEvent.Id, domainEvent.Id), cancellationToken);
+}
+
+internal sealed class ProductCreatedIntegrationEventHandler : IIntegrationEventHandler<ProductCreatedIntegrationEvent>
+{
+    public Task<Result> Handle(ProductCreatedIntegrationEvent integrationEvent, CancellationToken cancellationToken) =>
+        Task.FromResult(Result.Success());
+}
+'@
+        'src/Todo.Api/Modules/Catalog/Features/Products/RefreshPrices.cs' = @'
+using Todo.Common.Events;
+
+namespace Todo.Api.Modules.Catalog.Features.Products;
+
+internal sealed class RefreshPricesCommandHandler;
+
+internal sealed class RefreshPricesJob(IServiceScopeFactory scopes, ILogger<RefreshPricesJob> logger)
+    : TimedJob(scopes, TimeSpan.FromMinutes(1), logger)
+{
+    protected override Task RunOnceAsync(IServiceProvider services, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+}
+'@
+        'src/Todo.Api/Modules/Stray/StrayModule.cs'         = "namespace Todo.Api.Modules.Stray;`n`ninternal static class StrayModule;`n"
+        "$orders/Database/ReadUsers.cs"                     = @'
+using Microsoft.EntityFrameworkCore;
+
+namespace Todo.Api.Modules.Orders.Database;
+
+internal sealed class ReadUsers(OrdersDbContext db)
 {
     public IQueryable<string> Names() => db.Database.SqlQuery<string>($"SELECT username FROM users.users");
     public IQueryable<int> Own() => db.Database.SqlQuery<int>($"SELECT count(*) FROM orders.orders");
@@ -635,7 +745,9 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
 }
 '@
     }
-    $newFolders = 'Modules\Orders\Helpers', 'Modules\Orders\Features\Orders\ShipOrder', 'Services' | ForEach-Object { Join-Path $plain "src\Todo.Api\$_" }
+    $moduleList = Join-Path $plain '.klynt\modules.md'; $approved = [IO.File]::ReadAllText($moduleList)
+    [IO.File]::WriteAllText($moduleList, $approved + "| Lost | losts | x | - | - | - |`n")
+    $newFolders = 'Modules\Stray', 'Modules\Orders\Helpers', 'Modules\Orders\Features\Orders\ShipOrder', 'Services' | ForEach-Object { Join-Path $plain "src\Todo.Api\$_" }
     New-Item -ItemType Directory -Path $newFolders | Out-Null
     foreach ($file in $misplaced.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $misplaced[$file]) }
     # Every known way to switch a check off that hides a mistake from the build, one of each, next to lines that only look like one.
@@ -678,14 +790,21 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
         'is an interface with fewer than two implementations' = 'Todo.Api.Modules.Orders.Features.Orders.IOpenOrders'
         'is an entity that other code can create or change'   = 'Todo.Api.Modules.Orders.Domain.Orders.OpenNote'
         'is not in its module''s schema'    = 'LostNote in public|StrayNote in users'
-        'runs SQL on another module''s tables' = "$features/ReadUsers.cs on users"
+        'runs SQL on another module''s tables' = "$orders/Database/ReadUsers.cs on users"
+        'is a difference between the modules' = 'Lost only in the list|Stray only in the code'
+        'is a table that'                    = 'Orders: lost_notes|Orders: open_notes|Orders: stray_notes'
+        'is not in this module''s row'       = 'Catalog works later in RefreshPricesJob|Orders listens to ProductCreated|Orders tells OrderLost'
+        'is an event that does nothing'      = 'OrderForgotten without a sender|OrderLostIntegrationEvent without a listener|OrderLostIntegrationEvent without a sender'
+        'is not where others look for it'    = 'ForgetOrderHandler|OrderForgotten'
+        'publishes an event before its change is stored' = 'Todo.Api.Modules.Orders.Features.Orders.ForgetOrderHandler'
+        'is not set up'                      = 'CatalogDbContext without a migration for its last change|OrdersDbContext without a migration for its last change|Stray without its lines in Program.cs|Stray without one database context|UsersDbContext without a migration for its last change'   # the planted Nullable=disable changes every text column
         'a missing value reaches the handler'  = 'BulkOrderCommand {"items":[null]}: items[0]|NoteOrderCommand {}: text'
     }
     foreach ($problem in $broken.Keys) {
         $named = @($output | ForEach-Object { if ($_ -match "^\s*(.+): $problem") { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
         Check "refused: what $($problem -replace '\\', ''), named alone" (($named -join '|') -eq $broken[$problem]) ($named, ($output | Select-String "error|$problem"))
     }
-    foreach ($file in $misplaced.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; Remove-Item -LiteralPath $newFolders
+    foreach ($file in $misplaced.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; Remove-Item -LiteralPath $newFolders; [IO.File]::WriteAllText($moduleList, $approved)
     foreach ($file in $switched.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; foreach ($file in $projects.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $projects[$file]) }
     foreach ($id in $migrationCases.Keys) { Remove-Item -LiteralPath (Join-Path $migrations "$id.cs") }
     foreach ($file in $policies) { Remove-Item -LiteralPath $file }; [IO.File]::WriteAllText($codexGate, $listed)
@@ -724,8 +843,8 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
         for ($i = 0; $i -lt 20 -and "$output" -notmatch 'Confirmed'; $i++) { Start-Sleep 1; $output = & $dev sql 'SELECT status FROM orders.orders' }
         Check 'dev.ps1 reads the database, where the events between the modules have confirmed the order' ("$ordered" -match '^HTTP/\S+ 201' -and "$output" -match 'Confirmed') ($restocked, $ordered, $output)
         $page = [IO.File]::ReadAllText((Join-Path $root '.dev\dashboard')) | ForEach-Object { 'http://' + (docker port $_ '18888/tcp') }
-        for ($i = 0; $i -lt 20 -and "$spans" -notmatch 'INSERT INTO orders'; $i++) { Start-Sleep 1; $spans = curl.exe -s -m 10 "$page/api/telemetry/traces" }   # the API sends them every few seconds
-        Check 'dev.ps1 start -Dashboard: the page has the request with its SQL, and no password' ("$spans" -match 'POST /api/orders' -and "$spans" -match 'INSERT INTO orders' -and "$spans" -notmatch 'throwaway-database-only') "$spans".Substring(0, [Math]::Min(2000, "$spans".Length))
+        for ($i = 0; $i -lt 20 -and -not ("$spans" -match 'INSERT INTO orders' -and "$spans" -match 'orders\.order-placed'); $i++) { Start-Sleep 1; $spans = curl.exe -s -m 10 "$page/api/telemetry/traces" }   # the API sends them every few seconds
+        Check 'dev.ps1 start -Dashboard: the page has the request with its SQL and the event it caused, and no password' ("$spans" -match 'orders\.order-placed' -and "$spans" -match 'POST /api/orders' -and "$spans" -match 'INSERT INTO orders' -and "$spans" -notmatch 'throwaway-database-only') "$spans".Substring(0, [Math]::Min(2000, "$spans".Length))
         $started = 'container', 'dashboard' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $root ".dev\$_")) }
         $volume = docker inspect $started[0] --format '{{range .Mounts}}{{.Name}}{{end}}'
         & $dev stop

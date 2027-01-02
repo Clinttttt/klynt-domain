@@ -25,6 +25,18 @@ Turning rules into checks. When an agent repeats a mistake, prefer, in this orde
 | `Migrations_only_add`                        | a migration's `Up()` drops, renames or narrows a column or table, adds a required column without a default, or runs SQL. The previous version breaks during the deploy and after a rollback; approve one by adding its id to the list once no deployed version uses the old shape. Also an index on a table an earlier migration created, unless `IsCreatedConcurrently()`: a plain one blocks writes while it builds |
 | `No_code_switches_a_check_off` | a file in `src/`, `tests/` or the main folder switches a build check or a test off: `#pragma warning disable`, `[SuppressMessage]`, `#nullable disable`, a skipped test, `<NoWarn>`, `<Import>` and similar in a project file, or a second settings file such as a nested `.editorconfig`. The owner approves an exception by adding its file and rule to the list. Also in the desktop template; with an API in the same repository, keep it in one test project. It knows the switches found so far, not every possible one: it does not see an attribute split over several lines before `Skip`, or switches given on the command line |
 
+The starter's `ModuleListTests.cs` compares the code with `.klynt/modules.md`, the list the owner approved. What is listed and not built yet is fine; the other way round is refused:
+
+| Test | Goes red when |
+| --- | --- |
+| `Modules_are_the_ones_in_the_list` | a module folder has no row, or a row has no folder |
+| `Tables_are_the_ones_the_list_gives_their_module` | a module has a table its "Owns" does not name: stock added to Orders |
+| `Events_and_later_work_are_the_ones_in_the_list` | a module tells, listens to or does later what its row does not say |
+| `Every_event_is_raised_published_and_handled` | an event is never created, or no module listens to an integration event |
+| `Events_are_named_and_kept_where_others_look` | an event or its handler has another name or folder than in [.NET events](../architecture/backend/dotnet-events.md) |
+| `Only_a_domain_event_handler_publishes` | other code uses `IEventBus`, so the event goes out before the change is stored |
+| `Every_module_is_set_up` | a module is not connected in `Program.cs`, has no context, or has tables without a migration |
+
 The starter's `RequestTests.cs` sends no request and needs no database: for each endpoint's request type it leaves out every required field and puts an empty item in every list, and goes red when the validator lets one through, which would answer 500 instead of 400.
 
 Before trusting a new rule, break it once on purpose and watch it fail.
@@ -42,9 +54,14 @@ In an existing project, run the tests once and pass today's offenders after the 
   | `KLYNT002` | the file maps a second route: `AdvanceOrder.cs` with pack, cancel and deliver |
   | `KLYNT003` | a class is not named after the file: `Riders` inside `ChangeRole.cs` |
   | `KLYNT004` | the address names neither the module nor the area: `/api/products` in `Orders/Features/Orders` |
+  | `KLYNT005` | the use case opens a transaction itself, or has SQL or `ExecuteUpdate`: use `InTransactionAsync`, and a named method in the module's `Database/` |
+  | `KLYNT006` | it calculates with `+=`, `-=`, `*=` or `/=`: the rule belongs in the entity |
+  | `KLYNT007` | it writes an `Error` itself: it belongs in `{Entity}Errors` |
+  | `KLYNT008` | a query handler returns a list without `Take` or `ToPagedListAsync` |
 
-  They read the text of one file, so a route or an address built elsewhere passes, and so does a new area where a module was needed.
-- For an existing API, merge the starter's `BannedSymbols.txt`, `.editorconfig`, `Directory.Build.props` and the build checks in `Directory.Packages.props`. Ask first: it adds two packages and may fail a build that passes today. Leave the `KlyntLint` step out unless the owner wants it; `KLYNT002` to `KLYNT004` see only the starter's folders.
+  They read the text of one file, so a route or an address built elsewhere passes. They see `total += price`, not `total = total + price`.
+- It refuses a method in `src/` with more than 8 branches (`CA1502`; the number is in `CodeMetricsConfig.txt`). Move the rule into the entity; cutting the method in two at any line only hides it.
+- For an existing API, merge the starter's `BannedSymbols.txt`, `CodeMetricsConfig.txt`, `.editorconfig`, `Directory.Build.props` and the build checks in `Directory.Packages.props`. Ask first: it adds two packages and may fail a build that passes today. Leave the `KlyntLint` step out unless the owner wants it; `KLYNT002` to `KLYNT008` see only the starter's folders.
 - To ban an API, add a line to `BannedSymbols.txt`. For a code pattern, raise a specific analyzer rule to error in `.editorconfig` (`dotnet_diagnostic.<id>.severity = error`) when it catches a mistake that keeps recurring. Example: `templates/dotnet/editorconfig.example`.
 - After changing the starter's checks, run `scripts/Test-KlyntStarter.ps1`: it plants each mistake and fails if the build accepts one. A new check gets a planted mistake there. `scripts/Test-KlyntDocs.ps1` refuses a comment or a line over 120 characters in the starter's and the templates' C#; projects have no line limit.
 - `internal` hides types from other assemblies only. Inside one project, the architecture tests enforce the boundaries.
