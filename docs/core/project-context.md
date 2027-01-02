@@ -9,6 +9,7 @@ Use what the project already has. A project with nothing gets a root `AGENTS.md`
 | `.klynt/` note | Holds |
 | --- | --- |
 | `project.md` | the one-page start: problem, users, rules that never break, examples of correct, out of scope, shape, scale targets, the account and data features the system needs ([template](../../templates/docs/project.md)); vocabulary as it grows |
+| `modules.md` | in a .NET API: each module, its tables, what must never go wrong in it, the events it tells and listens to. The owner approves it before the first code ([template](../../templates/docs/modules.md)) |
 | `architecture.md` | actual modules, boundaries, data ownership, integrations |
 | `invariants.md` | the Never breaks list once it outgrows `project.md`: each rule, where it is enforced, its test |
 | `verification.md` | trust level, the check command and its prerequisites, what waits for the owner, how to try each feature and what correct looks like, known gaps |

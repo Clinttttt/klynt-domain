@@ -1,9 +1,9 @@
 # Runs this API against a throwaway database, so you can try it and see what it did. Needs Docker.
 #   .\dev.ps1 start                              database, migrations, API, and two accounts: user and admin
 #   .\dev.ps1 start -Dashboard                   the same, and a page with every request's traces, SQL and logs
-#   .\dev.ps1 send user POST api/orders '{"reference":"A-1","quantity":2}'
+#   .\dev.ps1 send user POST api/invoices '{"reference":"A-1","amount":2}'
 #                                                one request as user, admin or nobody: the answer, then what the API logged
-#   .\dev.ps1 sql "SELECT * FROM orders.orders"  what is in the database
+#   .\dev.ps1 sql "SELECT * FROM users.users"    what is in the database
 #   .\dev.ps1 stop                               removes everything
 # After a code change, start again: it rebuilds and begins with an empty database. Tests can run meanwhile.
 # From Git Bash: powershell -NoProfile -ExecutionPolicy Bypass -File dev.ps1 start
@@ -87,7 +87,7 @@ switch ($Action) {
         if ($page) { "Traces and logs, a few seconds after each request: $page" }
     }
     'send' {
-        if ($Path -match '^[A-Za-z]:') { throw 'Git Bash changed the path. Write it without the first slash: api/orders' }
+        if ($Path -match '^[A-Za-z]:') { throw 'Git Bash changed the path. Write it without the first slash: api/users/me' }
         if ($Account -notin 'user', 'admin', 'nobody') { throw 'Say who sends it: user, admin or nobody.' }
         $before = (Read-Log).Length
         Send $Account $Method $Path $Body

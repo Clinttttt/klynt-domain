@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Project.Api.Modules.Orders;
 using Project.Api.Modules.Users;
 using Project.Common;
 using Project.Common.Auth;
@@ -11,7 +10,6 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddCommonInfrastructure(builder.Configuration, "Project.Api");
 builder.Services.AddUsersModule();
-builder.Services.AddOrdersModule();
 
 WebApplication app = builder.Build();
 
@@ -44,7 +42,6 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check 
     .AllowAnonymous();
 
 app.MapUsersEndpoints();
-app.MapOrdersEndpoints();
 
 await app.RunAsync();
 

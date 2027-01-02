@@ -40,13 +40,14 @@ Run in the project root. Add `claude` or `codex` to target one agent; the defaul
 
 ## New .NET API
 
-In an empty folder:
+In an empty folder, start with the module list: one row for each business area. An agent with the Klynt skill writes it with you; by hand, copy the template and fill it in.
 
 ```powershell
+mkdir .klynt; copy "$(npm root -g)\klynt\templates\docs\modules.md" .klynt
 & "$(npm root -g)\klynt\starter\New-KlyntApi.ps1" -Name Todo.Api
 ```
 
-Creates a .NET 11 API with sign-in, one example feature, PostgreSQL, OpenAPI and tests. Needs the .NET 11 SDK, and Docker for the tests. In a clone, run the same script from the clone's folder.
+Creates a .NET 11 API with the listed modules, sign-in, PostgreSQL, OpenAPI and tests. Needs the .NET 11 SDK, and Docker for the tests. In a clone, run the same script from the clone's folder.
 
 ## How it works
 

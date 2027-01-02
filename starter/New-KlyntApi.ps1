@@ -1,9 +1,9 @@
-# Creates a new .NET API from the Klynt starter in an empty project folder:
+# Creates a new .NET API from the Klynt starter in a project folder that holds only .klynt/modules.md, the module list the owner approved:
 #   & "<KLYNT_ROOT>\starter\New-KlyntApi.ps1" -Name Todo.Api [-Delivery]
 # -Delivery adds the CI workflow, Dependabot, deploy.ps1 with compose.yaml, the load tests, the second-server rehearsal, the incident log,
 # and agent.ps1 for unattended runs.
 # Files that already exist (README.md, .gitignore) are kept and listed. Shared code comes from Klynt's templates,
-# so the starter and the templates never drift. The files written here become the first commit, unless the folder is already in a Git repository.
+# so the starter and the templates never drift, and the modules from Add-KlyntModule.ps1. The files written here become the first commit, unless the folder is already in a Git repository.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$')][string]$Name,
@@ -20,6 +20,9 @@ $existingProject = Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction 
     Where-Object { $_.Extension -in '.csproj', '.sln', '.slnx' -and $_.FullName -notmatch '[\\/](bin|obj|node_modules|\.git)[\\/]' } |
     Select-Object -First 1
 if ($existingProject) { throw "A .NET project already exists ($($existingProject.FullName)). The starter is for new projects; follow the project's own layout instead." }
+
+$addModules = Join-Path $PSScriptRoot 'Add-KlyntModule.ps1'
+& $addModules -Path $Path -CheckOnly   # no list, or a wrong one: stop before anything is written
 
 $plan = New-Object 'System.Collections.Generic.List[object]'
 # What the starter's gitignore lists is never copied: build output, and the dev, deploy and run records a starter used in place can
@@ -62,6 +65,7 @@ foreach ($item in $plan) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
     [IO.File]::WriteAllText($target, $text, $utf8); $written.Add($file)
 }
+$modules = @(& $addModules -Path $Path)
 
 # The first commit gives test-before.ps1 code to compare the first feature with. A failure leaves no half-made repository behind; a .git
 # that was already here stays, even one that Git cannot read.
@@ -70,7 +74,7 @@ $gitFolder = Join-Path $Path '.git'
 $notCommitted = if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { 'Git is not installed' } else {
     Invoke-Git 'rev-parse', '--git-dir' | Out-Null
     if ($LASTEXITCODE -eq 0 -or (Test-Path -LiteralPath $gitFolder)) { 'the folder is already in a Git repository' } else {
-        foreach ($step in @('init', '-q'), (@('add', '--') + $written), @('commit', '-q', '-m', 'Start from the Klynt starter')) {
+        foreach ($step in @('init', '-q'), (@('add', '--', '.klynt/modules.md', "src/$Name/Modules") + $written), @('commit', '-q', '-m', 'Start from the Klynt starter')) {
             $said = Invoke-Git $step
             if ($LASTEXITCODE -ne 0) { "git $($step[0]) failed: $($said | Where-Object { $_ } | Select-Object -Last 1)"; break }
         }
@@ -95,11 +99,10 @@ $global:LASTEXITCODE = 0
 if ($missing) { Write-Output "Not ready on this PC: $($missing -join '; '). Ask the owner to install or start it before the first feature; do not work around it." }
 Write-Output 'Next: dotnet test (needs Docker). To try the running API: .\dev.ps1 start. Modules/Users is the sign-in: register, log in, refresh, log out. First admin, after registering, in the database:'
 Write-Output "  UPDATE users.users SET role = 'Admin' WHERE username = '<username in lower case>';"
-Write-Output 'Then replace the Orders example with the real feature, keeping its shape. Start by reading, in Modules/Orders: OrdersModule.cs,'
+$modules | Write-Output
+Write-Output "Before the first use case, read the example in $(Join-Path $PSScriptRoot 'example'), and keep its shape: Modules/Orders with OrdersModule.cs,"
 Write-Output '  Features/Orders/PlaceOrder.cs, Features/Orders/GetOrderById.cs, Domain/Orders/Order.cs, Domain/Orders/OrderErrors.cs, Database/OrderConfiguration.cs,'
-Write-Output '  Database/OrdersDbContext.cs; in the tests: OrderTests.cs, OrdersTests.cs, ApiFactory.cs, TestAuthHandler.cs. Leave ArchitectureTests.cs unread:'
-Write-Output '  a failure names the file and the fix. When the feature is written, delete'
-Write-Output '  Modules/Orders, its two lines and using in Program.cs, and the Orders folders in the tests. Each new module gets its own first migration:'
-Write-Output "  dotnet ef migrations add Initial --project src/$Name --context InvoicesDbContext --output-dir Modules/Invoices/Database/Migrations"
-Write-Output 'Elsewhere Orders is only an example, in dev.ps1: its usage notes and its Git Bash message.'
-if ($Delivery) { Write-Output 'tests/load/load.js and the "read orders" step of deploy.ps1 call /api/orders: point them at the real feature.' }
+Write-Output '  Database/OrdersDbContext.cs, and its tests OrderTests.cs and OrdersTests.cs. In this project: ApiFactory.cs and TestAuthHandler.cs. Leave ArchitectureTests.cs'
+Write-Output '  unread: a failure names the file and the fix.'
+Write-Output "A business area the list does not have: add its row, ask the owner, then run & `"$addModules`"."
+if ($Delivery) { Write-Output 'tests/load/load.js reads only the signed-in user: point it at the requests your users make most before you trust its numbers.' }

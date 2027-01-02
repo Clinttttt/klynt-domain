@@ -146,6 +146,20 @@ function Check([string]$name, [bool]$ok, $output) {
     if ($ok) { Write-Output "PASS: $name" } else { Write-Output "FAIL: $name"; $output | Write-Output; $script:failed++ }
 }
 function Invoke-TestGit([string]$where) { $ErrorActionPreference = 'Continue'; & git -C $where -c user.name=klynt-test -c user.email=klynt-test@example.invalid @args 2>&1 | Out-Null }
+$example = Join-Path $PSScriptRoot '..\starter\example'
+function Set-ModuleList([string]$project, [string]$rows) {   # the approved list: the example's, or the Users row and these
+    New-Item -ItemType Directory -Force -Path (Join-Path $project '.klynt') | Out-Null
+    $text = [IO.File]::ReadAllText((Join-Path $example '.klynt\modules.md'))
+    if ($rows) { $text = [regex]::Match($text, '(?s)^.*?\| Users [^\n]+\n').Value + $rows }
+    [IO.File]::WriteAllText((Join-Path $project '.klynt\modules.md'), $text)
+}
+function Add-Example([string]$project) {   # what an agent writes by hand: the modules' code and tests, in the generated folders
+    Get-ChildItem -LiteralPath $example -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/]\.klynt[\\/]' } | ForEach-Object {
+        $target = Join-Path $project $_.FullName.Substring((Resolve-Path $example).Path.Length + 1).Replace('Project.', 'Todo.')
+        New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
+        [IO.File]::WriteAllText($target, [IO.File]::ReadAllText($_.FullName).Replace('Project.', 'Todo.'))
+    }
+}
 try {
     $plantedNew = -not (Test-Path -LiteralPath (Split-Path $planted))   # never touch a .deploy that is already there
     if ($plantedNew) { New-Item -ItemType Directory -Force -Path (Split-Path $planted) | Out-Null; [IO.File]::WriteAllText($planted, 'DB_PASSWORD=planted') }
@@ -157,6 +171,25 @@ try {
     $unset = { param($values) foreach ($key in $values.Keys) { [Environment]::SetEnvironmentVariable($key, $null) } }
     New-Item -ItemType Directory -Force -Path $plain, "$unreadable\.git" | Out-Null
     [IO.File]::WriteAllText("$plain-none", ''); [IO.File]::WriteAllText((Join-Path $plain 'mine.txt'), 'mine'); [IO.File]::WriteAllText("$unreadable\.git\HEAD", 'planted')
+    # No list, and lists with a mistake: refused with the reason, and nothing is written. The example's list is good.
+    $refusedLists = [ordered]@{
+        'No module list'            = $null
+        'Classes listens to Paid'   = "| Classes | classes | never over its seats | - | Paid | - |`n"
+        "'class' is not a module"   = "| class | classes | never over its seats | - | - | - |`n"
+        'the table users has two'   = "| Classes | users | never over its seats | - | - | - |`n"
+        'Classes owns no table'     = "| Classes | - | never over its seats | - | - | - |`n"
+        'does not say what must'    = "| Classes | classes | - | - | - | - |`n"
+        'has 3 columns'             = "| Classes | classes | never over its seats |`n"
+        'Classes is listed twice'   = "| Classes | classes | a | - | - | - |`n| Classes | seats | a | - | - | - |`n"
+    }
+    $accepted = foreach ($reason in $refusedLists.Keys) {
+        if ($refusedLists[$reason]) { Set-ModuleList "$root-list" $refusedLists[$reason] } else { New-Item -ItemType Directory -Force -Path "$root-list" | Out-Null }
+        $said = try { & $new -Name Todo.Api -Path "$root-list" } catch { "$_" }
+        if ("$said" -notmatch [regex]::Escape($reason) -or @(Get-ChildItem -LiteralPath "$root-list" -Recurse -File -Force).Count -gt 1) { "${reason}: $said" }
+    }
+    Check 'the starter stops before it writes anything when the module list is missing or wrong, and says why' (-not $accepted) $accepted
+    Remove-Item -LiteralPath "$root-list" -Recurse -Force
+    foreach ($project in $root, $plain, $unreadable, "$fakeTools-10.0", "$fakeTools-11.0") { Set-ModuleList $project }
     & $setEnvironment $noName; try { $output = & $new -Name Todo.Api -Path $root -Delivery; $exit = $LASTEXITCODE } finally { & $unset $noName }
     Check 'the starter where Git knows no name: the project, no half-made repository, and a line that says so' ($exit -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $root '.git')) -and "$output" -match 'No first commit: git commit failed') $output
     & $setEnvironment $aName; try { & $new -Name Todo.Api -Path $plain | Out-Null; $output = & $new -Name Todo.Api -Path $unreadable } finally { & $unset $aName }
@@ -173,6 +206,18 @@ try {
     Check 'the starter names an older SDK, an older dotnet-ef and a stopped Docker, and nothing on a PC that is ready' ($said['10.0'] -match 'the \.NET 11 SDK; dotnet-ef 11 \(.*--version 11\.[\d.]+\); Docker' -and -not $said['11.0']) $said.Values
     if ($plantedNew) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
     Check 'the starter copy skips what its gitignore lists, such as .deploy/' (-not (Test-Path -LiteralPath (Join-Path $root '.deploy')) -and -not (Test-Path -LiteralPath (Join-Path $plain '.deploy'))) (Get-ChildItem -Force $root)
+    # The list gets a module later: only that one is created, and Program.cs and Codex's gate know it.
+    Set-ModuleList $plain "| Orders | orders | x | - | - | - |`n| CustomerSupport | tickets | x | - | - | - |`n"
+    & (Join-Path $PSScriptRoot '..\starter\Add-KlyntModule.ps1') -Path $plain | Out-Null
+    $changed = @(& git -C $plain status --porcelain --untracked-files=all | ForEach-Object { $_.Substring(3) }) -join ' '
+    $wired = [IO.File]::ReadAllText((Join-Path $plain 'src\Todo.Api\Program.cs')) -match '(?s)using Todo\.Api\.Modules\.CustomerSupport;\nusing Todo\.Api\.Modules\.Orders;.*AddOrdersModule\(\);\nbuilder\.Services\.AddCustomerSupportModule\(\);.*MapOrdersEndpoints\(\);\napp\.MapCustomerSupportEndpoints\(\);' -and
+        [IO.File]::ReadAllText((Join-Path $plain '.codex\config.toml')).Contains('"src/Todo.Api/Modules/CustomerSupport/Database/Migrations" = "read"')
+    Check 'Add-KlyntModule.ps1 creates only the module that is new in the list, and connects it' ($wired -and $changed -eq '.codex/config.toml .klynt/modules.md src/Todo.Api/Program.cs mine.txt src/Todo.Api/Modules/CustomerSupport/CustomerSupportModule.cs src/Todo.Api/Modules/CustomerSupport/Database/CustomerSupportDbContext.cs src/Todo.Api/Modules/CustomerSupport/Database/Schemas.cs') $changed
+    Invoke-TestGit $plain checkout -q -- .; Remove-Item -LiteralPath (Join-Path $plain 'src\Todo.Api\Modules\CustomerSupport') -Recurse -Force
+    Add-Example $root; Add-Example $plain
+    $output = @(& git -C $plain diff --name-only)
+    Check 'the example''s module starts as Add-KlyntModule.ps1 creates it' (($output -join ' ') -eq 'src/Todo.Api/Modules/Orders/Database/OrdersDbContext.cs') $output
+    Invoke-TestGit $plain add -- src tests; Invoke-TestGit $plain commit -qm Example
     $extras = '.github', 'deploy.ps1', 'agent.ps1', 'compose.yaml', 'tests\load', 'tests\two-servers', '.klynt\incidents.md'
     Check 'without -Delivery: no CI, Dependabot, deploy, load tests, second-server rehearsal or incident log' (-not ($extras | Where-Object { Test-Path -LiteralPath (Join-Path $plain $_) })) $extras
     $note = Get-Content -Raw (Join-Path $plain '.klynt\verification.md')
@@ -657,6 +702,11 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
     Check 'CI: the base branch''s test-before.ps1 judges a pull request that weakens its own' ($exit -eq 1 -and "$output" -match 'NO TEST' -and "$output" -notmatch 'weakened') $output
 
     if (Test-Docker) {
+        # A new project with modules that have no table yet, before anyone wrote code in it.
+        Set-ModuleList "$root-new" "| Enrollments | enrollments, classes | a class is never over its seats | - | - | - |`n| CustomerBilling | invoices | a payment counts once | - | - | - |`n"
+        & $new -Name School -Path "$root-new" | Out-Null
+        $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path "$root-new" 'School.slnx') --nologo 2>&1 | ForEach-Object { "$_" } }
+        Check 'a new project passes all its tests before its first use case' ($LASTEXITCODE -eq 0 -and @($output -match '^Passed!').Count -eq 3) ($output | Select-String ': error |Failed|Error Message' -Context 0, 3)
         $output = & $dev start -Dashboard
         Check 'dev.ps1 starts the API' ($LASTEXITCODE -eq 0) $output
         $output = & $dev send user POST api/orders '{"reference":"A-1","quantity":2}'
@@ -703,7 +753,7 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
         docker images todo.api -q | ForEach-Object { docker rmi -f $_ *> $null }
     }
     if ($plantedNew -and (Test-Path -LiteralPath (Split-Path $planted))) { Remove-Item -LiteralPath (Split-Path $planted) -Recurse -Force }
-    foreach ($folder in $root, $plain, $codexHome, $origin, $fakeBin, $fakeTools, "$fakeTools-10.0", "$fakeTools-11.0", $unreadable, "$plain-none", "$plain-step.ps1", "$plain-summary.md") { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force } }
+    foreach ($folder in $root, "$root-new", $plain, $codexHome, $origin, $fakeBin, $fakeTools, "$fakeTools-10.0", "$fakeTools-11.0", $unreadable, "$plain-none", "$plain-step.ps1", "$plain-summary.md") { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force } }
 }
 Write-Output $(if ($failed) { "SUMMARY: $failed failed" } else { 'SUMMARY: all passed' })
 exit [int]($failed -gt 0)

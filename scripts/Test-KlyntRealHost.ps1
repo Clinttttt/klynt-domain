@@ -49,10 +49,11 @@ try {
     $user = '{"username":"rehearsal_user","password":"' + $password + '"}'
     $steps = @((Request $public POST 'api/users/register' $user), (Request $public POST 'api/users/login' $user))
     $xsrf = (@(Get-Content -LiteralPath $cookies) -match "`tXSRF-TOKEN`t" | Select-Object -Last 1) -split "`t" | Select-Object -Last 1
-    $steps += Request $public POST 'api/orders' '{"reference":"R-1","quantity":2}' @("X-XSRF-TOKEN: $xsrf")
-    $id = try { ([IO.File]::ReadAllText($body) | ConvertFrom-Json).id } catch { 'none' }
-    $steps += Request $public GET "api/orders/$id"
-    Check 'over HTTPS through the proxy, a person registers, signs in, places an order and reads it (cookie and CSRF header intact)' ("$steps" -eq '201 204 201 200') "$steps"
+    $steps += Request $public GET 'api/users/me'
+    $steps += Request $public POST 'api/users/logout'
+    $steps += Request $public POST 'api/users/logout' '' @("X-XSRF-TOKEN: $xsrf")
+    $steps += Request $public GET 'api/users/me'
+    Check 'over HTTPS through the proxy, a person registers, signs in, reads their name, and signs out only with the CSRF header' ("$steps" -eq '201 204 200 400 204 401') "$steps"
 
     # 30 sign-in attempts a minute per address, whatever the username.
     Remove-Item -LiteralPath $cookies

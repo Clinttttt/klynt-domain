@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+      - run: New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/todo/.klynt"; Copy-Item templates/docs/modules.md "$env:RUNNER_TEMP/todo/.klynt/modules.md"
       - run: powershell -NoProfile -ExecutionPolicy Bypass -File starter/New-KlyntApi.ps1 -Name Todo.Api -Path "$env:RUNNER_TEMP/todo" -Delivery
       - uses: actions/upload-artifact@v7
         with:

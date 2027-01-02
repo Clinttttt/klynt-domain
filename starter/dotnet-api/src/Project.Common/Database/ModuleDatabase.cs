@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,7 +17,8 @@ public static class ModuleDatabase
                 npgsql => npgsql
                     .EnableRetryOnFailure(3, TimeSpan.FromSeconds(5), null)
                     .MigrationsHistoryTable(HistoryRepository.DefaultTableName, schema))
-            .UseSnakeCaseNamingConvention());
+            .UseSnakeCaseNamingConvention()
+            .ConfigureWarnings(warnings => warnings.Throw(CoreEventId.RowLimitingOperationWithoutOrderByWarning)));
         return services.AddScoped<ModuleDbContext>(provider => provider.GetRequiredService<TContext>());
     }
 
@@ -25,7 +27,10 @@ public static class ModuleDatabase
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         foreach (ModuleDbContext db in scope.ServiceProvider.GetServices<ModuleDbContext>())
         {
-            await db.Database.MigrateAsync();
+            if (db.Database.GetMigrations().Any())
+            {
+                await db.Database.MigrateAsync();
+            }
         }
     }
 }

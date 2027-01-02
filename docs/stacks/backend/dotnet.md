@@ -31,7 +31,7 @@ House choices and pitfalls that differ from what a model writes by default. Read
 - `ExecuteUpdateAsync` and `ExecuteDeleteAsync` skip the change tracker and concurrency tokens: put the expected state in the `Where` and check the affected-row count.
 - Concurrency: a concurrency token (`xmin` on PostgreSQL, `rowversion` on SQL Server) on every entity a use case loads, changes and saves, as in the starter's `OrderConfiguration`; treat `DbUpdateConcurrencyException` as a business conflict (409), not a retry. A number that many requests change at once is not such a case: [Counters](#counters).
 - Read every generated migration for drops, column renames scaffolded as drop and add, and missing backfills. Apply migrations to shared or production databases only on the owner's instruction.
-- Stable `OrderBy` before `Skip`/`Take`.
+- Stable `OrderBy` before `Skip`/`Take`; the starter throws on a page without one.
 - Handlers use their module's `DbContext` directly.
 
 ### Counters

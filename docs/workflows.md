@@ -11,7 +11,7 @@ Done: the question is answered, or the missing evidence is named.
 
 ## Think and design: decide before building
 
-1. A new project first gets its one-page start, `templates/docs/project.md` copied to `.klynt/project.md`. Its shape comes from Problem shapes in `docs/architecture/system-design.md`, through steps 2 and 3.
+1. A new project first gets its one-page start, `templates/docs/project.md` copied to `.klynt/project.md`. Its shape comes from Problem shapes in `docs/architecture/system-design.md`, through steps 2 and 3. A new .NET API also gets its module list, approved by the owner ([.NET API](architecture/backend/dotnet-api.md#start-and-layout)).
 2. State the decision, the requirement or constraint that forces it now, and what depends on it.
 3. Compare the existing approach, the simplest option, and at most one real alternative. Rule out any that fails correctness, safety or an operating requirement; weigh the rest on failure behavior, coupling, operating cost, reversibility and complexity.
 4. For a design, write acceptance criteria, contracts, data ownership, failure cases, and increments that each end in a check.
