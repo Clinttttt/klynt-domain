@@ -81,7 +81,7 @@ private async Task<Result> RestockAsync(RestockItemCommand command, Cancellation
 
 - `Handle` calls it with `db.InTransactionAsync(() => RestockAsync(command, cancellationToken), cancellationToken)`. After a lost connection the whole block runs again, so load what you change inside it.
 - A check constraint, `quantity_reserved BETWEEN 0 AND quantity_on_hand`, covers code that forgets the rule.
-- A command that must not happen twice, such as an order or a payment, takes a `RequestId` from the client with a unique index: the same request again returns the first result. `PlaceOrder` in the starter's example does this.
+- A command that must not happen twice, such as an order or a payment, takes a `RequestId` from the client with a unique index: the same request again returns the first result. `PlaceOrder` in the starter's example does this, and answers 409 when both arrive at the same moment. `RestockItem` leaves it out to stay short; a real delivery needs it.
 - Test it with 20 orders at once for the last 10 pieces: 10 succeed, 10 are refused, and nothing is left.
 
 ## Dependency injection

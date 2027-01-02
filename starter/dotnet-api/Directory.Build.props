@@ -66,12 +66,12 @@
                     + "own data and rules is its own module; otherwise put the use case in Features/{Area}, named like the address.");
 
             var bare = Regex.Replace(code, textOrComment, text => new string(' ', text.Length));
-            foreach (Match found in Regex.Matches(bare, @"\b(BeginTransaction|CreateExecutionStrategy|ExecuteUpdate|ExecuteSql|SqlQuery|FromSql)\w*"))
+            foreach (Match found in Regex.Matches(bare, @"\b(BeginTransaction|CreateExecutionStrategy|ExecuteUpdate|ExecuteSql|SqlQuery|FromSql|GetDbConnection|TransactionScope)\w*"))
                 refuse("KLYNT005", found,
                     found.Value + " does not belong in a use case. For a transaction use db.InTransactionAsync(...). SQL, a row lock "
                     + "and a direct update go in a method with a name in the module's Database folder, such as StockItemLock.cs.");
 
-            foreach (Match found in Regex.Matches(bare, @"[-+*/]=(?!=)"))
+            foreach (Match found in Regex.Matches(bare, @"[-+*/]=(?!=)|(?:\bcommand\.\w+\s*[-+*/]\s*[\w(]|(?<!\breturn)(?<=[\w)])\s*[-+*/]\s*command\.\w)(?<=\bclass\s+\w+Handler\b.*)", RegexOptions.Singleline))
                 refuse("KLYNT006", found,
                     "This use case calculates. Put the rule in the entity, in a method with a name such as stockItem.Reserve(quantity), "
                     + "with a unit test; the use case loads, calls it and saves. A total of rows is a Sum(...).");

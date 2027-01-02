@@ -67,6 +67,50 @@ internal static class Commented
 
 # Misplaced use cases, one break of each rule next to a use that stays allowed. The text after each // is the error the build must report there.
 $ordersFeatures = 'src\Todo.Api\Modules\Orders\Features'
+$secondListener = @{
+    'src\Todo.Api\Modules\Inventory\Features\Alerts\NoteOrder.cs' = @'
+using Todo.Api.Modules.Orders.Contracts;
+using Todo.Common.Domain;
+using Todo.Common.Events;
+
+namespace Todo.Api.Modules.Inventory.Features.Alerts;
+
+internal sealed class NoteOrderCommandHandler
+{
+    public Result Handle() => Result.Success();
+}
+
+internal sealed class OrderPlacedIntegrationEventHandler(NoteOrderCommandHandler handler)
+    : IIntegrationEventHandler<OrderPlacedIntegrationEvent>
+{
+    public Task<Result> Handle(OrderPlacedIntegrationEvent integrationEvent, CancellationToken cancellationToken) =>
+        Task.FromResult(handler.Handle());
+}
+'@
+    'tests\Todo.IntegrationTests\Inventory\TwoListenersTests.cs' = @'
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Todo.Api.Modules.Inventory.Database;
+using Todo.Api.Modules.Orders.Contracts;
+using Todo.IntegrationTests.Common;
+
+namespace Todo.IntegrationTests.Inventory;
+
+public sealed class TwoListenersTests(ApiFactory api) : IClassFixture<ApiFactory>
+{
+    [Fact]
+    public async Task Two_listeners_of_one_module_both_handle_the_event()
+    {
+        Guid id = Guid.CreateVersion7();
+        await api.PublishAsync(new OrderPlacedIntegrationEvent(id, Guid.CreateVersion7(), []));
+
+        await using AsyncServiceScope scope = api.Services.CreateAsyncScope();
+        InventoryDbContext db = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        Assert.Equal(2, await db.InboxMessages.CountAsync(message => message.EventId == id));
+    }
+}
+'@
+}
 $placement = [ordered]@{
     "$ordersFeatures\Orders\AdvanceOrder.cs"        = @'
 using Todo.Common.Web;
@@ -132,7 +176,10 @@ using Todo.Common.Domain;
 
 namespace Todo.Api.Modules.Orders.Features.Orders;
 
-internal sealed record BuyProductsCommand(string Coupon, IReadOnlyList<BuyLine> Lines);
+internal sealed record BuyProductsCommand(string Coupon, decimal Discount, IReadOnlyList<BuyLine> Lines)
+{
+    public static bool IsSmall(BuyProductsCommand command) => command.Discount * 2 < 10;
+}
 
 internal sealed record BuyLine(Guid ProductId, int Quantity, decimal Price, int Stock);
 
@@ -164,6 +211,9 @@ internal sealed class BuyProductsCommandHandler(OrdersDbContext db)
             }
         }
 
+        decimal left = total - command.Discount;   // KLYNT006
+        string label = Text + "-" + command.Coupon;
+
         if (command.Coupon == "TEN" || command.Coupon == "ten")
         {
             total *= 0.9m;   // KLYNT006
@@ -175,7 +225,7 @@ internal sealed class BuyProductsCommandHandler(OrdersDbContext db)
         }
 
         await db.Orders.ExecuteUpdateAsync(set => set.SetProperty(order => order.Total, total), cancellationToken);   // KLYNT005
-        return total;
+        return total + left + label.Length;
     }
 }
 '@
@@ -253,6 +303,8 @@ try {
         'does not say what must'    = "| Classes | classes | - | - | - | - |`n"
         'has 3 columns'             = "| Classes | classes | never over its seats |`n"
         'has the name of its entity' = "| Class | classes | never over its seats | - | - | - |`n"
+        'use PostgreSQL''s own schema' = "| PgCatalog | parts | x | - | - | - |`n"
+        'write - when there is none' = "| Classes | classes | never over its seats | - | - | none |`n"
         'is not a row'              = "| Classes | classes | never over its seats | - | - | - |`nBilling | invoices | paid once | - | - | - |`n"
         'Classes is listed twice'   = "| Classes | classes | a | - | - | - |`n| Classes | seats | a | - | - | - |`n"
     }
@@ -296,15 +348,21 @@ try {
     $inTheWay = [ordered]@{
         'Program.cs has no line like'      = { [IO.File]::WriteAllText($program, ([IO.File]::ReadAllText($program) -replace 'app\.Map\w+Endpoints\(\);', '')) }
         'the owner gate in .codex/config'  = { [IO.File]::WriteAllText($codexFile, [IO.File]::ReadAllText($codexFile).Replace('"src/Todo.Api/Modules/Users" = "read"', '')) }
+        'config.toml'                      = { (Get-Item -LiteralPath $codexFile).IsReadOnly = $true }   # as in Codex's own sandbox
         'Program.cs does not connect it'   = { New-Item -ItemType Directory -Path $support | Out-Null }
     }
     $halfMade = foreach ($reason in $inTheWay.Keys) {
         [IO.File]::AppendAllText((Join-Path $plain '.klynt\modules.md'), "| CustomerSupport | tickets | x | - | - | - |`n"); & $inTheWay[$reason]
         $said = try { & (Join-Path $PSScriptRoot '..\starter\Add-KlyntModule.ps1') -Path $plain } catch { "$_" }
-        if ("$said" -notmatch [regex]::Escape($reason) -or (Test-Path -LiteralPath "$support\CustomerSupportModule.cs")) { "${reason}: $said" }
-        Invoke-TestGit $plain checkout -q -- .; if (Test-Path -LiteralPath $support) { Remove-Item -LiteralPath $support -Recurse -Force }
+        if ("$said" -notmatch [regex]::Escape($reason) -or (Test-Path -LiteralPath "$support\CustomerSupportModule.cs") -or [IO.File]::ReadAllText($program) -match 'CustomerSupport') { "${reason}: $said" }
+        (Get-Item -LiteralPath $codexFile).IsReadOnly = $false; Invoke-TestGit $plain checkout -q -- .; if (Test-Path -LiteralPath $support) { Remove-Item -LiteralPath $support -Recurse -Force }
     }
     Check 'Add-KlyntModule.ps1 changes nothing when Program.cs, the Codex gate or a folder is in the way, and says what to correct' (-not $halfMade) $halfMade
+    [IO.File]::AppendAllText((Join-Path $plain '.klynt\modules.md'), "| CustomerSupport | tickets | x | - | - | - |`n")
+    $said = foreach ($run in 1, 2) { & (Join-Path $PSScriptRoot '..\starter\Add-KlyntModule.ps1') -Path $plain; Remove-Item -LiteralPath $support -Recurse -Force; Invoke-TestGit $plain checkout -q -- 'src/Todo.Api/Program.cs' }
+    $times = [regex]::Matches([IO.File]::ReadAllText($codexFile), 'Modules/CustomerSupport/Database/Migrations').Count
+    Check 'Add-KlyntModule.ps1 run again after a folder was removed writes the Codex gate''s line once' ($times -eq 1 -and @("$said" -split 'Created the module CustomerSupport').Count -eq 3) ($times, $said)
+    Invoke-TestGit $plain checkout -q -- .
     Add-Example $root; Add-Example $plain
     $output = @(& git -C $plain diff --name-only)
     $grown = 'Catalog/CatalogModule.cs', 'Catalog/Database/CatalogDbContext.cs', 'Inventory/Database/InventoryDbContext.cs', 'Orders/Database/OrdersDbContext.cs', 'Orders/OrdersModule.cs' | ForEach-Object { "src/Todo.Api/Modules/$_" }
@@ -464,7 +522,7 @@ if ($env:FAKE_NO_DRAFT -and $args -contains '--draft') { [Console]::Error.WriteL
     $output = Build
     $named = @($output | Select-String '([^\\/]+\.cs)\((\d+)\): error (KLYNT00[2-9])' | ForEach-Object { ($_.Matches[0].Groups[1..3].Value) -join ' ' } | Select-Object -Unique)
     $difference = @(Compare-Object @($wantedPlacement) $named | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
-    Check 'refused by the build: a second route, a class not named after its file, an address of another area, and a handler with its own transaction, arithmetic, error text or endless list, each on its line, and nothing else' (@($wantedPlacement).Count -eq 14 -and -not $difference) ($difference, ($output | Select-String 'KLYNT00[2-9]'))
+    Check 'refused by the build: a second route, a class not named after its file, an address of another area, and a handler with its own transaction, arithmetic, error text or endless list, each on its line, and nothing else' (@($wantedPlacement).Count -eq 15 -and -not $difference) ($difference, ($output | Select-String 'KLYNT00[2-9]'))
     $branches = @($output | Select-String '([^\\/]+\.cs)\(\d+,\d+\): error CA1502' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique) -join ' '
     Check 'refused by the build: a handler with more than 8 branches, and no method of the starter or the example' ($branches -eq 'BuyProducts.cs') $branches
     $lines = @($output | Select-String 'Commented\.cs\((\d+)\): error KLYNT001' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique) -join ' '
@@ -695,7 +753,7 @@ namespace Todo.Api.Modules.Orders.Features.Orders;
 
 internal sealed class ForgetOrderHandler(IEventBus eventBus) : IDomainEventHandler<OrderForgotten>
 {
-    public Task Handle(OrderForgotten domainEvent, CancellationToken cancellationToken) =>
+    public Task<Result> Handle(OrderForgotten domainEvent, CancellationToken cancellationToken) =>
         eventBus.PublishAsync(new ProductCreatedIntegrationEvent(domainEvent.Id, domainEvent.Id), cancellationToken);
 }
 
@@ -706,6 +764,7 @@ internal sealed class ProductCreatedIntegrationEventHandler : IIntegrationEventH
 }
 '@
         'src/Todo.Api/Modules/Catalog/Features/Products/RefreshPrices.cs' = @'
+using Todo.Common.Domain;
 using Todo.Common.Events;
 
 namespace Todo.Api.Modules.Catalog.Features.Products;
@@ -715,8 +774,13 @@ internal sealed class RefreshPricesCommandHandler;
 internal sealed class RefreshPricesJob(IServiceScopeFactory scopes, ILogger<RefreshPricesJob> logger)
     : TimedJob(scopes, TimeSpan.FromMinutes(1), logger)
 {
-    protected override Task RunOnceAsync(IServiceProvider services, CancellationToken cancellationToken) =>
-        Task.CompletedTask;
+    protected override Task<Result> RunOnceAsync(IServiceProvider services, CancellationToken cancellationToken) =>
+        Task.FromResult(Result.Success());
+}
+
+internal sealed class RefreshPricesWatch : BackgroundService
+{
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.CompletedTask;
 }
 '@
         'src/Todo.Api/Modules/Stray/StrayModule.cs'         = "namespace Todo.Api.Modules.Stray;`n`ninternal static class StrayModule;`n"
@@ -813,7 +877,7 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
         'runs SQL on another module''s tables' = "$orders/Database/ReadUsers.cs on users"
         'is a difference between the modules' = 'Lost only in the list|Stray only in the code'
         'is a table that'                    = 'Orders: lost_notes|Orders: open_notes|Orders: stray_notes'
-        'is not in this module''s row'       = 'Catalog works later in RefreshPricesJob|Orders listens to ProductCreated|Orders tells OrderLost'
+        'is not in this module''s row'       = 'Catalog works later in RefreshPricesJob|Catalog works later in RefreshPricesWatch|Orders listens to ProductCreated|Orders tells OrderLost'
         'is an event that does nothing'      = 'OrderForgotten without a sender|OrderLostIntegrationEvent without a listener|OrderLostIntegrationEvent without a sender'
         'is not where others look for it'    = 'ForgetOrderHandler|OrderForgotten'
         'publishes an event before its change is stored' = 'Todo.Api.Modules.Orders.Features.Orders.ForgetOrderHandler'
@@ -852,19 +916,21 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
         $said = & (Join-Path $PSScriptRoot '..\starter\Add-KlyntModule.ps1') -Path "$root-new"
         $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path "$root-new" 'School.slnx') --nologo 2>&1 | ForEach-Object { "$_" } }
         Check 'a project gets the event code when its list gets the first event, only in the modules that have one, and still passes' ($LASTEXITCODE -eq 0 -and @($output -match '^Passed!').Count -eq 3 -and "$(& $school)" -eq 'True True True False' -and "$said" -match 'Enrollments now has the event tables') ($said, (& $school), ($output | Select-String ': error |Failed|Error Message' -Context 0, 3))
+        foreach ($file in $secondListener.Keys) { New-Item -ItemType Directory -Force -Path (Split-Path (Join-Path $root $file)) | Out-Null; [IO.File]::WriteAllText((Join-Path $root $file), $secondListener[$file]) }
         $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $root 'Todo.Api.slnx') --nologo 2>&1 | ForEach-Object { "$_" } }
-        Check 'the example passes all its tests' ($LASTEXITCODE -eq 0 -and @($output -match '^Passed!').Count -eq 3) ($output | Select-String ': error |Failed|Error Message' -Context 0, 3)
+        foreach ($file in $secondListener.Keys) { Remove-Item -LiteralPath (Join-Path $root $file) }
+        Check 'the example passes all its tests, and two listeners of one module both get the event' ($LASTEXITCODE -eq 0 -and @($output -match '^Passed!').Count -eq 3) ($output | Select-String ': error |Failed|Error Message' -Context 0, 3)
         $output = & $dev start -Dashboard
         Check 'dev.ps1 starts the API' ($LASTEXITCODE -eq 0) $output
         $output = & $dev send admin POST api/products '{"name":"Pen","price":2.5}'; $id = [regex]::Match("$output", '"id":"([^"]+)"').Groups[1].Value
-        Check 'dev.ps1 sends a signed-in request and shows its SQL' ("$output" -match '^HTTP/\S+ 201' -and "$output" -match 'INSERT INTO catalog') $output
+        Check 'dev.ps1 sends a signed-in request and shows its SQL' ("$output" -match '^HTTP/\S+ 201' -and "$output" -match 'INSERT INTO catalog' -and "$output" -notmatch 'AND attempts ') $output
         for ($i = 0; $i -lt 20 -and "$restocked" -notmatch '^HTTP/\S+ 204'; $i++) { Start-Sleep 1; $restocked = & $dev send admin POST api/inventory/restock "{`"productId`":`"$id`",`"quantity`":5}" }
         $ordered = & $dev send user POST api/orders "{`"requestId`":`"$([guid]::NewGuid())`",`"items`":[{`"productId`":`"$id`",`"quantity`":2}]}"
         for ($i = 0; $i -lt 20 -and "$output" -notmatch 'Confirmed'; $i++) { Start-Sleep 1; $output = & $dev sql 'SELECT status FROM orders.orders' }
         Check 'dev.ps1 reads the database, where the events between the modules have confirmed the order' ("$ordered" -match '^HTTP/\S+ 201' -and "$output" -match 'Confirmed') ($restocked, $ordered, $output)
         $page = [IO.File]::ReadAllText((Join-Path $root '.dev\dashboard')) | ForEach-Object { 'http://' + (docker port $_ '18888/tcp') }
         for ($i = 0; $i -lt 20 -and -not ("$spans" -match 'INSERT INTO orders' -and "$spans" -match 'orders\.order-placed'); $i++) { Start-Sleep 1; $spans = curl.exe -s -m 10 "$page/api/telemetry/traces" }   # the API sends them every few seconds
-        Check 'dev.ps1 start -Dashboard: the page has the request with its SQL and the event it caused, and no password' ("$spans" -match 'orders\.order-placed' -and "$spans" -match 'POST /api/orders' -and "$spans" -match 'INSERT INTO orders' -and "$spans" -notmatch 'throwaway-database-only') "$spans".Substring(0, [Math]::Min(2000, "$spans".Length))
+        Check 'dev.ps1 start -Dashboard: the page has the request with its SQL and the event it caused, no password, and not the worker''s look for events every second' ("$spans" -match 'orders\.order-placed' -and "$spans" -match 'POST /api/orders' -and "$spans" -match 'INSERT INTO orders' -and "$spans" -notmatch 'throwaway-database-only|AND attempts ') "$spans".Substring(0, [Math]::Min(2000, "$spans".Length))
         $started = 'container', 'dashboard' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $root ".dev\$_")) }
         $volume = docker inspect $started[0] --format '{{range .Mounts}}{{.Name}}{{end}}'
         & $dev stop
@@ -884,7 +950,7 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
         $output = & (Join-Path $root 'deploy.ps1') backup
         Check 'deploy.ps1 backup writes a dump' ($LASTEXITCODE -eq 0 -and (Get-ChildItem -LiteralPath (Join-Path $root '.deploy\backups') -Filter '*.dump')) $output
         $output = & (Join-Path $root 'deploy.ps1') restore-test
-        Check 'deploy.ps1 restore-test restores it, finds the same rows, and passes the smoke test on it' ($LASTEXITCODE -eq 0 -and "$output" -match 'the smoke test passes' -and -not (& $sql postgres "SELECT 1 FROM pg_database WHERE datname = 'restore_test'")) $output
+        Check 'deploy.ps1 restore-test restores it, finds the same rows, and passes the smoke test on it with background work paused' ($LASTEXITCODE -eq 0 -and [IO.File]::ReadAllText((Join-Path $root 'deploy.ps1')) -match 'run -d .*-e BackgroundWork__Paused=true' -and "$output" -match 'the smoke test passes' -and -not (& $sql postgres "SELECT 1 FROM pg_database WHERE datname = 'restore_test'")) $output
         $smoke = & $sql postgres "SELECT username FROM users.users WHERE username LIKE 'smoke%'"
         Check 'the smoke test signs in as one fixed account, so deploys leave no extra accounts' ("$smoke" -eq 'smoke_check') $smoke
         $current = [IO.File]::ReadAllText((Join-Path $root '.deploy\current'))

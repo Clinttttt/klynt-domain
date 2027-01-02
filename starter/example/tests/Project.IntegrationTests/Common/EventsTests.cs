@@ -1,8 +1,10 @@
 using System.Data.Common;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Project.Api.Modules.Inventory.Database;
 using Project.Api.Modules.Inventory.Domain.Reservations;
@@ -71,6 +73,19 @@ public sealed class EventsTests(ApiFactory api) : IClassFixture<ApiFactory>
         OutboxMessage message = await FindAsync(id);
         Assert.Equal((0, null, null), (message.Attempts, message.ProcessedAt, message.Error));
         await DeleteAsync(id);
+    }
+
+    [Fact]
+    public async Task Paused_background_work_ends_at_once()
+    {
+        await using WebApplicationFactory<Program> app =
+            api.WithWebHostBuilder(builder => builder.UseSetting("BackgroundWork:Paused", "true"));
+
+        BackgroundService[] workers = app.Services.GetServices<IHostedService>().OfType<BackgroundService>().ToArray();
+
+        Assert.True(workers.Length >= 2);
+        Assert.All(workers, worker => Assert.True(
+            SpinWait.SpinUntil(() => worker.ExecuteTask!.IsCompletedSuccessfully, TimeSpan.FromSeconds(5))));
     }
 
     private static OrderPlacedIntegrationEvent Placed(Guid orderId, Guid productId, int quantity) =>

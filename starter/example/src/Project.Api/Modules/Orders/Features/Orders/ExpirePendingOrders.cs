@@ -27,6 +27,6 @@ internal sealed class ExpirePendingOrdersCommandHandler(OrdersDbContext db, Time
 internal sealed class ExpirePendingOrdersJob(IServiceScopeFactory scopes, ILogger<ExpirePendingOrdersJob> logger)
     : TimedJob(scopes, TimeSpan.FromMinutes(1), logger)
 {
-    protected override Task RunOnceAsync(IServiceProvider services, CancellationToken cancellationToken) =>
+    protected override Task<Result> RunOnceAsync(IServiceProvider services, CancellationToken cancellationToken) =>
         services.GetRequiredService<ExpirePendingOrdersCommandHandler>().Handle(cancellationToken);
 }

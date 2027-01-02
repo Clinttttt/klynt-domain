@@ -66,7 +66,7 @@ switch ($Action) {
             $telemetry = "--OTEL_EXPORTER_OTLP_ENDPOINT $endpoint"
         }
         # cmd writes the log: with Start-Process -Redirect, the API would keep this script's output open and whoever reads it would wait forever
-        $command = "/c dotnet Project.Api.dll --environment Development --urls http://127.0.0.1:0 --SignInAttemptsPerMinute 1000 $jwt $telemetry --ConnectionStrings:Default $connection > ..\api.log 2>&1"
+        $command = "/c dotnet Project.Api.dll --environment Development --urls http://127.0.0.1:0 --SignInAttemptsPerMinute 1000 --Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command Information $jwt $telemetry --ConnectionStrings:Default $connection > ..\api.log 2>&1"
         $process = Start-Process cmd $command -WorkingDirectory "$state/app" -WindowStyle Hidden -PassThru
         [IO.File]::WriteAllText("$state/process", "$($process.Id)|$($process.StartTime.Ticks)")
         for ($i = 0; $i -lt 120 -and -not $url; $i++) {
@@ -94,7 +94,7 @@ switch ($Action) {
         $exit = $LASTEXITCODE
         Start-Sleep -Milliseconds 200   # the log is written a moment later
         "`n--- logged"
-        (Read-Log).Substring($before)
+        ((Read-Log).Substring($before) -split '(?m)^(?=\w{4}: )' | Where-Object { $_ -notmatch 'outbox_messages\s+WHERE processed_at IS NULL' }) -join ''   # without the worker's look for events, every second
         exit $exit
     }
     'sql' { docker exec (Read-State 'container') psql -U postgres -c $Account; exit $LASTEXITCODE }

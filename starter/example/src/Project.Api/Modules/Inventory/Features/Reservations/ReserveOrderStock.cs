@@ -52,7 +52,7 @@ internal sealed class OrderPlacedIntegrationEventHandler(ReserveOrderStockComman
 internal sealed class OrderStockReservedDomainEventHandler(IEventBus eventBus)
     : IDomainEventHandler<OrderStockReservedDomainEvent>
 {
-    public Task Handle(OrderStockReservedDomainEvent domainEvent, CancellationToken cancellationToken) =>
+    public Task<Result> Handle(OrderStockReservedDomainEvent domainEvent, CancellationToken cancellationToken) =>
         eventBus.PublishAsync(
             new OrderStockReservedIntegrationEvent(domainEvent.Id, domainEvent.OrderId), cancellationToken);
 }
@@ -60,7 +60,7 @@ internal sealed class OrderStockReservedDomainEventHandler(IEventBus eventBus)
 internal sealed class OrderStockRejectedDomainEventHandler(IEventBus eventBus)
     : IDomainEventHandler<OrderStockRejectedDomainEvent>
 {
-    public Task Handle(OrderStockRejectedDomainEvent domainEvent, CancellationToken cancellationToken) =>
+    public Task<Result> Handle(OrderStockRejectedDomainEvent domainEvent, CancellationToken cancellationToken) =>
         eventBus.PublishAsync(
             new OrderStockRejectedIntegrationEvent(domainEvent.Id, domainEvent.OrderId), cancellationToken);
 }

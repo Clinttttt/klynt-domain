@@ -24,7 +24,7 @@ How one module of a [.NET API](dotnet-api.md) acts on what happened in another, 
 | --- | --- |
 | `Domain/{Area}/OrderPlacedDomainEvent.cs` | the event inside the module, with `[EventName("orders.order-placed")]` |
 | `Contracts/OrderPlacedIntegrationEvent.cs` | what other modules may know: ids and the values they need, no entity |
-| the use case that causes it, `PlaceOrder.cs` | `OrderPlacedDomainEventHandler`: publishes the integration event with the domain event's `Id` |
+| the use case that causes it, `PlaceOrder.cs` | `OrderPlacedDomainEventHandler`: publishes the integration event once, with the domain event's `Id`; several items go in its list |
 | the use case it starts, `Inventory/.../ReserveOrderStock.cs` | `OrderPlacedIntegrationEventHandler`: calls that use case's command handler |
 
 `AddEvents` finds them at startup. The API does not start when a domain event has no name, no handler or two handlers.
@@ -34,16 +34,17 @@ How one module of a [.NET API](dotnet-api.md) acts on what happened in another, 
 - The first module keeps a waiting state (`PendingStock`), the second can say no (`OrderStockRejected`), and a `TimedJob` ends the wait.
 - Events can arrive late or in another order. A cancelled order stays cancelled when the stock answer comes later; a cancel that arrives before its order is stored, so the order then reserves nothing.
 - A handler has no signed-in user: put the user's id in the event.
-- Return a failed `Result` or throw, and the event is tried again: 10 times, 30 seconds apart. Then it stays in the table, with an error in the log and a count in `events.given_up`. After the fix, within 7 days:
+- Handlers and jobs return the `Result` of what they call. After a failed one or an exception, a job runs at its next time, and an event is tried again: 10 times, 30 seconds apart. Then it stays in the table, with an error in the log and a count in `events.given_up`. After the fix, within 7 days:
 
   ```sql
   UPDATE orders.outbox_messages SET attempts = 0, next_attempt_at = now() WHERE processed_at IS NULL AND attempts = 10;
   ```
 
-- A stored name never changes, and a new field gets a default: events of the previous version are still in the table after a deploy. An older server leaves names it does not know for the newer one.
+- A stored name never changes, and a new field gets a default: events of the previous version are still in the table after a deploy. An older server leaves names it does not know for the newer one. Events finished before a new listener existed never reach it, and during a deploy the old server still finishes some. Once no old server runs, bring the new listener's data up to date one time.
 - An email or a call to another system can happen twice when the server stops right after it. Send the event's `Id` as its idempotency key when the other side takes one.
 - A `TimedJob` runs on every server. Take its rows with `FOR UPDATE SKIP LOCKED`, as `LockPendingAsync` does, so two servers never do the same one.
 - Handled events are deleted after 7 days.
+- `BackgroundWork:Paused` stops the worker and the jobs. `deploy.ps1 restore-test` sets it, so a restored copy sends nothing twice. A `BackgroundService` of your own does not read it: write a `TimedJob`.
 
 ## Tests
 

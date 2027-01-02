@@ -36,7 +36,7 @@ internal sealed class CancelOrderCommandHandler(OrdersDbContext db, CurrentUser 
 internal sealed class OrderCancelledDomainEventHandler(IEventBus eventBus)
     : IDomainEventHandler<OrderCancelledDomainEvent>
 {
-    public Task Handle(OrderCancelledDomainEvent domainEvent, CancellationToken cancellationToken) =>
+    public Task<Result> Handle(OrderCancelledDomainEvent domainEvent, CancellationToken cancellationToken) =>
         eventBus.PublishAsync(
             new OrderCancelledIntegrationEvent(domainEvent.Id, domainEvent.OrderId), cancellationToken);
 }

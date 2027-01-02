@@ -7,7 +7,7 @@ namespace Project.Common.Events;
 internal sealed class InMemoryEventBus(IServiceScopeFactory scopes, EventRegistry registry, TimeProvider timeProvider)
     : IEventBus
 {
-    public async Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
+    public async Task<Result> PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken)
         where TEvent : IntegrationEvent
     {
         foreach ((Type handler, Type context) in registry.HandlersOf(typeof(TEvent)))
@@ -15,9 +15,11 @@ internal sealed class InMemoryEventBus(IServiceScopeFactory scopes, EventRegistr
             Result handled = await HandleOnceAsync(integrationEvent, handler, context, cancellationToken);
             if (!handled.IsSuccess)
             {
-                throw new InvalidOperationException($"{handler.Name} answered {handled.Error!.Code}.");
+                return handled.Error! with { Message = $"{handled.Error.Message} ({handler.FullName})" };
             }
         }
+
+        return Result.Success();
     }
 
     private async Task<Result> HandleOnceAsync<TEvent>(
@@ -32,13 +34,14 @@ internal sealed class InMemoryEventBus(IServiceScopeFactory scopes, EventRegistr
         return await db.InTransactionAsync(async () =>
         {
             InboxMessage? handledBefore =
-                await db.InboxMessages.FindAsync([integrationEvent.Id, handlerType.Name], cancellationToken);
+                await db.InboxMessages.FindAsync([integrationEvent.Id, handlerType.FullName!], cancellationToken);
             if (handledBefore is not null)
             {
                 return Result.Success();
             }
 
-            db.InboxMessages.Add(new InboxMessage(integrationEvent.Id, handlerType.Name, timeProvider.GetUtcNow()));
+            db.InboxMessages.Add(
+                new InboxMessage(integrationEvent.Id, handlerType.FullName!, timeProvider.GetUtcNow()));
             Result result = await handler.Handle(integrationEvent, cancellationToken);
             if (result.IsSuccess)
             {

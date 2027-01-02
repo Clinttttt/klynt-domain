@@ -36,7 +36,7 @@ House choices and pitfalls for PostgreSQL. Examples use Npgsql and EF Core; the 
 - With EF's `EnableRetryOnFailure`, an explicit transaction runs inside `db.Database.CreateExecutionStrategy().ExecuteAsync(...)`, so a retry repeats all of it; EF throws on a transaction started outside one. The .NET starter's `db.InTransactionAsync(...)` does this: it commits only when the work returns a success, and a second call inside the first joins it, so return the second one's failure. Load what you change inside the block: each run starts with an empty change tracker.
   - A repeat can happen after a commit whose answer was lost. Work that must happen once needs a key with a unique index: a request id from the client, or the event's id.
   - Read other modules before the block. Inside it, their context takes a second connection, and requests that each hold one and wait for another stop at a full pool.
-- Keep transactions short: no HTTP calls, file I/O or user waits inside one. The one exception is a job that must hold its claim while it reads its file, as in the import above.
+- Keep transactions short: no HTTP calls, file I/O or user waits inside one. Two exceptions hold their claim: a job that reads its file, as in the import above, and an event handler that calls another system, with a timeout of a few seconds.
 
 ## Safe migrations
 

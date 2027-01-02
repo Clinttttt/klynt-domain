@@ -55,12 +55,12 @@ In an existing project, run the tests once and pass today's offenders after the 
   | `KLYNT002` | the file maps a second route: `AdvanceOrder.cs` with pack, cancel and deliver |
   | `KLYNT003` | a class is not named after the file: `Riders` inside `ChangeRole.cs` |
   | `KLYNT004` | the address names neither the module nor the area: `/api/products` in `Orders/Features/Orders` |
-  | `KLYNT005` | the use case opens a transaction itself, or has SQL or `ExecuteUpdate`: use `InTransactionAsync`, and a named method in the module's `Database/` |
-  | `KLYNT006` | it calculates with `+=`, `-=`, `*=` or `/=`: the rule belongs in the entity |
+  | `KLYNT005` | the use case opens a transaction or connection itself, or has SQL or `ExecuteUpdate`: use `InTransactionAsync`, and a named method in the module's `Database/` |
+  | `KLYNT006` | it calculates with `+=`, `-=`, `*=` or `/=`, or with a value of the command: the rule belongs in the entity |
   | `KLYNT007` | it writes an `Error` itself: it belongs in `{Entity}Errors` |
   | `KLYNT008` | a query handler returns a list without `Take` or `ToPagedListAsync` |
 
-  They read the text of one file, so a route or an address built elsewhere passes. They see `total += price`, not `total = total + price`.
+  They read the text of one file, so a route or an address built elsewhere passes. They see `total += price` and `stock - command.Quantity`, not `total = total + price` or `stock - item.Quantity` inside a loop.
 - It refuses a method in `src/` with more than 8 branches (`CA1502`; the number is in `CodeMetricsConfig.txt`). Move the rule into the entity; cutting the method in two at any line only hides it.
 - For an existing API, merge the starter's `BannedSymbols.txt`, `CodeMetricsConfig.txt`, `.editorconfig`, `Directory.Build.props` and the build checks in `Directory.Packages.props`. Ask first: it adds two packages and may fail a build that passes today. Leave the `KlyntLint` step out unless the owner wants it; `KLYNT002` to `KLYNT008` see only the starter's folders.
 - To ban an API, add a line to `BannedSymbols.txt`. For a code pattern, raise a specific analyzer rule to error in `.editorconfig` (`dotnet_diagnostic.<id>.severity = error`) when it catches a mistake that keeps recurring. Example: `templates/dotnet/editorconfig.example`.

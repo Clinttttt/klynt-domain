@@ -29,6 +29,8 @@ foreach ($module in $modules) {
     if ($module.Name -cnotmatch '^[A-Z][A-Za-z0-9]*$') { $wrong.Add("'$($module.Name)' is not a module name: one word in PascalCase, such as Enrollments") }
     $one = Get-Schema $module.Name; $entity = $module.Owns | Where-Object { $_ -in "${one}s", "${one}es", "$($one -replace 'y$')ies" }
     if ($entity) { $wrong.Add("$($module.Name) has the name of its entity (table $entity), which does not compile. Name the module in the plural or after its area") }
+    if ($one -match '^(public|pg_.*|information_schema)$') { $wrong.Add("$($module.Name) would use PostgreSQL's own schema ${one}: choose another name") }
+    if ($module.Later -match '^(none|no|nothing|n/?a|\W{1,3})$' -and $module.Later -ne '-') { $wrong.Add("$($module.Name) has '$($module.Later)' as later work: write - when there is none") }
     if (-not $module.Owns) { $wrong.Add("$($module.Name) owns no table. An area without data of its own belongs to another module") }
     if (-not (Get-Names $module.Rule)) { $wrong.Add("$($module.Name) does not say what must never go wrong") }
     foreach ($table in $module.Owns) { if ($table -cnotmatch '^[a-z][a-z0-9_]*$') { $wrong.Add("$($module.Name) owns '$table': write table names in snake_case") } }
@@ -68,6 +70,11 @@ foreach ($name in $modules | ForEach-Object { $_.Name } | Where-Object { $_ -not
 }
 if ($wrong) { throw "Nothing was changed. Correct this by hand, then run it again:`n  $($wrong -join "`n  ")" }
 
+if ($missing -and (Test-Path -LiteralPath $codex)) {   # Codex takes no wildcards, so its owner gate names each module's migrations. First, because Codex's own sandbox may not write here
+    $gate = [IO.File]::ReadAllText($codex)
+    $new = $missing | ForEach-Object { "`"src/$api/Modules/$_/Database/Migrations`" = `"read`"" } | Where-Object { -not $gate.Contains($_) }   # TOML refuses a line that is there twice
+    if ($new) { [IO.File]::WriteAllText($codex, $gate.Replace($gateLine, (@($gateLine) + $new -join "`n")), $utf8) }
+}
 if ($withEvents -and -not (Test-Path -LiteralPath (Join-Path $Path "src\$common\Events"))) {
     Get-ChildItem -LiteralPath $source -Recurse -File | ForEach-Object {
         $target = Join-Path $Path ($_.FullName.Substring($source.Length + 1) -replace 'Project\.(?=(Common|IntegrationTests)\b)', ($common -replace 'Common$', ''))
@@ -136,8 +143,5 @@ internal static class Schemas
     Add-Using "using $api.Modules.$name;" "using $api.Modules."
     $lines.Insert((Find-Line $addLine -Last) + 1, "builder.Services.Add${name}Module();"); $lines.Insert((Find-Line $mapLine -Last) + 1, "app.Map${name}Endpoints();")
     [IO.File]::WriteAllText($program.FullName, ($lines -join "`n") + "`n", $utf8)
-    if (Test-Path -LiteralPath $codex) {   # Codex takes no wildcards, so its owner gate names each module's migrations
-        [IO.File]::WriteAllText($codex, [IO.File]::ReadAllText($codex).Replace($gateLine, "$gateLine`n`"src/$api/Modules/$name/Database/Migrations`" = `"read`""), $utf8)
-    }
     Write-Output "Created the module $name (schema $schema). After its first entity: dotnet ef migrations add Initial --project src/$api --context ${name}DbContext --output-dir Modules/$name/Database/Migrations"
 }

@@ -161,7 +161,8 @@ FROM information_schema.tables WHERE table_name = '__EFMigrationsHistory';
             $port = Get-FreePort
             $env:DB_NAME = 'restore_test'
             & { $ErrorActionPreference = 'Continue'; docker rm -f restore-test-api *> $null }
-            Run { docker compose -f $compose run -d --no-deps --name restore-test-api -p "127.0.0.1:${port}:8080" api } | Out-Null
+            # Background work stays off: events and jobs in the backup would send an email or a payment a second time.
+            Run { docker compose -f $compose run -d --no-deps -e BackgroundWork__Paused=true --name restore-test-api -p "127.0.0.1:${port}:8080" api } | Out-Null
             $script:url = "http://localhost:$port"
             Wait-Ready
             $failed = @(Test-Smoke)

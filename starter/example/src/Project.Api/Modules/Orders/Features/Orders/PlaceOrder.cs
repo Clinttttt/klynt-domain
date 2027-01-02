@@ -95,7 +95,7 @@ internal sealed class PlaceOrderCommandHandler(
 
 internal sealed class OrderPlacedDomainEventHandler(IEventBus eventBus) : IDomainEventHandler<OrderPlacedDomainEvent>
 {
-    public Task Handle(OrderPlacedDomainEvent domainEvent, CancellationToken cancellationToken)
+    public Task<Result> Handle(OrderPlacedDomainEvent domainEvent, CancellationToken cancellationToken)
     {
         OrderLineContract[] lines = domainEvent.Lines
             .Select(line => new OrderLineContract(line.ProductId, line.Quantity)).ToArray();

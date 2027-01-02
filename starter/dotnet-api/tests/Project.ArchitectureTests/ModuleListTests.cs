@@ -41,7 +41,8 @@ public sealed partial class ArchitectureTests
                     .Select(type => $"{ModuleOf(type)} tells {ShortEventName(type)}"),
                 .. Listeners().Where(pair => !ListOf(pair.Handler).ListensTo.Contains(ShortEventName(pair.Event)))
                     .Select(pair => $"{ModuleOf(pair.Handler)} listens to {ShortEventName(pair.Event)}"),
-                .. ModuleTypes().Where(type => DerivesFrom(type, "TimedJob") && !ListOf(type).WorksLater)
+                .. ModuleTypes().Where(type => type.GetInterface("IHostedService") is not null)
+                    .Where(type => !ListOf(type).WorksLater)
                     .Select(type => $"{ModuleOf(type)} works later in {type.Name}"),
             ],
             $"is not in this module's row of .klynt/modules.md. {AskTheOwner}");
@@ -53,7 +54,7 @@ public sealed partial class ArchitectureTests
         Type[] events = ModuleTypes().Where(type => DerivesFrom(type, "DomainEvent", "IntegrationEvent")).ToArray();
         Compare(
             [
-                .. events.Where(type => !Regex.IsMatch(code, $@"\bnew {type.Name}\("))
+                .. events.Where(type => !Regex.IsMatch(code, $@"\bnew {type.Name}\(|\b{type.Name} \w+ = new\("))
                     .Select(type => $"{type.Name} without a sender"),
                 .. events.Where(type => DerivesFrom(type, "IntegrationEvent"))
                     .Where(type => Listeners().All(pair => pair.Event != type))
@@ -96,8 +97,8 @@ public sealed partial class ArchitectureTests
         string[] modules = ModuleNames().Select(ShortName).ToArray();
         Compare(
             [
-                .. modules.Where(module => !program.Contains($".Add{module}Module()", StringComparison.Ordinal)
-                    || !program.Contains($".Map{module}Endpoints()", StringComparison.Ordinal))
+                .. modules.Where(module => !program.Contains($".Add{module}Module(", StringComparison.Ordinal)
+                    || !program.Contains($".Map{module}Endpoints(", StringComparison.Ordinal))
                     .Select(module => $"{module} without its lines in Program.cs"),
                 .. modules.Where(module =>
                     Contexts().Count(db => db is ModuleDbContext && ModuleOf(db.GetType()) == module) != 1)
@@ -115,14 +116,16 @@ public sealed partial class ArchitectureTests
 
     private static Dictionary<string, ListedModule> ModuleList() =>
         Read(".klynt/modules.md").Split('\n')
+            .Select(line => line.Trim())
             .Where(line => line.StartsWith('|'))
             .Skip(2)
-            .Select(line => line.Trim().Trim('|').Split('|', StringSplitOptions.TrimEntries))
+            .Select(line => line.Trim('|').Split('|', StringSplitOptions.TrimEntries))
+            .Where(cells => cells.Length == 6)
             .ToDictionary(cells => cells[0], cells =>
                 new ListedModule(Names(cells[1]), Names(cells[3]), Names(cells[4]), Names(cells[5]).Length > 0));
 
     private static string[] Names(string cell) =>
-        cell.Trim('`') is "" or "-" ? [] : cell.Split(',', StringSplitOptions.TrimEntries);
+        cell.Split(',').Select(name => name.Trim(' ', '`')).Where(name => name is not ("" or "-")).ToArray();
 
     private static ListedModule ListOf(Type type) =>
         ModuleList().GetValueOrDefault(ModuleOf(type)!) ?? new ListedModule([], [], [], false);

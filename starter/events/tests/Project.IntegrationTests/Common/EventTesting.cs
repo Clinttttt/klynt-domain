@@ -1,15 +1,20 @@
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Project.Common.Domain;
 using Project.Common.Events;
 
 namespace Project.IntegrationTests.Common;
 
 public static class EventTesting
 {
-    public static Task PublishAsync<TEvent>(this WebApplicationFactory<Program> app, TEvent integrationEvent)
-        where TEvent : IntegrationEvent =>
-        app.Services.GetRequiredService<IEventBus>().PublishAsync(integrationEvent, CancellationToken.None);
+    public static async Task PublishAsync<TEvent>(this WebApplicationFactory<Program> app, TEvent integrationEvent)
+        where TEvent : IntegrationEvent
+    {
+        Result published = await app.Services.GetRequiredService<IEventBus>()
+            .PublishAsync(integrationEvent, CancellationToken.None);
+        Assert.True(published.IsSuccess, published.Error?.Code);
+    }
 
     public static async Task WaitForEventsAsync(this WebApplicationFactory<Program> app)
     {

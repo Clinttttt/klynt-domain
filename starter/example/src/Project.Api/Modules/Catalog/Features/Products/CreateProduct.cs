@@ -46,7 +46,7 @@ internal sealed class CreateProductCommandHandler(CatalogDbContext db, IValidato
 internal sealed class ProductCreatedDomainEventHandler(IEventBus eventBus)
     : IDomainEventHandler<ProductCreatedDomainEvent>
 {
-    public Task Handle(ProductCreatedDomainEvent domainEvent, CancellationToken cancellationToken) =>
+    public Task<Result> Handle(ProductCreatedDomainEvent domainEvent, CancellationToken cancellationToken) =>
         eventBus.PublishAsync(
             new ProductCreatedIntegrationEvent(domainEvent.Id, domainEvent.ProductId), cancellationToken);
 }
