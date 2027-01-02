@@ -1,4 +1,4 @@
-using Project.Common.Events;
+using Project.Common.EventBus;
 
 namespace Project.Api.Modules.Catalog.Contracts;
 

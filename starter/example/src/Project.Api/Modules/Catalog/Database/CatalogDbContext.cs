@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Project.Api.Modules.Catalog.Domain.Products;
-using Project.Common.Events;
+using Project.Common.Database;
 
 namespace Project.Api.Modules.Catalog.Database;
 

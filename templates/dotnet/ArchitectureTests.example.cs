@@ -101,14 +101,15 @@ public sealed partial class ArchitectureTests
             .Where(file => !Regex.IsMatch(file, $"^src/({Root}/({InRoot}|{InModule})|{Common}/{InCommon})$")),
             "is outside the agreed layout. In the Common project: *Configuration.cs, PagedList.cs and "
             + "ValidatorExtensions.cs at the top, "
-            + "and the folders Auth, Clients, Database, Domain, Events, Messaging and Web. "
+            + "and the folders Auth, Background, Clients, Database, Domain, EventBus, Inbox, Messaging, Outbox "
+            + "and Web. "
             + "In a module: {Module}Module.cs and Permissions.cs at the top, "
             + "and the folders Contracts, Database, Domain/{Area} and Features/{Area}.");
 
     private const string InRoot = @"Program\.cs";
     private const string InCommon =
         @"((\w+Configuration|PagedList|ValidatorExtensions)\.cs"
-        + "|(Auth|Clients|Database|Domain|Events|Messaging|Web)/.+)";
+        + "|(Auth|Background|Clients|Database|Domain|EventBus|Inbox|Messaging|Outbox|Web)/.+)";
     private const string InModule =
         @"Modules/(?<module>[^/]+)/(\k<module>Module\.cs|Permissions\.cs|(Contracts|Database|Database/Migrations)/[^/]+"
         + "|Domain/[^/]+/[^/]+|Features/[^/]+/([^/]+/)?[^/]+)";

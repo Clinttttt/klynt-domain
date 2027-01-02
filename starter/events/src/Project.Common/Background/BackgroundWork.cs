@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Project.Common.Events;
+namespace Project.Common.Background;
 
 internal static class BackgroundWork
 {

@@ -1,8 +1,6 @@
 using Project.Common.Domain;
 
-namespace Project.Common.Events;
-
-public abstract record IntegrationEvent(Guid Id);
+namespace Project.Common.EventBus;
 
 public interface IEventBus
 {

@@ -1,6 +1,6 @@
 using Project.Common.Domain;
 
-namespace Project.Common.Events;
+namespace Project.Common.Outbox;
 
 public interface IDomainEventHandler
 {

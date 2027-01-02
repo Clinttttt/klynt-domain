@@ -9,7 +9,7 @@ using Npgsql;
 using Project.Api.Modules.Inventory.Database;
 using Project.Api.Modules.Inventory.Domain.Reservations;
 using Project.Api.Modules.Orders.Contracts;
-using Project.Common.Events;
+using Project.Common.Outbox;
 
 namespace Project.IntegrationTests.Common;
 

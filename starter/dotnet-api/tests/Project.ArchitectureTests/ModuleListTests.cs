@@ -86,7 +86,8 @@ public sealed partial class ArchitectureTests
     public void Only_a_domain_event_handler_publishes() =>
         Check(Types.InAssembly(App)
             .That().DoNotHaveNameEndingWith("DomainEventHandler")
-            .ShouldNot().HaveDependencyOn($"{Common}.Events.IEventBus"),
+            .ShouldNot().HaveDependencyOnAny(
+                Shared.GetTypes().Where(type => type.Name == "IEventBus").Select(type => type.FullName).ToArray()),
             "publishes an event before its change is stored, so the event is lost when the save fails. "
             + "Raise a domain event in the entity; its handler publishes.");
 
@@ -111,6 +112,16 @@ public sealed partial class ArchitectureTests
             "is not set up. Klynt's Add-KlyntModule.ps1 creates a module. A migration: dotnet ef migrations add <Name> "
             + $"--project src/{Root} --context <Context> --output-dir Modules/<Module>/Database/Migrations.");
     }
+
+    [Fact]
+    public void Every_module_with_a_use_case_has_its_own_tests() =>
+        Compare(ModuleNames().Select(ShortName)
+            .Where(module => Code().Any(file => Regex.IsMatch(file, $"/Modules/{module}/Features/")))
+            .Where(module => !Files("*.cs").Any(file =>
+                Regex.IsMatch(file, $"^tests/[^/]+IntegrationTests/{module}/")
+                && Regex.IsMatch(Read(file), @"\[(Fact|Theory)\b"))),
+            "has use cases and no tests of its own. Its routes and events are tested in "
+            + "tests/{Project}.IntegrationTests/{Module}/, not in the folder of another module.");
 
     private sealed record ListedModule(string[] Owns, string[] Tells, string[] ListensTo, bool WorksLater);
 

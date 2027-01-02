@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Project.Common.Database;
 using Project.Common.Domain;
-using Project.Common.Events;
+using Project.Common.EventBus;
+using Project.Common.Outbox;
 
 namespace Project.IntegrationTests.Common;
 

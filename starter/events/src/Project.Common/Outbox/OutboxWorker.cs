@@ -1,15 +1,17 @@
-using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
+using Project.Common.Background;
 using Project.Common.Database;
 using Project.Common.Domain;
+using Project.Common.EventBus;
 
-namespace Project.Common.Events;
+namespace Project.Common.Outbox;
 
 internal sealed class OutboxWorker(
     IServiceScopeFactory scopes, EventRegistry registry, TimeProvider timeProvider, ILogger<OutboxWorker> logger)

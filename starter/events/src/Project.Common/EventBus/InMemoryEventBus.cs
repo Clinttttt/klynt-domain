@@ -1,8 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Project.Common.Database;
 using Project.Common.Domain;
+using Project.Common.Inbox;
 
-namespace Project.Common.Events;
+namespace Project.Common.EventBus;
 
 internal sealed class InMemoryEventBus(IServiceScopeFactory scopes, EventRegistry registry, TimeProvider timeProvider)
     : IEventBus

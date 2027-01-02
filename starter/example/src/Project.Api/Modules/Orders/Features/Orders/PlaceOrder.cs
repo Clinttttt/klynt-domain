@@ -8,7 +8,8 @@ using Project.Api.Modules.Orders.Domain.Orders;
 using Project.Common;
 using Project.Common.Auth;
 using Project.Common.Domain;
-using Project.Common.Events;
+using Project.Common.EventBus;
+using Project.Common.Outbox;
 using Project.Common.Web;
 
 namespace Project.Api.Modules.Orders.Features.Orders;

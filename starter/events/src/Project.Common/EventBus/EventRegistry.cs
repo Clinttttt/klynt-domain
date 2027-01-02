@@ -1,7 +1,9 @@
 using System.Reflection;
+using Project.Common.Database;
 using Project.Common.Domain;
+using Project.Common.Outbox;
 
-namespace Project.Common.Events;
+namespace Project.Common.EventBus;
 
 public sealed class EventRegistry
 {

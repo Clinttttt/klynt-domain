@@ -5,7 +5,7 @@ using Project.Api.Modules.Inventory.Domain.Stock;
 using Project.Api.Modules.Orders.Contracts;
 using Project.Common.Database;
 using Project.Common.Domain;
-using Project.Common.Events;
+using Project.Common.EventBus;
 
 namespace Project.Api.Modules.Inventory.Features.Reservations;
 

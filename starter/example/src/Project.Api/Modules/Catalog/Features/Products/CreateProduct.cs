@@ -5,7 +5,8 @@ using Project.Api.Modules.Catalog.Domain.Products;
 using Project.Api.Modules.Users.Contracts;
 using Project.Common;
 using Project.Common.Domain;
-using Project.Common.Events;
+using Project.Common.EventBus;
+using Project.Common.Outbox;
 using Project.Common.Web;
 
 namespace Project.Api.Modules.Catalog.Features.Products;

@@ -3,7 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Project.Common.Domain;
 
-namespace Project.Common.Events;
+namespace Project.Common.Background;
 
 public abstract class TimedJob(IServiceScopeFactory scopes, TimeSpan every, ILogger logger) : BackgroundService
 {

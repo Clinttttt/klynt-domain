@@ -2,8 +2,9 @@ using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
+using Project.Common.Outbox;
 
-namespace Project.Common.Events;
+namespace Project.Common.EventBus;
 
 public static class EventsConfiguration
 {

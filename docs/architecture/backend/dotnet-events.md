@@ -1,6 +1,6 @@
 # .NET events
 
-How one module of a [.NET API](dotnet-api.md) acts on what happened in another, and how work runs without a request. A project has this code only when its `.klynt/modules.md` has an entry under "Tells others", "Listens to" or "Later work"; `Add-KlyntModule.ps1` puts it in `Project.Common/Events`. The example to copy is `<KLYNT_ROOT>/starter/example`: an order waits for stock, Inventory answers.
+How one module of a [.NET API](dotnet-api.md) acts on what happened in another, and how work runs without a request. A project has this code only when its `.klynt/modules.md` has an entry under "Tells others", "Listens to" or "Later work"; `Add-KlyntModule.ps1` puts it in `Project.Common`: `EventBus`, `Outbox`, `Inbox` and `Background`. The example to copy is `<KLYNT_ROOT>/starter/example`: an order waits for stock, Inventory answers.
 
 ## Which one
 
@@ -50,6 +50,7 @@ How one module of a [.NET API](dotnet-api.md) acts on what happened in another, 
 
 - After a request, `await api.WaitForEventsAsync()` waits until every event is handled, and fails with the error of one that failed. No delays.
 - `await api.PublishAsync(new OrderPlacedIntegrationEvent(...))` starts a listener directly. Each listener gets three tests: its event, the same event twice, and the later event first.
+- A listener that locks a row gets a fourth: 20 events at once, `Task.WhenAll` over `api.PublishAsync(...)`, as in the example's `InventoryTests`. Twenty requests at once do not test the lock: one server handles their events one by one, so that test passes without it, and a second server then sells too much.
 
 ## Later
 

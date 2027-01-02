@@ -10,6 +10,7 @@
 #   FAILS NOW         fails on the current code
 #   NO TEST           code under src/ changed, but no test was added or changed
 #   NO RED TEST       code under src/ changed, but none of the new or changed tests is RED BEFORE
+#   NEW MODULE        instead of NO RED TEST, a warning: only modules without a use case before changed, and their tests are NO BUILD BEFORE
 #   REMOVED TEST      a test method the base had exists nowhere now; a warning: say why in the report
 # Exit code 0 pass, 1 fail, 2 blocked (no commit to compare with, the old code does not build, Docker off).
 # A test changed only through a shared helper is not detected; such files are listed. Needs Git and the .NET SDK.
@@ -95,6 +96,16 @@ try {
     $changed = @(Invoke-Git @('diff', '--name-only', '--diff-filter=AMR', $baseCommit, '--', 'src', 'tests')) +
         @(Invoke-Git @('ls-files', '--others', '--exclude-standard', '--', 'src', 'tests')) | Where-Object { $_ } | Sort-Object -Unique
     $srcChanged = [bool]($changed | Where-Object { $_ -like 'src/*' })
+    # A module without a use case at the base has no behavior a test could fail on. Old code is every file of a module that had one, and any
+    # other file that existed, except Program.cs, where a new module adds its lines.
+    $hadUseCases = @(Invoke-Git @('ls-tree', '-r', '--name-only', $baseCommit, '--', 'src') | ForEach-Object { if ($_ -match '^src/[^/]+/Modules/([^/]+)/Features/') { $Matches[1] } })
+    $changedOld = @(Invoke-Git @('diff', '--name-only', '--no-renames', '--diff-filter=DM', $baseCommit, '--', 'src'))
+    $newModules = @(); $oldCode = $false
+    foreach ($path in (@($changed) + $changedOld) -like 'src/*') {
+        if ($path -match '^src/[^/]+/Modules/([^/]+)/') { if ($hadUseCases -contains $Matches[1]) { $oldCode = $true } else { $newModules += $Matches[1] } }
+        elseif ($path -notmatch '^src/[^/]+/Program\.cs$' -and $changedOld -contains $path) { $oldCode = $true }
+    }
+    $newModules = @($newModules | Sort-Object -Unique)
     $tests = [ordered]@{}; $helpers = @()
     foreach ($path in ($changed | Where-Object { $_ -like 'tests/*.cs' })) {
         $lines = [IO.File]::ReadAllLines((Join-Path $root $path))
@@ -200,7 +211,9 @@ try {
                 if ($status -notin 'RED BEFORE', 'NO BUILD BEFORE', 'PASSES BEFORE') { $failed = $true }
             }
             if ($count['FAILS NOW'] -and -not (Test-Docker)) { throw 'BLOCKED: Docker is not running, so the database tests cannot run' }
-            if ($srcChanged -and -not $count['RED BEFORE']) { Write-Output "NO RED TEST      code under src/ changed, but none of the new or changed tests fails on the code at $short$(if ($Refactor) { ' (refactor: a warning)' })"; if (-not $Refactor) { $failed = $true } }
+            if ($srcChanged -and -not $count['RED BEFORE'] -and $count['NO BUILD BEFORE'] -and $newModules -and -not $oldCode) {
+                Write-Output "NEW MODULE       $($newModules -join ', ') had no use case at $short, so no test could fail on its old code (a warning)"
+            } elseif ($srcChanged -and -not $count['RED BEFORE']) { Write-Output "NO RED TEST      code under src/ changed, but none of the new or changed tests fails on the code at $short$(if ($Refactor) { ' (refactor: a warning)' })"; if (-not $Refactor) { $failed = $true } }
             if ($helpers) { Write-Output "Also changed outside test methods, so run the whole suite: $($helpers -join ', ')" }
             $summary = ($count.GetEnumerator() | ForEach-Object { "$($_.Value) $($_.Key.ToLower())" }) -join ', '
             Write-Output $(if ($failed) { "RESULT: FAIL ($summary)" } else { "RESULT: PASS ($summary)" })

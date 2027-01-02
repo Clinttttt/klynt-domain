@@ -1,10 +1,11 @@
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Project.Common.Database;
 using Project.Common.Domain;
+using Project.Common.Inbox;
+using Project.Common.Outbox;
 
-namespace Project.Common.Events;
+namespace Project.Common.Database;
 
 public abstract class EventDbContext(DbContextOptions options, string schema) : ModuleDbContext(options, schema)
 {

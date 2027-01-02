@@ -34,7 +34,8 @@ Copy `templates/dotnet/ArchitectureTests.example.cs` into `tests/Project.Archite
 
 First the module list. Copy `templates/docs/modules.md` to `.klynt/modules.md` in the empty project folder and add a row for each business area:
 
-- Split by decision, not by table: who decides that a class is full, and who decides that an invoice is paid? Two areas that must change in one transaction are one module.
+- Split by decision, not by table: who decides that a class is full, and who decides that an invoice is paid? Two deciders are two modules, also when one waits for the other's answer: Orders waits for Inventory's stock.
+- One module only when waiting is not possible: money that leaves one account arrives in the other in the same transaction.
 - Name a module in the plural or after its area (`Enrollments`, `Billing`), never like its entity.
 - "Tells others" and "Listens to" name what happened (`StudentEnrolled`), and only when another module must act on it. Most modules have `-`.
 - When a module can refuse what another already accepted, it tells that too. A state that waits for an answer says under "Later work" when it gives up.
@@ -52,7 +53,8 @@ Add `-Delivery` for CI, deployment or a load test. It also creates a GitHub work
 A modular monolith: one API project with a folder per module, one class library for what modules share, a file per use case. `Todo.Api` gives `Todo.Common`; a name without `.Api` is kept whole:
 
 ```text
-src/Project.Common/                    Auth, Database, Domain (Entity, Result), Web, PagedList, ValidatorExtensions
+src/Project.Common/                    Auth, Database, Domain (Entity, Result), Web, PagedList, ValidatorExtensions;
+                                       with events also EventBus, Outbox, Inbox, Background
 src/Project.Api/
 ├── Program.cs                         one line per module, the middleware order
 └── Modules/{Module}/
@@ -63,8 +65,8 @@ src/Project.Api/
     ├── Database/                      {Module}DbContext, Schemas, configurations, Migrations/
     └── Features/{Area}/{UseCase}.cs   command or query, response, validator (only with input rules), handler, endpoint
 tests/Project.ArchitectureTests/       structure; the owner approves changes
-tests/Project.UnitTests/               entities and rules, no database
-tests/Project.IntegrationTests/        routes against a real PostgreSQL
+tests/Project.UnitTests/{Module}/      entities and rules, no database
+tests/Project.IntegrationTests/{Module}/  routes and events against a real PostgreSQL
 ```
 
 - Types carry the use case's full name: `CancelOrder.cs` holds `CancelOrderCommand`, `CancelOrderCommandHandler` and `CancelOrderEndpoint`; a read has `...Query` and `...QueryHandler`. `AddUseCases` registers the module's classes whose names end in `Handler`, and its validators; `MapEndpoints` maps its endpoints.

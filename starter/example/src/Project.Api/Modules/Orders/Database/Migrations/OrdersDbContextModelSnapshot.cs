@@ -83,7 +83,7 @@ partial class OrdersDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
-        modelBuilder.Entity("Project.Common.Events.InboxMessage", b =>
+        modelBuilder.Entity("Project.Common.Inbox.InboxMessage", b =>
             {
                 b.Property<Guid>("EventId")
                     .HasColumnType("uuid")
@@ -103,7 +103,7 @@ partial class OrdersDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("inbox_messages", "orders");
             });
 
-        modelBuilder.Entity("Project.Common.Events.OutboxMessage", b =>
+        modelBuilder.Entity("Project.Common.Outbox.OutboxMessage", b =>
             {
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid")

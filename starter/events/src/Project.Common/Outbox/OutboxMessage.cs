@@ -1,8 +1,9 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Project.Common.Domain;
+using Project.Common.EventBus;
 
-namespace Project.Common.Events;
+namespace Project.Common.Outbox;
 
 public sealed class OutboxMessage
 {

@@ -71,7 +71,7 @@ $secondListener = @{
     'src\Todo.Api\Modules\Inventory\Features\Alerts\NoteOrder.cs' = @'
 using Todo.Api.Modules.Orders.Contracts;
 using Todo.Common.Domain;
-using Todo.Common.Events;
+using Todo.Common.EventBus;
 
 namespace Todo.Api.Modules.Inventory.Features.Alerts;
 
@@ -302,6 +302,7 @@ try {
         'Classes owns no table'     = "| Classes | - | never over its seats | - | - | - |`n"
         'does not say what must'    = "| Classes | classes | - | - | - | - |`n"
         'has 3 columns'             = "| Classes | classes | never over its seats |`n"
+        'The project name Todo.Api has the name of an entity in it (table todos)' = "| Tasks | todos | x | - | - | - |`n"
         'has the name of its entity' = "| Class | classes | never over its seats | - | - | - |`n"
         'use PostgreSQL''s own schema' = "| PgCatalog | parts | x | - | - | - |`n"
         'write - when there is none' = "| Classes | classes | never over its seats | - | - | none |`n"
@@ -601,6 +602,18 @@ public sealed class PermissionTests
     # test-before.ps1 against the starter's own first commit: one code change and three new tests in one file, each with a known answer.
     $testBefore = Join-Path $plain 'test-before.ps1'
     $product = Join-Path $plain 'src\Todo.Api\Modules\Catalog\Domain\Products\Product.cs'
+    # A module that is new since the commit: its tests need its code, so none can be red. With a change to an old module beside it, one must be.
+    $noteFiles = [ordered]@{
+        'src\Todo.Api\Modules\Notes\Domain\Notes\Note.cs' = "namespace Todo.Api.Modules.Notes.Domain.Notes;`n`ninternal sealed record Note(string Text)`n{`n    public bool IsEmpty => Text.Length == 0;`n}`n"
+        'tests\Todo.UnitTests\Notes\NoteTests.cs'           = "using Todo.Api.Modules.Notes.Domain.Notes;`n`nnamespace Todo.UnitTests.Notes;`n`npublic sealed class NoteTests`n{`n    [Fact]`n    public void A_note_without_text_is_empty() => Assert.True(new Note(`"`").IsEmpty);`n}`n"
+    }
+    foreach ($file in $noteFiles.Keys) { New-Item -ItemType Directory -Force -Path (Split-Path (Join-Path $plain $file)) | Out-Null; [IO.File]::WriteAllText((Join-Path $plain $file), $noteFiles[$file]) }
+    $output = & $testBefore
+    Check 'test-before: the first tests of a new module pass with a warning, since no old code could fail them' ($LASTEXITCODE -eq 0 -and "$output" -match 'NEW MODULE\s+Notes had no use case' -and "$output" -notmatch 'NO RED TEST') $output
+    $oldProduct = [IO.File]::ReadAllText($product); [IO.File]::WriteAllText($product, $oldProduct.Replace('Price = price }', 'Price = decimal.Round(price, 2) }'))
+    $output = & $testBefore
+    Check 'test-before: a change to an old module beside a new one still needs a red test' ($LASTEXITCODE -eq 1 -and "$output" -match 'NO RED TEST' -and "$output" -notmatch 'NEW MODULE') $output
+    [IO.File]::WriteAllText($product, $oldProduct); Remove-Item -LiteralPath (Join-Path $plain 'src\Todo.Api\Modules\Notes'), (Join-Path $plain 'tests\Todo.UnitTests\Notes') -Recurse -Force
     [IO.File]::WriteAllText($product, [IO.File]::ReadAllText($product).Replace('Price = price }', 'Price = decimal.Round(price, 2) }').Replace(
         '    public static Product Create(', "    public bool IsCheap => Price < 1;`n`n    public static Product Create("))
     $productTests = Join-Path $plain 'tests\Todo.UnitTests\Catalog\ProductTests.cs'
@@ -741,13 +754,14 @@ internal sealed class NoteOrderEndpoint : IEndpoint
         app.MapPost("/api/orders/note", (NoteOrderCommand command) => command.Text.Length);
 }
 '@
-        "$orders/Contracts/OrderLostIntegrationEvent.cs"    = "using Todo.Common.Events;`n`n$here.Contracts;`n`ninternal sealed record OrderLostIntegrationEvent(Guid Id) : IntegrationEvent(Id);`n"
+        "$orders/Contracts/OrderLostIntegrationEvent.cs"    = "using Todo.Common.EventBus;`n`n$here.Contracts;`n`ninternal sealed record OrderLostIntegrationEvent(Guid Id) : IntegrationEvent(Id);`n"
         "$orders/Domain/Orders/OrderForgotten.cs"           = "using Todo.Common.Domain;`n`n$here.Domain.Orders;`n`n[EventName(`"orders.forgotten`")]`ninternal sealed record OrderForgotten : DomainEvent;`n"
         "$orders/Features/Orders/ForgetOrder.cs"            = @'
 using Todo.Api.Modules.Catalog.Contracts;
 using Todo.Api.Modules.Orders.Domain.Orders;
 using Todo.Common.Domain;
-using Todo.Common.Events;
+using Todo.Common.EventBus;
+using Todo.Common.Outbox;
 
 namespace Todo.Api.Modules.Orders.Features.Orders;
 
@@ -764,8 +778,8 @@ internal sealed class ProductCreatedIntegrationEventHandler : IIntegrationEventH
 }
 '@
         'src/Todo.Api/Modules/Catalog/Features/Products/RefreshPrices.cs' = @'
+using Todo.Common.Background;
 using Todo.Common.Domain;
-using Todo.Common.Events;
 
 namespace Todo.Api.Modules.Catalog.Features.Products;
 
@@ -783,6 +797,7 @@ internal sealed class RefreshPricesWatch : BackgroundService
     protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.CompletedTask;
 }
 '@
+        'src/Todo.Api/Modules/Stray/Features/Strays/AddStray.cs' = "namespace Todo.Api.Modules.Stray.Features.Strays;`n`ninternal sealed class AddStrayCommandHandler;`n"
         'src/Todo.Api/Modules/Stray/StrayModule.cs'         = "namespace Todo.Api.Modules.Stray;`n`ninternal static class StrayModule;`n"
         "$orders/Database/ReadUsers.cs"                     = @'
 using Microsoft.EntityFrameworkCore;
@@ -831,7 +846,7 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
     }
     $moduleList = Join-Path $plain '.klynt\modules.md'; $approved = [IO.File]::ReadAllText($moduleList)
     [IO.File]::WriteAllText($moduleList, $approved + "| Lost | losts | x | - | - | - |`n")
-    $newFolders = 'Modules\Stray', 'Modules\Orders\Helpers', 'Modules\Orders\Features\Orders\ShipOrder', 'Services' | ForEach-Object { Join-Path $plain "src\Todo.Api\$_" }
+    $newFolders = 'Modules\Stray', 'Modules\Stray\Features', 'Modules\Stray\Features\Strays', 'Modules\Orders\Helpers', 'Modules\Orders\Features\Orders\ShipOrder', 'Services' | ForEach-Object { Join-Path $plain "src\Todo.Api\$_" }
     New-Item -ItemType Directory -Path $newFolders | Out-Null
     foreach ($file in $misplaced.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $misplaced[$file]) }
     # Every known way to switch a check off that hides a mistake from the build, one of each, next to lines that only look like one.
@@ -881,6 +896,7 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
         'is an event that does nothing'      = 'OrderForgotten without a sender|OrderLostIntegrationEvent without a listener|OrderLostIntegrationEvent without a sender'
         'is not where others look for it'    = 'ForgetOrderHandler|OrderForgotten'
         'publishes an event before its change is stored' = 'Todo.Api.Modules.Orders.Features.Orders.ForgetOrderHandler'
+        'has use cases and no tests of its own' = 'Stray'
         'is not set up'                      = 'CatalogDbContext without a migration for its last change|OrdersDbContext without a migration for its last change|Stray without its lines in Program.cs|Stray without one database context|UsersDbContext without a migration for its last change'   # the planted Nullable=disable changes every text column
         'a missing value reaches the handler'  = 'BulkOrderCommand {"items":[null]}: items[0]|NoteOrderCommand {}: text'
     }
@@ -888,7 +904,7 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
         $named = @($output | ForEach-Object { if ($_ -match "^\s*(.+): $problem") { $Matches[1] -split ', ' } } | Select-Object -Unique | Sort-Object)
         Check "refused: what $($problem -replace '\\', ''), named alone" (($named -join '|') -eq $broken[$problem]) ($named, ($output | Select-String "error|$problem"))
     }
-    foreach ($file in $misplaced.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; Remove-Item -LiteralPath $newFolders; [IO.File]::WriteAllText($moduleList, $approved)
+    foreach ($file in $misplaced.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; Remove-Item -LiteralPath ($newFolders | Sort-Object Length -Descending); [IO.File]::WriteAllText($moduleList, $approved)
     foreach ($file in $switched.Keys) { Remove-Item -LiteralPath (Join-Path $plain $file) }; foreach ($file in $projects.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $projects[$file]) }
     foreach ($id in $migrationCases.Keys) { Remove-Item -LiteralPath (Join-Path $migrations "$id.cs") }
     foreach ($file in $policies) { Remove-Item -LiteralPath $file }; [IO.File]::WriteAllText($codexGate, $listed)
@@ -910,7 +926,7 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
         Set-ModuleList "$root-new" "| Enrollments | enrollments, classes | a class is never over its seats | - | - | - |`n| CustomerBilling | invoices | a payment counts once | - | - | - |`n| Library | loans | a book is lent once | - | - | - |`n"
         & $new -Name School -Path "$root-new" | Out-Null
         $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path "$root-new" 'School.slnx') --nologo 2>&1 | ForEach-Object { "$_" } }
-        $school = { [IO.File]::ReadAllText((Join-Path "$root-new" 'src\School\Program.cs')) -match 'AddEvents'; Test-Path -LiteralPath (Join-Path "$root-new" 'src\School.Common\Events'); [IO.File]::ReadAllText((Join-Path "$root-new" 'src\School\Modules\Enrollments\Database\EnrollmentsDbContext.cs')) -match ': EventDbContext\('; [IO.File]::ReadAllText((Join-Path "$root-new" 'src\School\Modules\Library\Database\LibraryDbContext.cs')) -match ': EventDbContext\(' }
+        $school = { [IO.File]::ReadAllText((Join-Path "$root-new" 'src\School\Program.cs')) -match 'AddEvents'; Test-Path -LiteralPath (Join-Path "$root-new" 'src\School.Common\EventBus'); [IO.File]::ReadAllText((Join-Path "$root-new" 'src\School\Modules\Enrollments\Database\EnrollmentsDbContext.cs')) -match ': EventDbContext\('; [IO.File]::ReadAllText((Join-Path "$root-new" 'src\School\Modules\Library\Database\LibraryDbContext.cs')) -match ': EventDbContext\(' }
         Check 'a new project passes all its tests before its first use case, without event code when no module has events' ($LASTEXITCODE -eq 0 -and @($output -match '^Passed!').Count -eq 3 -and "$(& $school)" -eq 'False False False False') ((& $school), ($output | Select-String ': error |Failed|Error Message' -Context 0, 3))
         Set-ModuleList "$root-new" "| Enrollments | enrollments, classes | a class is never over its seats | EnrollmentConfirmed | - | - |`n| CustomerBilling | invoices | a payment counts once | - | EnrollmentConfirmed | - |`n| Library | loans | a book is lent once | - | - | - |`n"
         $said = & (Join-Path $PSScriptRoot '..\starter\Add-KlyntModule.ps1') -Path "$root-new"

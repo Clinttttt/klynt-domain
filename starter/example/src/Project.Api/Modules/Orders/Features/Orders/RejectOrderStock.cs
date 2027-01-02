@@ -3,7 +3,7 @@ using Project.Api.Modules.Inventory.Contracts;
 using Project.Api.Modules.Orders.Database;
 using Project.Api.Modules.Orders.Domain.Orders;
 using Project.Common.Domain;
-using Project.Common.Events;
+using Project.Common.EventBus;
 
 namespace Project.Api.Modules.Orders.Features.Orders;
 

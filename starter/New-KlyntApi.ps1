@@ -22,7 +22,7 @@ $existingProject = Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction 
 if ($existingProject) { throw "A .NET project already exists ($($existingProject.FullName)). The starter is for new projects; follow the project's own layout instead." }
 
 $addModules = Join-Path $PSScriptRoot 'Add-KlyntModule.ps1'
-& $addModules -Path $Path -CheckOnly   # no list, or a wrong one: stop before anything is written
+& $addModules -Path $Path -CheckOnly -ProjectName $Name   # no list, a wrong one, or a name that cannot work: stop before anything is written
 if (Test-Path -LiteralPath (Join-Path $Path '.codex\config.toml')) { throw 'The folder has its own .codex/config.toml, so the starter cannot put its owner gate there. Move it away, run this again, and add your settings to the new file.' }
 
 $plan = New-Object 'System.Collections.Generic.List[object]'

@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Project.Api.Modules.Inventory.Domain.Reservations;
 using Project.Api.Modules.Inventory.Domain.Stock;
-using Project.Common.Events;
+using Project.Common.Database;
 
 namespace Project.Api.Modules.Inventory.Database;
 

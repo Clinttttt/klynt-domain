@@ -1,4 +1,4 @@
-namespace Project.Common.Events;
+namespace Project.Common.Inbox;
 
 public sealed class InboxMessage(Guid eventId, string handler, DateTimeOffset processedAt)
 {
