@@ -32,14 +32,14 @@ House choices and pitfalls that differ from what a model writes by default. Read
 - Concurrency: a concurrency token (`xmin` on PostgreSQL, `rowversion` on SQL Server) on every entity a use case loads, changes and saves, as in the starter's `OrderConfiguration`; treat `DbUpdateConcurrencyException` as a business conflict (409), not a retry. A number that many requests change at once is not such a case: [Counters](#counters).
 - Read every generated migration for drops, column renames scaffolded as drop and add, and missing backfills. Apply migrations to shared or production databases only on the owner's instruction.
 - Stable `OrderBy` before `Skip`/`Take`.
-- Handlers use `AppDbContext` directly.
+- Handlers use their module's `DbContext` directly.
 
 ### Counters
 
 Stock, seats, a balance: the database changes the number, in one statement. Loading the row and saving it back answers 409 to the second of two buyers while stock is left, because each sale changes the row's concurrency token.
 
 ```csharp
-internal sealed class ProductStockProvider(AppDbContext db) : IProductStock
+internal sealed class ProductStockProvider(CatalogDbContext db) : IProductStock
 {
     public async Task<bool> TakeAsync(Guid productId, int quantity, CancellationToken ct) =>
         await db.Products
@@ -51,7 +51,7 @@ internal sealed class ProductStockProvider(AppDbContext db) : IProductStock
 The use case takes the stock and saves the order in one transaction, so an order that fails takes nothing:
 
 ```csharp
-internal sealed class PlaceOrderCommandHandler(AppDbContext db, CurrentUser user, IProductStock stock)
+internal sealed class PlaceOrderCommandHandler(OrdersDbContext db, CurrentUser user, IProductStock stock)
 {
     public async Task<Result<PlaceOrderResponse>> Handle(PlaceOrderCommand command, CancellationToken ct)
     {
@@ -110,7 +110,7 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 app.UseStatusCodePages();
 ```
 
-- The starter's `GlobalExceptionHandler : IExceptionHandler` in `Common/Web/` turns `DbUpdateConcurrencyException` into a 409. Extend it only to translate another specific exception. Since .NET 10 the middleware no longer logs an exception that a handler handles, so the handler logs it.
+- The starter's `GlobalExceptionHandler : IExceptionHandler` in `Project.Common/Web/` turns `DbUpdateConcurrencyException` into a 409. Extend it only to translate another specific exception. Since .NET 10 the middleware no longer logs an exception that a handler handles, so the handler logs it.
 - Catch only to recover, translate or add context.
 
 ## Security
@@ -118,7 +118,7 @@ app.UseStatusCodePages();
 - Secrets live in user-secrets locally (`dotnet user-secrets set ConnectionStrings:Default "Host=localhost;Database=..."`) and a secret store when deployed; never in `appsettings.json`, code, logs or docs.
 - Every query returning user data filters by owner or tenant in the handler. Test the cross-user case: user A asks for user B's id and gets 404.
 - Passwords through ASP.NET Core Identity or `PasswordHasher<T>`, encryption through the Data Protection API; hand-written crypto is never acceptable.
-- Sign-in: the starter's JWT and refresh token in HttpOnly cookies, or an identity provider ([.NET API](../../architecture/backend/dotnet-api.md#sign-in)).
+- Sign-in: the starter's JWT and refresh token in HttpOnly cookies, or an identity provider ([.NET sign-in](../../architecture/backend/dotnet-sign-in.md)).
 - Permissions (trigger: Code structure): each module's `Permissions.cs` maps roles to `module.action` permissions and each endpoint requires one (`Permissions.example.cs` and `PermissionAuthorization.example.cs` in `templates/dotnet/`).
 - Raw SQL through `FromSql($"... {id}")` (parameterized). String concatenation into SQL is an injection bug; the starter's build refuses the `...Raw` methods that allow it.
 

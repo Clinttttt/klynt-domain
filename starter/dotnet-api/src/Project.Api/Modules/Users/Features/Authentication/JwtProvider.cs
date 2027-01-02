@@ -4,19 +4,19 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
-using Project.Api.Common.Auth;
 using Project.Api.Modules.Users.Domain.Users;
+using Project.Common.Auth;
 
 namespace Project.Api.Modules.Users.Features.Authentication;
 
-internal sealed class JwtProvider(IOptions<JwtOptions> options, TimeProvider clock)
+internal sealed class JwtProvider(IOptions<JwtOptions> options, TimeProvider timeProvider)
 {
     private readonly JwtOptions jwt = options.Value;
 
     public string CreateToken(User user)
     {
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SecretKey));
-        var now = clock.GetUtcNow().UtcDateTime;
+        SymmetricSecurityKey key = new(Encoding.UTF8.GetBytes(jwt.SecretKey));
+        DateTime now = timeProvider.GetUtcNow().UtcDateTime;
 
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {

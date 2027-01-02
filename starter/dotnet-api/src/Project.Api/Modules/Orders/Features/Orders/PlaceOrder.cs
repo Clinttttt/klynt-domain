@@ -1,10 +1,10 @@
 using FluentValidation;
-using Project.Api.Common;
-using Project.Api.Common.Auth;
-using Project.Api.Common.Database;
-using Project.Api.Common.Domain;
-using Project.Api.Common.Web;
+using Project.Api.Modules.Orders.Database;
 using Project.Api.Modules.Orders.Domain.Orders;
+using Project.Common;
+using Project.Common.Auth;
+using Project.Common.Domain;
+using Project.Common.Web;
 
 namespace Project.Api.Modules.Orders.Features.Orders;
 
@@ -22,15 +22,18 @@ internal sealed class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderC
 }
 
 internal sealed class PlaceOrderCommandHandler(
-    AppDbContext db, CurrentUser user, IValidator<PlaceOrderCommand> validator)
+    OrdersDbContext db, CurrentUser currentUser, IValidator<PlaceOrderCommand> validator)
 {
-    public async Task<Result<PlaceOrderResponse>> Handle(PlaceOrderCommand command, CancellationToken ct)
+    public async Task<Result<PlaceOrderResponse>> Handle(PlaceOrderCommand command, CancellationToken cancellationToken)
     {
-        if (await validator.ValidateToErrorAsync(command, ct) is Error validationError) return validationError;
+        if (await validator.ValidateToErrorAsync(command, cancellationToken) is Error validationError)
+        {
+            return validationError;
+        }
 
-        var order = Order.Place(user.Id, command.Reference, command.Quantity);
+        Order order = Order.Place(currentUser.Id, command.Reference, command.Quantity);
         db.Orders.Add(order);
-        await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(cancellationToken);
         return new PlaceOrderResponse(order.Id);
     }
 }
@@ -38,7 +41,9 @@ internal sealed class PlaceOrderCommandHandler(
 internal sealed class PlaceOrderEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/api/orders",
-                async (PlaceOrderCommand command, PlaceOrderCommandHandler handler, CancellationToken ct) =>
-                    (await handler.Handle(command, ct)).ToCreated(placed => $"/api/orders/{placed.Id}"));
+        app.MapPost("/api/orders", async (
+            PlaceOrderCommand command,
+            PlaceOrderCommandHandler handler,
+            CancellationToken cancellationToken) =>
+            (await handler.Handle(command, cancellationToken)).ToCreated(placed => $"/api/orders/{placed.Id}"));
 }

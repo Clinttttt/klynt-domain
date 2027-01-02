@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using Project.Api.Common.Domain;
+using Project.Common.Domain;
 
 namespace Project.Api.Modules.Users.Domain.Users;
 

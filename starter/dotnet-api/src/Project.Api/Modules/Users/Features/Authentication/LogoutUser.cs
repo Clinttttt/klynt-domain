@@ -1,20 +1,20 @@
 using Microsoft.EntityFrameworkCore;
-using Project.Api.Common.Auth;
-using Project.Api.Common.Database;
-using Project.Api.Common.Domain;
-using Project.Api.Common.Web;
+using Project.Api.Modules.Users.Database;
 using Project.Api.Modules.Users.Domain.Users;
+using Project.Common.Auth;
+using Project.Common.Domain;
+using Project.Common.Web;
 
 namespace Project.Api.Modules.Users.Features.Authentication;
 
 internal sealed record LogoutUserCommand(string RefreshToken);
 
-internal sealed class LogoutUserCommandHandler(AppDbContext db)
+internal sealed class LogoutUserCommandHandler(UsersDbContext db)
 {
-    public async Task<Result> Handle(LogoutUserCommand command, CancellationToken ct)
+    public async Task<Result> Handle(LogoutUserCommand command, CancellationToken cancellationToken)
     {
-        var hash = RefreshToken.Hash(command.RefreshToken);
-        await db.RefreshTokens.Where(r => r.TokenHash == hash).ExecuteDeleteAsync(ct);
+        string hash = RefreshToken.Hash(command.RefreshToken);
+        await db.RefreshTokens.Where(r => r.TokenHash == hash).ExecuteDeleteAsync(cancellationToken);
         return Result.Success();
     }
 }
@@ -23,9 +23,9 @@ internal sealed class LogoutUserEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapPost("/api/users/logout",
-            async (LogoutUserCommandHandler handler, HttpContext http, CancellationToken ct) =>
+            async (LogoutUserCommandHandler handler, HttpContext http, CancellationToken cancellationToken) =>
             {
-                var result = await handler.Handle(new LogoutUserCommand(http.GetRefreshToken()), ct);
+                Result result = await handler.Handle(new LogoutUserCommand(http.GetRefreshToken()), cancellationToken);
                 http.DeleteAuthCookies();
                 return result.ToHttpResult();
             }).AllowAnonymous();

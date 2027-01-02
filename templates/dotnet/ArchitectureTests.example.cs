@@ -5,32 +5,36 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using NetArchTest.Rules;
-using Project.Api.Common.Database;
+using Project.Common.Database;
 using Xunit;
 
-namespace Project.Api.Tests;
+namespace Project.ArchitectureTests;
 
 public sealed class ArchitectureTests
 {
     private static readonly Assembly App = typeof(Program).Assembly;
+    private static readonly Assembly Shared = typeof(ModuleDbContext).Assembly;
     private const string Root = "Project.Api";
+    private const string Common = "Project.Common";
     private const string Modules = $"{Root}.Modules";
 
     [Fact]
     public void Http_edge_does_not_use_persistence() =>
         Check(Types.InAssembly(App)
             .That().HaveNameEndingWith("Endpoint").Or().HaveNameEndingWith("Controller")
-            .ShouldNot().HaveDependencyOnAny("Microsoft.EntityFrameworkCore", $"{Root}.Common.Database"),
+            .ShouldNot().HaveDependencyOnAny(["Microsoft.EntityFrameworkCore", $"{Common}.Database",
+                .. ModuleNames().Select(module => $"{module}.Database")]),
             "uses EF Core or the database. Endpoints only translate HTTP; "
             + "move data access and rules into the use case's handler.");
 
     [Fact]
     public void Domain_depends_on_nothing_outside_it() =>
-        Check(Types.InAssembly(App)
-            .That().ResideInNamespaceMatching($@"^{Regex.Escape(Root)}\.(Common|Modules\.[^.]+)\.Domain(\.|$)")
+        Check(Types.InAssemblies([App, Shared])
+            .That().ResideInNamespaceMatching(
+                $@"^({Regex.Escape(Common)}|{Regex.Escape(Modules)}\.[^.]+)\.Domain(\.|$)")
             .ShouldNot().HaveDependencyOnAny(["Microsoft.EntityFrameworkCore", "Microsoft.AspNetCore",
                 "System.ComponentModel.DataAnnotations.Schema",
-                $"{Root}.Common.Auth", $"{Root}.Common.Database", $"{Root}.Common.Web",
+                $"{Common}.Auth", $"{Common}.Database", $"{Common}.Web",
                 .. ModuleNames().SelectMany(module => new[] { $"{module}.Database", $"{module}.Features" })]),
             "depends on EF Core, ASP.NET or another layer. Keep business rules plain; "
             + "EF mapping goes in the module's Database folder.");
@@ -38,7 +42,7 @@ public sealed class ArchitectureTests
     [Fact]
     public void Modules_use_each_other_only_through_Contracts()
     {
-        var modules = ModuleNames();
+        string[] modules = ModuleNames();
         Assert.NotEmpty(modules);
 
         Compare(modules.SelectMany(module => Types.InAssembly(App)
@@ -54,18 +58,9 @@ public sealed class ArchitectureTests
         Check(Types.InAssembly(App)
             .That().ResideInNamespaceMatching($@"^{Regex.Escape(Modules)}\.[^.]+\.Contracts(\.|$)")
             .ShouldNot().HaveDependencyOnAny(["Microsoft.EntityFrameworkCore", "Microsoft.AspNetCore",
-                $"{Root}.Common.Database", .. ModuleNames().SelectMany(Internals)]),
+                $"{Common}.Database", .. ModuleNames().SelectMany(Internals)]),
             "is a contract that uses an entity, the database or HTTP. Contracts hold interfaces, records, "
             + "enums and constants that other modules can use without knowing the inside.");
-
-    [Fact]
-    public void Common_does_not_use_modules() =>
-        Check(Types.InAssembly(App)
-            .That().ResideInNamespaceMatching($@"^{Regex.Escape(Root)}\.Common(\.|$)")
-            .And().DoNotHaveName("AppDbContext")
-            .ShouldNot().HaveDependencyOnAny(Modules),
-            "uses a module. Common serves every module and knows none; "
-            + "move the code into the module, or let the module pass in what differs.");
 
     [Fact]
     public void Handlers_do_not_use_http_types() =>
@@ -80,7 +75,7 @@ public sealed class ArchitectureTests
     [Fact]
     public void Handlers_do_not_call_each_other()
     {
-        var handlers = App.GetTypes()
+        Type[] handlers = App.GetTypes()
             .Where(type => Regex.IsMatch(type.Namespace ?? "", $@"^{Regex.Escape(Modules)}\.[^.]+\.Features(\.|$)"))
             .Where(type => type.Name.EndsWith("Handler", StringComparison.Ordinal) && !type.IsNested)
             .ToArray();
@@ -98,17 +93,17 @@ public sealed class ArchitectureTests
     [Fact]
     public void Code_is_in_the_agreed_folders() =>
         Compare(Code()
-            .Where(file => !Regex.IsMatch(file, $"^src/[^/]+/({InRoot}|{InCommon}|{InModule})$")),
-            "is outside the agreed layout. In Common: *Services.cs and ValidatorExtensions.cs at the top, "
-            + "and the folders Auth, Clients, Database, Domain, Messaging and Web. "
+            .Where(file => !Regex.IsMatch(file, $"^src/({Root}/({InRoot}|{InModule})|{Common}/{InCommon})$")),
+            "is outside the agreed layout. In the Common project: *Configuration.cs, PagedList.cs and "
+            + "ValidatorExtensions.cs at the top, and the folders Auth, Clients, Database, Domain, Messaging and Web. "
             + "In a module: {Module}Module.cs and Permissions.cs at the top, "
             + "and the folders Contracts, Database, Domain/{Area} and Features/{Area}.");
 
     private const string InRoot = @"Program\.cs";
     private const string InCommon =
-        @"Common/((\w+Services|ValidatorExtensions)\.cs|(Auth|Clients|Database|Domain|Messaging|Web)/.+)";
+        @"((\w+Configuration|PagedList|ValidatorExtensions)\.cs|(Auth|Clients|Database|Domain|Messaging|Web)/.+)";
     private const string InModule =
-        @"Modules/(?<module>[^/]+)/(\k<module>Module\.cs|Permissions\.cs|(Contracts|Database)/[^/]+"
+        @"Modules/(?<module>[^/]+)/(\k<module>Module\.cs|Permissions\.cs|(Contracts|Database|Database/Migrations)/[^/]+"
         + "|Domain/[^/]+/[^/]+|Features/[^/]+/([^/]+/)?[^/]+)";
 
     [Fact]
@@ -119,9 +114,9 @@ public sealed class ArchitectureTests
 
     private static bool HoldsAUseCase(string file)
     {
-        var path = file.Split("/Features/")[1].Split('/');
-        var name = Path.GetFileNameWithoutExtension(path.ElementAtOrDefault(1) ?? "");
-        var isInOwnFolder = path.Length > 2
+        string[] path = file.Split("/Features/")[1].Split('/');
+        string name = Path.GetFileNameWithoutExtension(path.ElementAtOrDefault(1) ?? "");
+        bool isInOwnFolder = path.Length > 2
             && App.GetTypes().Any(type => Regex.IsMatch(type.Name, $"^{name}(Command|Query)?Handler$"));
 
         return isInOwnFolder || IsSharedByUseCases(name)
@@ -139,7 +134,7 @@ public sealed class ArchitectureTests
     [Fact]
     public void Every_validator_runs()
     {
-        var code = string.Concat(Code().Select(Read));
+        string code = string.Concat(Code().Select(Read));
         Compare(Regex.Matches(code, @"\bclass (\w+)[^{;]*\bAbstractValidator<(\w+)>")
             .Select(match => (Name: match.Groups[1].Value, Request: match.Groups[2].Value))
             .Where(validator => !code.Contains($"IValidator<{validator.Request}>", StringComparison.Ordinal))
@@ -153,6 +148,7 @@ public sealed class ArchitectureTests
     public void Module_types_are_internal_and_sealed() =>
         Compare(App.GetTypes()
             .Where(type => ModuleOf(type) is not null && !type.IsNested && !type.Name.Contains('<'))
+            .Where(type => !type.Namespace!.EndsWith(".Migrations", StringComparison.Ordinal))
             .Where(type => type.IsPublic || type is { IsClass: true, IsSealed: false, IsAbstract: false })
             .Select(type => type.FullName!),
             "is public or can be inherited. Make it internal, and a class sealed as well.");
@@ -160,7 +156,7 @@ public sealed class ArchitectureTests
     [Fact]
     public void Interfaces_wait_for_a_second_implementation()
     {
-        var classes = App.GetTypes().Concat(typeof(ArchitectureTests).Assembly.GetTypes())
+        Type[] classes = App.GetTypes().Concat(typeof(ArchitectureTests).Assembly.GetTypes())
             .Where(type => type is { IsClass: true, IsAbstract: false }).ToArray();
         Compare(App.GetTypes()
             .Where(type => type.IsInterface && ModuleOf(type) is not null && !IsContract(type))
@@ -171,7 +167,7 @@ public sealed class ArchitectureTests
 
     [Fact]
     public void Entities_change_only_through_their_methods() =>
-        Compare(Entities()
+        Compare(Contexts().SelectMany(db => db.Model.GetEntityTypes())
             .Where(entity => !entity.IsOwned() && entity.FindPrimaryKey() is not null)
             .Select(entity => entity.ClrType)
             .Where(type => ModuleOf(type) is not null)
@@ -183,14 +179,12 @@ public sealed class ArchitectureTests
 
     [Fact]
     public void Tables_are_in_their_modules_schema() =>
-        Compare(Entities()
+        Compare(Contexts().SelectMany(db => db.Model.GetEntityTypes()
             .Where(entity => entity.GetTableName() is not null)
-            .Where(entity => ModuleOf(entity.ClrType) is { } module
-                ? entity.GetSchema() != Schema(module)
-                : entity.GetSchema() is null)
-            .Select(entity => $"{entity.DisplayName()} in {entity.GetSchema() ?? "public"}"),
-            "is not in its module's schema. Name the schema in the entity's configuration, in snake case: "
-            + "ToTable(\"tickets\", \"customer_support\") in the module CustomerSupport.");
+            .Where(entity => entity.GetSchema() != Schema(ModuleOf(entity.ClrType) ?? ModuleOf(db.GetType())!))
+            .Select(entity => $"{entity.DisplayName()} in {entity.GetSchema() ?? "public"}")),
+            "is not in its module's schema. Map an entity only in its own module's DbContext, whose Schemas.cs names "
+            + "the schema in snake case (customer_support for CustomerSupport), and leave it out of ToTable.");
 
     [Fact]
     public void Sql_uses_only_its_own_modules_schema() =>
@@ -206,16 +200,20 @@ public sealed class ArchitectureTests
     [Fact]
     public void Migrations_only_add()
     {
-        var earlierTables = new HashSet<string>();
-        var failing = new List<string>();
-        foreach (var (id, up) in App.GetTypes()
+        HashSet<string> earlierTables = [];
+        List<string> failing = [];
+        foreach ((string id, IReadOnlyList<MigrationOperation> up) in App.GetTypes()
             .Where(type => type.IsSubclassOf(typeof(Migration)) && !type.IsAbstract)
             .Select(type => (
                 Id: type.GetCustomAttribute<MigrationAttribute>()?.Id ?? type.Name,
                 ((Migration)Activator.CreateInstance(type)!).UpOperations))
             .OrderBy(migration => migration.Id, StringComparer.Ordinal))
         {
-            if (up.Any(operation => Breaks(operation, earlierTables))) failing.Add(id);
+            if (up.Any(operation => Breaks(operation, earlierTables)))
+            {
+                failing.Add(id);
+            }
+
             earlierTables.UnionWith(up.OfType<CreateTableOperation>().Select(table => $"{table.Schema}.{table.Name}"));
         }
         Compare(failing,
@@ -245,16 +243,19 @@ public sealed class ArchitectureTests
     };
 
     [Fact]
-    public void Permission_and_policy_files_are_in_the_Codex_gate()
+    public void Permissions_policies_and_migrations_are_in_the_Codex_gate()
     {
-        var gate = Path.Combine(ProjectFolder(), ".codex", "config.toml");
-        if (!File.Exists(gate)) return;
+        string gate = Path.Combine(ProjectFolder(), ".codex", "config.toml");
+        if (!File.Exists(gate))
+        {
+            return;
+        }
 
-        var gated = Regex.Matches(File.ReadAllText(gate), "(?m)^\"(.+)\" = \"read\"")
+        string[] gated = Regex.Matches(File.ReadAllText(gate), "(?m)^\"(.+)\" = \"read\"")
             .Select(match => match.Groups[1].Value).ToArray();
         Compare(Files("*.cs")
             .Where(file => file.StartsWith($"src/{Root}/Modules/", StringComparison.Ordinal))
-            .Where(file => Regex.IsMatch(file, @"(/Permissions|Policies)\.cs$"))
+            .Where(file => Regex.IsMatch(file, @"(/Permissions|Policies)\.cs$|/Migrations/"))
             .Where(file => !gated.Any(path => file == path || file.StartsWith($"{path}/", StringComparison.Ordinal))),
             "is not in Codex's owner gate, so Codex can change it without asking. Keep it in its module "
             + "and ask the owner to add this line to .codex/config.toml: \"<path>\" = \"read\".");
@@ -302,7 +303,7 @@ public sealed class ArchitectureTests
 
     private static string[] Files(string pattern)
     {
-        var project = ProjectFolder();
+        string project = ProjectFolder();
         return new[] { "src", "tests" }
             .SelectMany(folder =>
                 Directory.EnumerateFiles(Path.Combine(project, folder), pattern, SearchOption.AllDirectories))
@@ -313,22 +314,31 @@ public sealed class ArchitectureTests
     }
 
     private static IEnumerable<string> Code() =>
-        Files("*.cs").Where(file => file.StartsWith($"src/{Root}/", StringComparison.Ordinal));
+        Files("*.cs").Where(file => file.StartsWith("src/", StringComparison.Ordinal));
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(ProjectFolder(), file));
 
     private static string ProjectFolder()
     {
-        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
-            if (Directory.Exists(Path.Combine(folder.FullName, "src", Root))) return folder.FullName;
+        for (DirectoryInfo? folder = new(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            if (Directory.Exists(Path.Combine(folder.FullName, "src", Root)))
+            {
+                return folder.FullName;
+            }
+        }
+
         throw new DirectoryNotFoundException($"No folder above these tests holds src/{Root}.");
     }
 
-    private static IEntityType[] Entities()
-    {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql().Options);
-        return db.Model.GetEntityTypes().ToArray();
-    }
+    private static IEnumerable<DbContext> Contexts() =>
+        App.GetTypes().Where(type => type.IsSubclassOf(typeof(DbContext)) && !type.IsAbstract).Select(type =>
+        {
+            Type options = typeof(DbContextOptionsBuilder<>).MakeGenericType(type);
+            DbContextOptionsBuilder builder = (DbContextOptionsBuilder)Activator.CreateInstance(options)!;
+            builder.UseNpgsql().UseSnakeCaseNamingConvention();
+            return (DbContext)Activator.CreateInstance(type, builder.Options)!;
+        });
 
     private static string? ModuleOf(Type type) =>
         Regex.Match(type.Namespace ?? "", $@"^{Regex.Escape(Modules)}\.([^.]+)") is { Success: true } match
@@ -350,9 +360,9 @@ public sealed class ArchitectureTests
 
     private static void Compare(IEnumerable<string> failing, string problem, params string[] baseline)
     {
-        var offenders = failing.Distinct().ToList();
-        var added = offenders.Except(baseline).ToList();
-        var fixedOnes = baseline.Except(offenders).ToList();
+        List<string> offenders = failing.Distinct().ToList();
+        List<string> added = offenders.Except(baseline).ToList();
+        List<string> fixedOnes = baseline.Except(offenders).ToList();
         Assert.True(added.Count == 0, $"{string.Join(", ", added)}: {problem}");
         Assert.True(fixedOnes.Count == 0, "Fixed, remove from the baseline: " + string.Join(", ", fixedOnes));
     }

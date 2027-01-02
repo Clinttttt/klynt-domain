@@ -10,12 +10,12 @@ services:
       test: ["CMD", "pg_isready", "-U", "postgres"]
       interval: 2s
       retries: 30
-  migrate:   # one-off: applies the migration bundle that deploy.ps1 builds, as the owner role
-    image: mcr.microsoft.com/dotnet/runtime-deps:10.0
+  migrate:   # one-off: the new image applies every module's migrations, as the owner role
+    image: ${IMAGE:-app}:${TAG:-none}
     profiles: [tools]
-    volumes:
-      - ./.deploy:/deploy:ro
-    command: ["/deploy/${BUNDLE:-efbundle}", "--connection", "Host=db;Database=postgres;Username=postgres;Password=${DB_PASSWORD}"]
+    environment:
+      ConnectionStrings__Default: Host=db;Database=postgres;Username=postgres;Password=${DB_PASSWORD}
+    command: ["--migrate"]
     depends_on:
       db: { condition: service_healthy }
   api:

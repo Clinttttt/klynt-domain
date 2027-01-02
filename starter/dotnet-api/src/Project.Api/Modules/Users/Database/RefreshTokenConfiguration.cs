@@ -6,12 +6,12 @@ namespace Project.Api.Modules.Users.Database;
 
 internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
 {
-    public void Configure(EntityTypeBuilder<RefreshToken> refreshToken)
+    public void Configure(EntityTypeBuilder<RefreshToken> builder)
     {
-        refreshToken.ToTable("refresh_tokens", "users");
-        refreshToken.Property(r => r.Id).ValueGeneratedNever();
-        refreshToken.Property(r => r.TokenHash).IsConcurrencyToken();
-        refreshToken.HasIndex(r => r.TokenHash).IsUnique();
-        refreshToken.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId);
+        builder.ToTable("refresh_tokens");
+        builder.Property(r => r.Id).ValueGeneratedNever();
+        builder.Property(r => r.TokenHash).IsConcurrencyToken();
+        builder.HasIndex(r => r.TokenHash).IsUnique();
+        builder.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId);
     }
 }

@@ -7,7 +7,7 @@
 # It starts only on a branch with no uncommitted or unpushed work, so nothing but the agent's change reaches its pull request.
 # Gated work (the ask rules in .claude/settings.json) is approved by this script, as the run's PermissionRequest hook, and listed in the
 # pull request. Always refused: the gate's own files, the project's checks (test-before.ps1, BannedSymbols.txt, Directory.Build.props,
-# .editorconfig, .github/, ArchitectureTests.cs), database commands, `migrations remove`, packages from another feed, paths outside
+# .editorconfig, .github/, the architecture tests), database commands, `migrations remove`, packages from another feed, paths outside
 # the run's folder, pushing and merging. A commit that changes the gate or a check anyway is not pushed.
 # Both agents run signed out of GitHub (no git credential helper, an empty gh configuration); this script pushes after them. That
 # stops accidents and prompt injection, not deliberately hostile code: Windows Credential Manager stays readable to the owner's processes.
@@ -18,7 +18,7 @@ param([Parameter(Position = 0)][string]$Task, [string]$Name, [decimal]$Budget = 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 $gate = '^(\.claude/.*|\.codex/.*|agent\.ps1)$'
-$checkFiles = '^(test-before\.ps1|BannedSymbols\.txt|Directory\.Build\.props|\.editorconfig|\.github/.*|tests/[^/]+/ArchitectureTests\.cs)$'
+$checkFiles = '^(test-before\.ps1|BannedSymbols\.txt|Directory\.Build\.props|\.editorconfig|\.github/.*|tests/[^/]*ArchitectureTests/.*)$'
 
 if ($Approve) {   # Claude Code sends each request it would ask the owner about; nothing else may be printed here
     function Answer([string]$why) {
@@ -87,7 +87,7 @@ try {
     if (Test-Path -LiteralPath $klynt) { $allow += "Read(/$(& $absolute $klynt)/**)" }
     $hook = "`"$(& $slash (Get-Process -Id $PID).Path)`" -NoProfile -ExecutionPolicy Bypass -File `"$(& $slash "$root\agent.ps1")`" -Approve `"$(& $slash $work)`""
     $deny = @('Bash(git push*)', 'Bash(git remote*)', 'Bash(gh *)', 'Bash(dotnet *..*)') + @('.claude/**', 'agent.ps1', 'test-before.ps1', 'BannedSymbols.txt', 'Directory.Build.props',
-        '.editorconfig', '.github/**', 'tests/*/ArchitectureTests.cs' | ForEach-Object { "Edit(/$(& $absolute $work)/$_)" })
+        '.editorconfig', '.github/**', 'tests/*ArchitectureTests/**' | ForEach-Object { "Edit(/$(& $absolute $work)/$_)" })
     $settings = Join-Path $runs 'settings.json'
     [IO.File]::WriteAllText($settings, (@{
         permissions = @{ allow = $allow; deny = $deny }

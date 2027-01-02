@@ -2,12 +2,12 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Project.Api.Common;
-using Project.Api.Common.Auth;
-using Project.Api.Common.Database;
-using Project.Api.Common.Domain;
-using Project.Api.Common.Web;
+using Project.Api.Modules.Users.Database;
 using Project.Api.Modules.Users.Domain.Users;
+using Project.Common;
+using Project.Common.Auth;
+using Project.Common.Domain;
+using Project.Common.Web;
 
 namespace Project.Api.Modules.Users.Features.Authentication;
 
@@ -25,35 +25,45 @@ internal sealed class LoginUserCommandValidator : AbstractValidator<LoginUserCom
 }
 
 internal sealed class LoginUserCommandHandler(
-    AppDbContext db,
-    IPasswordHasher<User> passwords,
+    UsersDbContext db,
+    IPasswordHasher<User> passwordHasher,
     JwtProvider jwtProvider,
     IValidator<LoginUserCommand> validator,
-    TimeProvider clock)
+    TimeProvider timeProvider)
 {
     private static readonly string SameDurationHashForUnknownUsernames =
         new PasswordHasher<User>().HashPassword(null!, Guid.NewGuid().ToString());
 
-    public async Task<Result<AuthTokenResponse>> Handle(LoginUserCommand command, CancellationToken ct)
+    public async Task<Result<AuthTokenResponse>> Handle(LoginUserCommand command, CancellationToken cancellationToken)
     {
-        if (await validator.ValidateToErrorAsync(command, ct) is Error validationError) return validationError;
+        if (await validator.ValidateToErrorAsync(command, cancellationToken) is Error validationError)
+        {
+            return validationError;
+        }
 
-        var username = User.Normalize(command.Username);
-        var user = await db.Users.SingleOrDefaultAsync(u => u.Username == username, ct);
-        var hash = user?.PasswordHash ?? SameDurationHashForUnknownUsernames;
-        var check = passwords.VerifyHashedPassword(user!, hash, command.Password);
-        if (user is null || check == PasswordVerificationResult.Failed) return UserErrors.InvalidCredentials;
+        string username = User.Normalize(command.Username);
+        User? user = await db.Users.SingleOrDefaultAsync(u => u.Username == username, cancellationToken);
+        string hash = user?.PasswordHash ?? SameDurationHashForUnknownUsernames;
+        PasswordVerificationResult check = passwordHasher.VerifyHashedPassword(user!, hash, command.Password);
+        if (user is null || check == PasswordVerificationResult.Failed)
+        {
+            return UserErrors.InvalidCredentials;
+        }
 
         if (check == PasswordVerificationResult.SuccessRehashNeeded)
-            user.ChangePasswordHash(passwords.HashPassword(user, command.Password));
+        {
+            user.ChangePasswordHash(passwordHasher.HashPassword(user, command.Password));
+        }
 
-        var now = clock.GetUtcNow();
-        await db.RefreshTokens.Where(r => r.UserId == user.Id && r.ExpiresAt <= now).ExecuteDeleteAsync(ct);
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        await db.RefreshTokens
+            .Where(r => r.UserId == user.Id && r.ExpiresAt <= now)
+            .ExecuteDeleteAsync(cancellationToken);
 
-        var refreshToken = JwtProvider.CreateRefreshToken();
-        var expiresAt = now.AddDays(JwtOptions.RefreshTokenExpirationInDays);
+        string refreshToken = JwtProvider.CreateRefreshToken();
+        DateTimeOffset expiresAt = now.AddDays(JwtOptions.RefreshTokenExpirationInDays);
         db.RefreshTokens.Add(RefreshToken.Create(user.Id, refreshToken, expiresAt));
-        await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(cancellationToken);
 
         return new AuthTokenResponse(jwtProvider.CreateToken(user), refreshToken);
     }
@@ -63,14 +73,20 @@ internal sealed class LoginUserEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapPost("/api/users/login", LoginAsync)
-           .AllowAnonymous()
-           .RequireRateLimiting(RateLimiting.AuthPolicy);
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.AuthPolicy);
 
     private static async Task<Results<NoContent, ApiProblem>> LoginAsync(
-        LoginUserCommand command, LoginUserCommandHandler handler, HttpContext http, CancellationToken ct)
+        LoginUserCommand command,
+        LoginUserCommandHandler handler,
+        HttpContext http,
+        CancellationToken cancellationToken)
     {
-        var result = await handler.Handle(command, ct);
-        if (!result.IsSuccess) return new ApiProblem(result.Error!);
+        Result<AuthTokenResponse> result = await handler.Handle(command, cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return new ApiProblem(result.Error!);
+        }
 
         http.SetAuthCookies(result.Value!.AccessToken, result.Value.RefreshToken);
         return TypedResults.NoContent();

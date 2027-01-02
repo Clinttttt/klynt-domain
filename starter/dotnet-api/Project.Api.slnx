@@ -7,8 +7,11 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Project.Api/Project.Api.csproj" />
+    <Project Path="src/Project.Common/Project.Common.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Project.Api.Tests/Project.Api.Tests.csproj" />
+    <Project Path="tests/Project.ArchitectureTests/Project.ArchitectureTests.csproj" />
+    <Project Path="tests/Project.IntegrationTests/Project.IntegrationTests.csproj" />
+    <Project Path="tests/Project.UnitTests/Project.UnitTests.csproj" />
   </Folder>
 </Solution>

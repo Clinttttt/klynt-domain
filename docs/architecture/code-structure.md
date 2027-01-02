@@ -27,12 +27,12 @@ In .NET, also:
 
 | Addition | Trigger | Until then |
 | --- | --- | --- |
-| Repository, unit of work, `IApplicationDbContext` | not on top of EF Core | `AppDbContext` in the handler |
+| Repository, unit of work, `IApplicationDbContext` | not on top of EF Core | the module's `DbContext` in the handler |
 | Dapper | a read is measured slow and EF Core's `SqlQuery<T>` is not enough; for reads only | EF Core |
-| Identity provider (Keycloak, Entra ID) | several applications share one sign-in, or company accounts or a second factor are required | the starter's sign-in ([.NET API](backend/dotnet-api.md#sign-in)) |
+| Identity provider (Keycloak, Entra ID) | several applications share one sign-in, or company accounts or a second factor are required | the starter's sign-in ([.NET sign-in](backend/dotnet-sign-in.md)) |
 | Mapping library | not by default (AutoMapper 15+ is commercial) | `Select(o => new OrderResponse(...))` |
 | Validator | the request has input rules | none |
 | Mediator (MediatR, pipeline behaviors) | the owner names one (a request for CQRS alone is met by a command or query and a handler per use case), or handlers also run outside HTTP (jobs, consumers) and need the same logging. MediatR 13+ needs a license key; the Community license is free under USD 5M revenue | the handler injected into the endpoint, starting with `ValidateToErrorAsync`, which also runs when a job calls it |
 | Permissions (`module.action`) | roles grant different actions on several endpoints | `RequireAuthorization()`, or a policy naming the role |
-| Changing roles in the app (one `ChangeRole` use case) | admins manage other people's roles. Only an admin may call it, nobody changes their own role, every change is logged | one line of SQL for the first admin ([.NET API](backend/dotnet-api.md#sign-in)) |
+| Changing roles in the app (one `ChangeRole` use case) | admins manage other people's roles. Only an admin may call it, nobody changes their own role, every change is logged | one line of SQL for the first admin ([.NET sign-in](backend/dotnet-sign-in.md)) |
 | Specification pattern | the same complex filter repeats across many use cases | inline LINQ |

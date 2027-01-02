@@ -1,4 +1,4 @@
-namespace Project.Api.Common.Domain;
+namespace Project.Common.Domain;
 
 public enum ErrorType { Failure, Validation, Unauthorized, Forbidden, NotFound, Conflict }
 

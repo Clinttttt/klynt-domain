@@ -6,13 +6,13 @@ namespace Project.Api.Modules.Orders.Database;
 
 internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 {
-    public void Configure(EntityTypeBuilder<Order> order)
+    public void Configure(EntityTypeBuilder<Order> builder)
     {
-        order.ToTable("orders", "orders", table =>
+        builder.ToTable("orders", table =>
             table.HasCheckConstraint("ck_orders_status", "status IN ('Placed', 'Cancelled')"));
-        order.Property(o => o.Id).ValueGeneratedNever();
-        order.Property(o => o.Status).HasConversion<string>();
-        order.Property<uint>("Version").IsRowVersion();
-        order.HasIndex(o => o.CustomerId);
+        builder.Property(o => o.Id).ValueGeneratedNever();
+        builder.Property(o => o.Status).HasConversion<string>();
+        builder.Property<uint>("Version").IsRowVersion();
+        builder.HasIndex(o => o.CustomerId);
     }
 }

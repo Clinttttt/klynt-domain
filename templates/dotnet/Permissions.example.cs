@@ -1,5 +1,5 @@
-using Project.Api.Common.Auth;
 using Project.Api.Modules.Users.Contracts;
+using Project.Common.Auth;
 
 namespace Project.Api.Modules.Orders;
 

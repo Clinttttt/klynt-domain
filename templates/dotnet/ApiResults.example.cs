@@ -1,10 +1,12 @@
 using System.Reflection;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Mvc;
-using Project.Api.Common.Domain;
+using Project.Common.Domain;
 
-namespace Project.Api.Common.Web;
+namespace Project.Common.Web;
 
 public static class ApiResults
 {
@@ -24,7 +26,7 @@ public sealed class ApiProblem(Error error) : IResult, IEndpointMetadataProvider
 
     public Task ExecuteAsync(HttpContext httpContext)
     {
-        var extensions = new Dictionary<string, object?> { ["code"] = error.Code };
+        Dictionary<string, object?> extensions = new() { ["code"] = error.Code };
 
         IResult problem = error.ValidationErrors is not null
             ? TypedResults.ValidationProblem(error.ValidationErrors, detail: error.Message, extensions: extensions)
@@ -43,7 +45,9 @@ public sealed class ApiProblem(Error error) : IResult, IEndpointMetadataProvider
     static void IEndpointMetadataProvider.PopulateMetadata(MethodInfo method, EndpointBuilder builder)
     {
         builder.Metadata.Add(new ProducesResponseTypeMetadata(400, typeof(HttpValidationProblemDetails), ProblemJson));
-        foreach (var status in (int[])[404, 409])
+        foreach (int status in (int[])[404, 409])
+        {
             builder.Metadata.Add(new ProducesResponseTypeMetadata(status, typeof(ProblemDetails), ProblemJson));
+        }
     }
 }

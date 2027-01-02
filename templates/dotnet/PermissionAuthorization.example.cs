@@ -1,7 +1,9 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace Project.Api.Common.Auth;
+namespace Project.Common.Auth;
 
 public sealed record RolePermissions(string Role, string[] Permissions);
 
@@ -21,7 +23,9 @@ public sealed class PermissionAuthorizationHandler(IEnumerable<RolePermissions> 
     {
         if (roles.Any(role => role.Permissions.Contains(requirement.RequiredPermission)
             && context.User.IsInRole(role.Role)))
+        {
             context.Succeed(requirement);
+        }
 
         return Task.CompletedTask;
     }
@@ -33,7 +37,11 @@ public static class PermissionExtensions
     {
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IAuthorizationHandler, PermissionAuthorizationHandler>());
-        foreach (var role in roles) services.AddSingleton(role);
+        foreach (RolePermissions role in roles)
+        {
+            services.AddSingleton(role);
+        }
+
         return services;
     }
 

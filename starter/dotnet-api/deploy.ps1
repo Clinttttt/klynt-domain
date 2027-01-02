@@ -1,6 +1,6 @@
 # Rehearses a production deploy on this PC with the steps a server would run: one container image per commit,
 # PostgreSQL in Docker, migrations as a one-off step, a smoke test after every deploy, and a rollback when it fails.
-# Needs Docker and dotnet-ef. From Git Bash: powershell -NoProfile -ExecutionPolicy Bypass -File deploy.ps1 deploy. On Linux: pwsh ./deploy.ps1 deploy
+# Needs Docker. From Git Bash: powershell -NoProfile -ExecutionPolicy Bypass -File deploy.ps1 deploy. On Linux: pwsh ./deploy.ps1 deploy
 #   .\deploy.ps1 deploy         build, migrate, switch, smoke test; on failure, switch back to the running version
 #   .\deploy.ps1 rollback       switch to the version before the current one
 #   .\deploy.ps1 status         current and previous version, and whether the API is ready
@@ -81,11 +81,11 @@ function Grant-ApiRole {   # the API's own role reads and writes rows; every dep
 DO `$`$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'api') THEN CREATE ROLE api LOGIN; END IF; END `$`$;
 ALTER ROLE api PASSWORD '$env:API_DB_PASSWORD';
 DO `$`$ DECLARE module text; BEGIN
-  FOR module IN SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\_%' AND nspname <> 'information_schema' LOOP
+  FOR module IN SELECT table_schema FROM information_schema.tables WHERE table_name = '__EFMigrationsHistory' LOOP
     EXECUTE format('GRANT USAGE ON SCHEMA %1`$I TO api; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %1`$I TO api; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %1`$I TO api', module);
+    EXECUTE format('REVOKE ALL ON %I."__EFMigrationsHistory" FROM api', module);
   END LOOP;
 END `$`$;
-REVOKE ALL ON "__EFMigrationsHistory" FROM api;
 "@ | Out-Null
 }
 function New-Tag {   # the commit; uncommitted changes, or no Git yet, add a time stamp so every image tag stays unique
@@ -101,12 +101,10 @@ switch ($Action) {
     'deploy' {
         $tag = New-Tag
         Run { dotnet publish $project -c Release --os linux --arch x64 /t:PublishContainer "-p:ContainerRepository=$image" "-p:ContainerImageTag=$tag" --nologo } | Out-Null
-        $env:BUNDLE = "efbundle-$tag"   # a new file per deploy: Windows may still hold the last one open
-        Run { dotnet ef migrations bundle --project $project --startup-project $project --configuration Release --self-contained --target-runtime linux-x64 --output (Join-Path $state $env:BUNDLE) --force --verbose } | Out-Null
+        $env:TAG = $tag
         Run { docker compose -f $compose up -d --wait db dashboard } | Out-Null
         Run { docker compose -f $compose run --rm migrate } | Out-Null
         Grant-ApiRole
-        Get-ChildItem -LiteralPath $state -Filter 'efbundle-*' | Where-Object Name -ne $env:BUNDLE | Remove-Item -ErrorAction SilentlyContinue
         $previous = Read-State 'current'
         Switch-To $tag
         $failed = @(Test-Smoke)
@@ -150,7 +148,8 @@ switch ($Action) {
         $counts = @'
 SELECT string_agg(format('%s.%s=%s', table_schema, table_name, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]), ' ' ORDER BY table_schema, table_name)
 FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema') AND table_type = 'BASE TABLE';
-SELECT string_agg(migration_id, ' ' ORDER BY migration_id) FROM "__EFMigrationsHistory";
+SELECT string_agg(format('%s:%s', table_schema, (xpath('/table/row/migration_id/text()', query_to_xml(format('SELECT migration_id FROM %I."__EFMigrationsHistory" ORDER BY 1', table_schema), false, false, '')))::text), ' ' ORDER BY table_schema)
+FROM information_schema.tables WHERE table_name = '__EFMigrationsHistory';
 '@
         try {
             Run { docker compose -f $compose cp $backup.FullName db:/tmp/restore.dump } | Out-Null

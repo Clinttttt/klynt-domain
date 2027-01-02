@@ -1,4 +1,4 @@
-# Runs this API against a throwaway database, so you can try it and see what it did. Needs Docker and dotnet-ef.
+# Runs this API against a throwaway database, so you can try it and see what it did. Needs Docker.
 #   .\dev.ps1 start                              database, migrations, API, and two accounts: user and admin
 #   .\dev.ps1 start -Dashboard                   the same, and a page with every request's traces, SQL and logs
 #   .\dev.ps1 send user POST api/orders '{"reference":"A-1","quantity":2}'
@@ -56,9 +56,8 @@ switch ($Action) {
         for ($i = 0; $i -lt 60; $i++) { docker exec $container pg_isready -q -h 127.0.0.1; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep -Milliseconds 500 }
 
         $connection = "Host=127.0.0.1;Port=$port;Database=postgres;Username=postgres;Password=$password"
-        Run { dotnet build $project --nologo } | Out-Null
-        Run { dotnet ef database update --no-build --project $project --startup-project $project --connection $connection } | Out-Null
-        Run { dotnet publish $project --no-build -c Debug -o "$state/app" } | Out-Null   # its own copy, so the tests can rebuild while it runs
+        Run { dotnet publish $project -c Debug -o "$state/app" --nologo } | Out-Null   # its own copy, so the tests can rebuild while it runs
+        Run { dotnet "$state/app/Project.Api.dll" --ConnectionStrings:Default $connection --migrate } | Out-Null
         New-Item -ItemType File -Path $log | Out-Null
         if ($Dashboard) {   # the same image as compose.yaml, open only on this PC
             $viewer = Run { docker run -d --rm -e DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true -p '127.0.0.1::18888' -p '127.0.0.1::18889' mcr.microsoft.com/dotnet/aspire-dashboard:13 } | Select-Object -Last 1

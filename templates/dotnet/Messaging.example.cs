@@ -1,9 +1,9 @@
 using FluentValidation;
 using FluentValidation.Results;
 using MediatR;
-using Project.Api.Common.Domain;
+using Project.Common.Domain;
 
-namespace Project.Api.Common.Messaging;
+namespace Project.Common.Messaging;
 
 public interface ICommand : IRequest<Result>;
 public interface ICommand<TResponse> : IRequest<Result<TResponse>>;
@@ -24,12 +24,16 @@ public sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidat
     public async Task<TResponse> Handle(
         TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
     {
-        var failures = new List<ValidationFailure>();
-        foreach (var validator in validators)
+        List<ValidationFailure> failures = [];
+        foreach (IValidator<TRequest> validator in validators)
+        {
             failures.AddRange((await validator.ValidateAsync(request, cancellationToken)).Errors);
+        }
 
         if (failures.Count == 0)
+        {
             return await next(cancellationToken);
+        }
 
         return TResponse.ValidationFailure(failures
             .GroupBy(failure => failure.PropertyName, failure => failure.ErrorMessage)

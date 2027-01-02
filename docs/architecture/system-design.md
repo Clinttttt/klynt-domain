@@ -18,8 +18,8 @@ A problem no row fits: plan it with Think and design ([Workflows](../workflows.m
 
 | Option | Use when | Costs |
 | --- | --- | --- |
-| Modular monolith: module folders in one project (default) | one deployable meets the need | boundaries erode without architecture tests |
-| Module projects: a project and a `DbContext` per module | the owner asks for separate projects by name, or a module is about to become its own service. "Modular monolith" alone means the row above | more projects, contexts and migration histories to maintain; no simple shared transaction |
+| Modular monolith: module folders in one API project, a `DbContext` and schema per module (default) | one deployable meets the need | boundaries erode without architecture tests |
+| Module projects: a project per module | the owner asks for separate projects by name, or a module is about to become its own service. "Modular monolith" alone means the row above | more projects and references to maintain |
 | Microservices | independent deployment, scaling or team ownership is a present, measured need | network failures, data coordination, versioning, observability, operations |
 | Desktop ([Desktop](desktop/wpf.md)), library, pipeline, serverless | the platform dictates the shape | judge on platform terms |
 
@@ -27,9 +27,8 @@ Fixing a wrong boundary inside one solution is a refactor; across services it is
 
 ## Modules
 
-A module is a business capability (Orders, Billing), not an entity or a table. It starts as a folder, `Modules/Orders`, in the one project ([.NET API](backend/dotnet-api.md)): all modules share one `AppDbContext` and one set of migrations, each module has its own schema, and others use only its `Contracts/`. It becomes a project only when the module projects row above applies. Then:
+A module is a business capability (Orders, Billing), not an entity or a table. It starts as a folder, `Modules/Orders`, in the one API project ([.NET API](backend/dotnet-api.md)). It has its own `DbContext`, which maps only its schema, with its own migrations and history table, and others use only its `Contracts/`. It becomes a project only when the module projects row above applies. Then:
 
-- One `DbContext` per module that maps only its schema, with its own migrations history table.
 - `Contracts/` becomes a `{Module}.Contracts` project and stays the only way in: one interface plus request and response records. The implementation is `internal sealed`. Extracting a service later turns that interface into an HTTP client.
 - Inside, it keeps its `Domain`, `Database` and `Features` folders.
 - A module writes only its own tables. Cross-module reads go through the other module's contracts; add batch methods to avoid N+1; copy rarely changing data into your own schema through events.

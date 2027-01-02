@@ -1,4 +1,4 @@
-using Project.Api.Common.Domain;
+using Project.Common.Domain;
 
 namespace Project.Api.Modules.Orders.Domain.Orders;
 
@@ -19,7 +19,10 @@ internal sealed class Order : Entity
 
     public Result Cancel(DateTimeOffset now)
     {
-        if (Status == OrderStatus.Cancelled) return OrderErrors.AlreadyCancelled;
+        if (Status == OrderStatus.Cancelled)
+        {
+            return OrderErrors.AlreadyCancelled;
+        }
 
         Status = OrderStatus.Cancelled;
         CancelledAt = now;

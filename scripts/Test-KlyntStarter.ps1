@@ -1,8 +1,7 @@
 # Proves that the starter's build checks work: a new project builds clean, the build refuses every mistake planted below,
 # test-before.ps1 sorts three planted tests correctly, and every C# template is built here or named as an exception.
 # The owner gate for Codex is tried on Codex itself when it is installed: no model, no sign-in, and a settings folder of its own.
-# Then it tests the counter code of docs/stacks/backend/dotnet.md and runs dev.ps1 and deploy.ps1. Needs the .NET 11 SDK and Git; that last part
-# also needs Docker with Linux containers and dotnet-ef.
+# Then it runs dev.ps1 and deploy.ps1. Needs the .NET 11 SDK and Git; that last part also needs Docker with Linux containers.
 # Exit code 0 means every check that ran passed.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('klynt-starter-' + [guid]::NewGuid().ToString('N'))
@@ -34,6 +33,8 @@ namespace Todo.Api   // IDE0161 old namespace style
         public Task<int> RawCommandAsync(DbContext db, CancellationToken ct) => db.Database.ExecuteSqlRawAsync("SELECT 1", ct);   // RS0030 raw SQL: ExecuteSqlRawAsync
         public Task<int> RawCommandListAsync(DbContext db, CancellationToken ct) => db.Database.ExecuteSqlRawAsync("SELECT 1", new List<object>(), ct);   // RS0030 raw SQL: ExecuteSqlRawAsync with a list
         public Task<int> RawCommandArgsAsync(DbContext db) => db.Database.ExecuteSqlRawAsync("SELECT 1", 1);   // RS0030 raw SQL: ExecuteSqlRawAsync with values
+        public int Explicit() { var one = 1; return one; }   // IDE0008 var instead of the type
+        public int Braces(bool yes) { if (yes) return 1; return 2; }   // IDE0011 an if without braces
         public IQueryable<int> RawScalar(DbContext db) => db.Database.SqlQueryRaw<int>("SELECT 1");   // RS0030 raw SQL: SqlQueryRaw
     }
 }
@@ -68,7 +69,7 @@ internal static class Commented
 $ordersFeatures = 'src\Todo.Api\Modules\Orders\Features'
 $placement = [ordered]@{
     "$ordersFeatures\Orders\AdvanceOrder.cs"        = @'
-using Todo.Api.Common.Web;
+using Todo.Common.Web;
 
 namespace Todo.Api.Modules.Orders.Features.Orders;
 
@@ -94,7 +95,7 @@ internal sealed class Riders;   // KLYNT003
 public static partial class OrderQueries;   // KLYNT003
 '@
     "$ordersFeatures\Orders\ListProducts.cs"        = @'
-using Todo.Api.Common.Web;
+using Todo.Common.Web;
 
 namespace Todo.Api.Modules.Orders.Features.Orders;
 
@@ -105,7 +106,7 @@ internal sealed class ListProductsEndpoint : IEndpoint
 }
 '@
     "$ordersFeatures\OpenReturns\ListReturns.cs"    = @'
-using Todo.Api.Common.Web;
+using Todo.Common.Web;
 
 namespace Todo.Api.Modules.Orders.Features.OpenReturns;
 
@@ -115,7 +116,7 @@ internal sealed class ListReturnsEndpoint : IEndpoint
 }
 '@
     "$ordersFeatures\Orders\ShipOrder\Endpoint.cs"  = @'
-using Todo.Api.Common.Web;
+using Todo.Common.Web;
 
 namespace Todo.Api.Modules.Orders.Features.Orders.ShipOrder;
 
@@ -124,8 +125,11 @@ internal sealed class ShipOrderEndpoint : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app) => app.MapPost("/api/orders/{id:guid}/ship", () => 1);
 }
 '@
-    'src\Todo.Api\Common\Web\Elsewhere.cs'    = @'
-namespace Todo.Api.Common.Web;
+    'src\Todo.Common\Web\Elsewhere.cs'       = @'
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+
+namespace Todo.Common.Web;
 
 internal static class AnyName
 {
@@ -177,12 +181,12 @@ try {
     $output = Build
     Check 'a new project builds clean' ($LASTEXITCODE -eq 0) ($output | Select-String ': error ')
     $gate = Get-Content -Raw (Join-Path $root '.claude\settings.json') | ConvertFrom-Json
-    Check 'the owner gate names this project''s paths' ($gate.permissions.ask -contains 'Edit(/src/Todo.Api/Common/Database/Migrations/**)') $gate
+    Check 'the owner gate names this project''s paths' ($gate.permissions.ask -contains 'Edit(/src/Todo.Api/Modules/*/Database/Migrations/**)') $gate
 
-    # The same gate for Codex. It takes no wildcards (an architecture test covers Permissions.cs and *Policies.cs, below) and protects .codex by itself.
+    # The same gate for Codex. It takes no wildcards (an architecture test covers migrations, Permissions.cs and *Policies.cs, below) and protects .codex by itself.
     $claudePaths = @($gate.permissions.ask | ForEach-Object { if ($_ -match '^Edit\(/(.+?)(/\*\*)?\)$') { $Matches[1] } } | Where-Object { $_ -notmatch '\*|^\.codex$' })
     $codexPaths = @([regex]::Matches((Get-Content -Raw (Join-Path $root '.codex\config.toml')), '(?m)^"(.+)" = "read"') | ForEach-Object { $_.Groups[1].Value })
-    $difference = Compare-Object $claudePaths $codexPaths
+    $difference = Compare-Object $claudePaths @($codexPaths -notmatch '/Migrations$')
     Check 'the owner gates of Claude Code and Codex protect the same paths, apart from the wildcards' (-not $difference -and $codexPaths.Count -gt 10) $difference
     Check 'both gates protect the whole .claude folder, since another settings file there could change Claude Code''s gate' ($claudePaths -contains '.claude' -and $codexPaths -contains '.claude') $codexPaths
     $codex = Get-Command codex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -220,9 +224,9 @@ foreach ($path in $args) {
                 if ("$decision" -ne $commands[$command]) { "$command -> '$decision', not '$($commands[$command])'" }
             })
             Check 'Codex asks before every command that Claude Code''s gate names, and not before others' (-not $wrong -and $commands.Count -gt 6) $wrong
-            $file = Join-Path $plain '.codex\config.toml'; [IO.File]::WriteAllText($file, ((Get-Content -Raw $file) -replace '(?m)^"src/Todo\.Api/Common/Auth".*\r?\n', ''))
-            $output = Invoke-Codex $plain sandbox '--' powershell -NoProfile -ExecutionPolicy Bypass -File $probe 'src/Todo.Api/Common/Auth' 'Directory.Packages.props' 'Renamed.props'
-            Check 'a path missing from Codex''s gate shows up as writable, and a gated file that is gone as missing' (($output -join '|') -eq 'WRITE src/Todo.Api/Common/Auth|REFUSED Directory.Packages.props|MISSING Renamed.props') $output
+            $file = Join-Path $plain '.codex\config.toml'; [IO.File]::WriteAllText($file, ((Get-Content -Raw $file) -replace '(?m)^"src/Todo\.Common/Auth".*\r?\n', ''))
+            $output = Invoke-Codex $plain sandbox '--' powershell -NoProfile -ExecutionPolicy Bypass -File $probe 'src/Todo.Common/Auth' 'Directory.Packages.props' 'Renamed.props'
+            Check 'a path missing from Codex''s gate shows up as writable, and a gated file that is gone as missing' (($output -join '|') -eq 'WRITE src/Todo.Common/Auth|REFUSED Directory.Packages.props|MISSING Renamed.props') $output
         } finally { $env:CODEX_HOME = $before }
     } else { Write-Output 'NOT RUN: the owner gate on Codex itself (codex is not installed)' }
 
@@ -230,7 +234,7 @@ foreach ($path in $args) {
     $work = Join-Path $root '.agent-runs\check\work'
     New-Item -ItemType Directory -Force -Path $work | Out-Null
     $requests = [ordered]@{
-        'allow a migration edit in the run'  = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\src\Todo.Api\Common\Database\Migrations\1_A.cs" } }
+        'allow a migration edit in the run'  = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\src\Todo.Api\Modules\Orders\Database\Migrations\1_A.cs" } }
         'allow dotnet add'                   = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet add src/Todo.Api package Humanizer' } }
         'allow dotnet package add'           = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet package add Humanizer --project src/Todo.Api --version 3.0.1' } }
         'allow test-before.ps1'              = @{ tool_name = 'Bash'; tool_input = @{ command = 'powershell -NoProfile -ExecutionPolicy Bypass -File test-before.ps1' } }
@@ -242,7 +246,7 @@ foreach ($path in $args) {
         'deny Directory.Build.props'         = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\Directory.Build.props" } }
         'deny .editorconfig'                 = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\.editorconfig" } }
         'deny the CI workflow'               = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\.github\workflows\test.yml" } }
-        'deny the architecture tests'        = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\tests\Todo.Api.Tests\ArchitectureTests.cs" } }
+        'deny the architecture tests'        = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work\tests\Todo.ArchitectureTests\RequestTests.cs" } }
         'deny a path beside the run'         = @{ tool_name = 'Edit'; tool_input = @{ file_path = "$work-other\x.cs" } }
         'deny git push'                      = @{ tool_name = 'Bash'; tool_input = @{ command = 'git push origin main' } }
         'deny a database command'            = @{ tool_name = 'Bash'; tool_input = @{ command = 'dotnet ef database update' } }
@@ -262,7 +266,7 @@ foreach ($path in $args) {
         Check "agent.ps1 hook: $case" ($behavior -eq ($case -split ' ')[0]) $answer
     }
     $record = Get-Content -LiteralPath (Join-Path $root '.agent-runs\check\approved.txt')
-    Check 'agent.ps1 hook: records only the gated steps it approved' (($record -join '|') -eq 'edit src/Todo.Api/Common/Database/Migrations/1_A.cs|run dotnet add src/Todo.Api package Humanizer|run dotnet package add Humanizer --project src/Todo.Api --version 3.0.1') $record
+    Check 'agent.ps1 hook: records only the gated steps it approved' (($record -join '|') -eq 'edit src/Todo.Api/Modules/Orders/Database/Migrations/1_A.cs|run dotnet add src/Todo.Api package Humanizer|run dotnet package add Humanizer --project src/Todo.Api --version 3.0.1') $record
     Remove-Item -Recurse -Force -LiteralPath (Join-Path $root '.agent-runs')
 
     # agent.ps1 starts only from a branch that matches its upstream; the refusal comes before any agent runs.
@@ -339,10 +343,10 @@ if ($env:FAKE_NO_DRAFT -and $args -contains '--draft') { [Console]::Error.WriteL
     # The C# templates the generator does not copy: built in this project with a test of who holds a permission, then taken out again.
     $templates = Join-Path $PSScriptRoot '..\templates\dotnet'
     $added = [ordered]@{
-        'PermissionAuthorization.example.cs' = 'src\Todo.Api\Common\Auth\PermissionAuthorization.cs'
+        'PermissionAuthorization.example.cs' = 'src\Todo.Common\Auth\PermissionAuthorization.cs'
         'Permissions.example.cs'             = 'src\Todo.Api\Modules\Orders\Permissions.cs'
-        'Messaging.example.cs'               = 'src\Todo.Api\Common\Messaging\Messaging.cs'
-        'ApiBaseController.example.cs'       = 'src\Todo.Api\Common\Web\ApiBaseController.cs'
+        'Messaging.example.cs'               = 'src\Todo.Common\Messaging\Messaging.cs'
+        'ApiBaseController.example.cs'       = 'src\Todo.Common\Web\ApiBaseController.cs'
     }
     $unbuilt = 'DesktopArchitectureTests.example.cs', 'DesktopSmokeTest.example.cs'   # they need a WPF app
     $names = @(Get-ChildItem -LiteralPath $templates -Filter *.cs | ForEach-Object { $_.Name })
@@ -358,16 +362,16 @@ if ($env:FAKE_NO_DRAFT -and $args -contains '--draft') { [Console]::Error.WriteL
 
     foreach ($name in $added.Keys) {
         $target = Join-Path $root $added[$name]; New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
-        [IO.File]::WriteAllText($target, [IO.File]::ReadAllText((Join-Path $templates $name)).Replace('Project.Api', 'Todo.Api'))
+        [IO.File]::WriteAllText($target, [IO.File]::ReadAllText((Join-Path $templates $name)).Replace('Project.', 'Todo.'))
     }
-    $permissionTests = Join-Path $root 'tests\Todo.Api.Tests\PermissionTests.cs'
+    $permissionTests = Join-Path $root 'tests\Todo.UnitTests\PermissionTests.cs'
     [IO.File]::WriteAllText($permissionTests, @'
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
-using Todo.Api.Common.Auth;
 using Todo.Api.Modules.Orders;
+using Todo.Common.Auth;
 
-namespace Todo.Api.Tests;
+namespace Todo.UnitTests;
 
 public sealed class PermissionTests
 {
@@ -378,14 +382,14 @@ public sealed class PermissionTests
     [InlineData("roles", "Unknown", false)]
     public async Task Only_a_role_that_holds_the_permission_may_update(string roleType, string role, bool allowed)
     {
-        var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(roleType, role)], "Test", ClaimTypes.Name, roleType));
-        var context = new AuthorizationHandlerContext([new PermissionAuthorizeAttribute(Permissions.Update)], user, resource: null);
+        ClaimsPrincipal user = new(new ClaimsIdentity([new Claim(roleType, role)], "Test", ClaimTypes.Name, roleType));
+        AuthorizationHandlerContext context = new([new PermissionAuthorizeAttribute(Permissions.Update)], user, resource: null);
         await new PermissionAuthorizationHandler(Permissions.ByRole).HandleAsync(context);
         Assert.Equal(allowed, context.HasSucceeded);
     }
 }
 '@)
-    $packages = Join-Path $root 'Directory.Packages.props'; $project = Join-Path $root 'src\Todo.Api\Todo.Api.csproj'; $rootGate = Join-Path $root '.codex\config.toml'
+    $packages = Join-Path $root 'Directory.Packages.props'; $project = Join-Path $root 'src\Todo.Common\Todo.Common.csproj'; $rootGate = Join-Path $root '.codex\config.toml'
     $before = @{ $packages = [IO.File]::ReadAllText($packages); $project = [IO.File]::ReadAllText($project); $rootGate = [IO.File]::ReadAllText($rootGate) }
     [IO.File]::WriteAllText($rootGate, "$($before[$rootGate].TrimEnd())`n`"src/Todo.Api/Modules/Orders/Permissions.cs`" = `"read`"`n")
     [IO.File]::WriteAllText($packages, $before[$packages].Replace('</Project>', '<ItemGroup><PackageVersion Include="MediatR" Version="12.5.0" /></ItemGroup></Project>'))   # the last version without a license key
@@ -401,7 +405,7 @@ public sealed class PermissionTests
     $order = Join-Path $plain 'src\Todo.Api\Modules\Orders\Domain\Orders\Order.cs'
     [IO.File]::WriteAllText($order, [IO.File]::ReadAllText($order).Replace('Reference = reference,', 'Reference = reference.Trim(),').Replace(
         '    public Result Cancel(', "    public bool IsOpen => Status == OrderStatus.Placed;`n`n    public Result Cancel("))
-    $orderTests = Join-Path $plain 'tests\Todo.Api.Tests\OrderTests.cs'
+    $orderTests = Join-Path $plain 'tests\Todo.UnitTests\Orders\OrderTests.cs'
     $original = [IO.File]::ReadAllText($orderTests)
     $placed = "`n    [Fact]`n    public void A_new_order_is_placed() => Assert.Equal(OrderStatus.Placed, Order.Place(Guid.CreateVersion7(), `"A-1`", 1).Status);`n"
     $others = "`n    [Fact]`n    public void Place_trims_the_reference() => Assert.Equal(`"A-1`", Order.Place(Guid.CreateVersion7(), `" A-1 `", 1).Reference);`n" +
@@ -428,7 +432,7 @@ public sealed class PermissionTests
 
     # A migration that renames a column breaks the previous version after a rollback, and a plain index on an existing table blocks
     # its writes while it builds. The architecture tests must name both, and not the concurrent index or the first migration.
-    $migrations = Join-Path $plain 'src\Todo.Api\Common\Database\Migrations'
+    $migrations = Join-Path $plain 'src\Todo.Api\Modules\Orders\Database\Migrations'
     $migrationCases = [ordered]@{
         '20990101000000_Rename'          = 'migrationBuilder.RenameColumn(name: "reference", schema: "orders", table: "orders", newName: "code")'
         '20990101000001_PlainIndex'      = 'migrationBuilder.CreateIndex(name: "ix_orders_quantity", schema: "orders", table: "orders", column: "quantity")'
@@ -439,9 +443,9 @@ public sealed class PermissionTests
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
-namespace Todo.Api.Common.Database.Migrations;
+namespace Todo.Api.Modules.Orders.Database.Migrations;
 
-[DbContext(typeof(AppDbContext))]
+[DbContext(typeof(OrdersDbContext))]
 [Migration("$id")]
 public partial class M$($id.Substring(0, 14)) : Migration
 {
@@ -485,13 +489,12 @@ internal sealed class PlantedUsesHandler(CancelOrderCommandHandler other)
 }
 '@
         'src/Todo.Api/Modules/Orders/Contracts/PlantedContract.cs' = "namespace Todo.Api.Modules.Orders.Contracts;`n`ninternal sealed record PlantedContract(Domain.Orders.Order Order);`n"
-        'src/Todo.Api/Common/Web/PlantedCommon.cs' = "namespace Todo.Api.Common.Web;`n`ninternal sealed class PlantedCommon`n{`n    public Type Role => typeof(Modules.Users.Contracts.Roles);`n}`n"
         'src/Todo.Api/Modules/Orders/Loose.cs' = "namespace Todo.Api.Modules.Orders;`n"
     }
     # One break of each structure rule, next to code that stays allowed: a provider, a use case in a folder of its own, the class behind a contract, SQL on the module's own tables.
     $orders = 'src/Todo.Api/Modules/Orders'; $here = 'namespace Todo.Api.Modules.Orders'
     $misplaced += [ordered]@{
-        'src/Todo.Api/Common/Helpers.cs'                    = "namespace Todo.Api.Common;`n"
+        'src/Todo.Common/Helpers.cs'                        = "namespace Todo.Common;`n"
         'src/Todo.Api/Services/Thing.cs'                    = "namespace Todo.Api.Services;`n"
         "$orders/Features/Orders/OrderAnswer.cs"            = "$here.Features.Orders;`n`ninternal sealed record OrderAnswer(Guid Id);`n"
         "$orders/Features/Orders/PriceProvider.cs"          = "$here.Features.Orders;`n`ninternal sealed class PriceProvider;`n"
@@ -503,7 +506,7 @@ internal sealed class PlantedUsesHandler(CancelOrderCommandHandler other)
         "$orders/Features/Orders/BulkOrder.cs"              = @'
 #nullable enable
 using FluentValidation;
-using Todo.Api.Common.Web;
+using Todo.Common.Web;
 
 namespace Todo.Api.Modules.Orders.Features.Orders;
 
@@ -528,7 +531,7 @@ internal sealed class BulkOrderEndpoint : IEndpoint
 '@
         "$orders/Features/Orders/NoteOrder.cs"              = @'
 #nullable enable
-using Todo.Api.Common.Web;
+using Todo.Common.Web;
 
 namespace Todo.Api.Modules.Orders.Features.Orders;
 
@@ -542,18 +545,18 @@ internal sealed class NoteOrderEndpoint : IEndpoint
 '@
         "$orders/Features/Orders/ReadUsers.cs"              = @'
 using Microsoft.EntityFrameworkCore;
-using Todo.Api.Common.Database;
+using Todo.Api.Modules.Orders.Database;
 
 namespace Todo.Api.Modules.Orders.Features.Orders;
 
-internal sealed class ReadUsersHandler(AppDbContext db)
+internal sealed class ReadUsersHandler(OrdersDbContext db)
 {
     public IQueryable<string> Names() => db.Database.SqlQuery<string>($"SELECT username FROM users.users");
     public IQueryable<int> Own() => db.Database.SqlQuery<int>($"SELECT quantity FROM orders.orders");
 }
 '@
         "$orders/Domain/Orders/Notes.cs"                    = @'
-using Todo.Api.Common.Domain;
+using Todo.Common.Domain;
 
 namespace Todo.Api.Modules.Orders.Domain.Orders;
 
@@ -572,12 +575,12 @@ namespace Todo.Api.Modules.Orders.Database;
 
 internal sealed class OpenNoteConfiguration : IEntityTypeConfiguration<OpenNote>
 {
-    public void Configure(EntityTypeBuilder<OpenNote> note) => note.ToTable("open_notes", "orders");
+    public void Configure(EntityTypeBuilder<OpenNote> note) => note.ToTable("open_notes");
 }
 
 internal sealed class LostNoteConfiguration : IEntityTypeConfiguration<LostNote>
 {
-    public void Configure(EntityTypeBuilder<LostNote> note) => note.ToTable("lost_notes");
+    public void Configure(EntityTypeBuilder<LostNote> note) => note.ToTable("lost_notes", "public");
 }
 
 internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNote>
@@ -592,7 +595,7 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
     # Every known way to switch a check off that hides a mistake from the build, one of each, next to lines that only look like one.
     $switched = [ordered]@{
         'src/Todo.Api/Switches.cs'              = "#nullable disable`n#pragma warning disable RS0030, CS4014`nusing System.Diagnostics.CodeAnalysis;`n`nnamespace Todo.Api;`n`npublic static class Switches`n{`n    [SuppressMessage(`"Usage`", `"CA2016:Planted`")]`n    [SuppressMessage(category: `"Usage`", checkId: `"CA1822`")]`n    [SuppressMessage(checkId: `"CA1305`", category: `"Usage`")]`n    public static string Text() => `"#pragma warning disable CS0618`";`n}`n"
-        'tests/Todo.Api.Tests/SkippedTests.cs'  = "#pragma warning disable`nnamespace Todo.Api.Tests;`n`npublic class SkippedTests`n{`n    [Fact(Skip = `"planted`")]`n    public void Skipped() => Assert.Equal(2, new[] { 1, 2 }.Skip(1).Single());`n}`n"
+        'tests/Todo.UnitTests/SkippedTests.cs'  = "#pragma warning disable`nnamespace Todo.UnitTests;`n`npublic class SkippedTests`n{`n    [Fact(Skip = `"planted`")]`n    public void Skipped() => Assert.Equal(2, new[] { 1, 2 }.Skip(1).Single());`n}`n"
         'src/Todo.Api/Todo.Api.csproj.user'     = '<Project><PropertyGroup><nowarn>RS0030</nowarn></PropertyGroup></Project>'
         'src/Todo.Api/Modules/.editorconfig'    = "[*.cs]`ndotnet_diagnostic.RS0030.severity = none`n"
         'src/Todo.Api/Modules/Extra.props'      = '<Project />'
@@ -602,13 +605,13 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
     }
     $off = [ordered]@{ NoWarn = 'RS0030'; WarningsNotAsErrors = 'RS0030'; RunAnalyzers = 'false'; RunAnalyzersDuringBuild = 'False'; EnableNETAnalyzers = 'false'; TreatWarningsAsErrors = 'false'
         CodeAnalysisTreatWarningsAsErrors = 'false'; EnforceCodeStyleInBuild = 'false'; Nullable = 'disable'; AnalysisLevel = 'none'; WarningLevel = '0'; CodeAnalysisRuleSet = 'Planted.ruleset'; RestoreEnableGlobalPackageReference = 'false' }
-    $projects = @{}; 'src/Todo.Api/Todo.Api.csproj', 'tests/Todo.Api.Tests/Todo.Api.Tests.csproj' | ForEach-Object { $projects[$_] = [IO.File]::ReadAllText((Join-Path $plain $_)) }
+    $projects = @{}; 'src/Todo.Api/Todo.Api.csproj', 'tests/Todo.UnitTests/Todo.UnitTests.csproj' | ForEach-Object { $projects[$_] = [IO.File]::ReadAllText((Join-Path $plain $_)) }
     foreach ($file in $switched.Keys) { [IO.File]::WriteAllText((Join-Path $plain $file), $switched[$file]) }
     [IO.File]::WriteAllText((Join-Path $plain 'src/Todo.Api/Todo.Api.csproj'), $projects['src/Todo.Api/Todo.Api.csproj'].Replace('</Project>',
         '<PropertyGroup>' + (-join ($off.Keys | ForEach-Object { '<{0} Condition="true">{1}</{0}>' -f $_, $off[$_] })) + '</PropertyGroup><ItemGroup><AdditionalFiles Remove="Planted.txt" /><Analyzer Condition="true" Remove="Planted.dll" /><GlobalPackageReference Remove="Planted" /></ItemGroup><Import Project="Planted.txt" Condition="false" /></Project>'))
-    [IO.File]::WriteAllText((Join-Path $plain 'tests/Todo.Api.Tests/Todo.Api.Tests.csproj'), $projects['tests/Todo.Api.Tests/Todo.Api.Tests.csproj'].Replace('</Project>',
+    [IO.File]::WriteAllText((Join-Path $plain 'tests/Todo.UnitTests/Todo.UnitTests.csproj'), $projects['tests/Todo.UnitTests/Todo.UnitTests.csproj'].Replace('</Project>',
         '<PropertyGroup><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors><AnalysisLevel>latest</AnalysisLevel><RestoreEnableGlobalPackageReference>true</RestoreEnableGlobalPackageReference></PropertyGroup><ItemGroup><PackageReference Remove="Planted" /></ItemGroup></Project>'))
-    $wanted = @('nullable', 'RS0030', 'CS4014', 'CA2016', 'CA1822', 'CA1305' | ForEach-Object { "src/Todo.Api/Switches.cs: $_" }) + @('every rule', 'Skip' | ForEach-Object { "tests/Todo.Api.Tests/SkippedTests.cs: $_" }) +
+    $wanted = @('nullable', 'RS0030', 'CS4014', 'CA2016', 'CA1822', 'CA1305' | ForEach-Object { "src/Todo.Api/Switches.cs: $_" }) + @('every rule', 'Skip' | ForEach-Object { "tests/Todo.UnitTests/SkippedTests.cs: $_" }) +
         'src/Todo.Api/Todo.Api.csproj.user: nowarn' + @(@($off.Keys) + 'AdditionalFiles' + 'Analyzer' + 'GlobalPackageReference' + 'Import' | ForEach-Object { "src/Todo.Api/Todo.Api.csproj: $_" }) +
         @(@($switched.Keys)[3..7] | ForEach-Object { "${_}: a second settings file" })
     $output = & { $ErrorActionPreference = 'Continue'; & dotnet test (Join-Path $plain 'Todo.Api.slnx') --nologo --filter 'FullyQualifiedName~ArchitectureTests|FullyQualifiedName~RequestTests' 2>&1 | ForEach-Object { "$_" } }
@@ -621,9 +624,8 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
     $features = "$orders/Features/Orders"; $broken = [ordered]@{   # the message, and everything it must name
         'uses the inside of another module' = 'Todo.Api.Modules.Orders.Features.Orders.PlantedUsesAnotherModule|Todo.Api.Modules.Orders.Features.Orders.PlantedUsesAnotherModulesRoot'
         'is a contract that uses an entity' = 'Todo.Api.Modules.Orders.Contracts.PlantedContract'
-        'uses a module\. Common'            = 'Todo.Api.Common.Web.PlantedCommon'
         'calls another use case'            = 'Todo.Api.Modules.Orders.Features.Orders.PlantedUsesHandler'
-        'is outside the agreed layout'      = "src/Todo.Api/Common/Helpers.cs|$orders/Helpers/Planted.cs|$orders/Loose.cs|src/Todo.Api/Services/Thing.cs|src/Todo.Api/Switches.cs"
+        'is outside the agreed layout'      = "$orders/Helpers/Planted.cs|$orders/Loose.cs|src/Todo.Api/Services/Thing.cs|src/Todo.Api/Switches.cs|src/Todo.Common/Helpers.cs"
         'holds no use case'                 = "$features/OrderAnswer.cs"
         'never runs'                        = 'BulkOrderValidator'
         'is public or can be inherited'     = 'Todo.Api.Modules.Orders.Features.Orders.OpenOrderHandler'
@@ -655,234 +657,6 @@ internal sealed class StrayNoteConfiguration : IEntityTypeConfiguration<StrayNot
     Check 'CI: the base branch''s test-before.ps1 judges a pull request that weakens its own' ($exit -eq 1 -and "$output" -match 'NO TEST' -and "$output" -notmatch 'weakened') $output
 
     if (Test-Docker) {
-        # The counter rule's own code, taken from its doc: twenty buyers at once, an order that cannot be filled, a lost connection, and orders that cross.
-        $counter = [regex]::Matches(([regex]::Match([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\docs\stacks\backend\dotnet.md')), '(?ms)^### Counters\r?$.*?(?=^##? )').Value), '(?ms)^```csharp\r?\n(.*?)^```') | ForEach-Object { $_.Groups[1].Value }
-        $catalog = 'src/Todo.Api/Modules/Catalog'; $shop = [ordered]@{
-            "$catalog/CatalogModule.cs" = @'
-using Todo.Api.Modules.Catalog.Contracts;
-using Todo.Api.Modules.Catalog.Features.Products;
-
-namespace Todo.Api.Modules.Catalog;
-
-internal static class CatalogModule
-{
-    public static IServiceCollection AddCatalogModule(this IServiceCollection services) =>
-        services.AddScoped<IProductStock, ProductStockProvider>();
-}
-'@
-            "$catalog/Contracts/IProductStock.cs" = @'
-namespace Todo.Api.Modules.Catalog.Contracts;
-
-internal interface IProductStock
-{
-    Task<bool> TakeAsync(Guid productId, int quantity, CancellationToken ct);
-}
-'@
-            "$catalog/Domain/Products/Product.cs" = @'
-using Todo.Api.Common.Domain;
-
-namespace Todo.Api.Modules.Catalog.Domain.Products;
-
-internal sealed class Product : Entity
-{
-    private Product() { }
-
-    public int Stock { get; private set; }
-
-    public static Product Create(int stock) => new() { Stock = stock };
-}
-'@
-            "$catalog/Database/ProductConfiguration.cs" = @'
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Todo.Api.Modules.Catalog.Domain.Products;
-
-namespace Todo.Api.Modules.Catalog.Database;
-
-internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
-{
-    public void Configure(EntityTypeBuilder<Product> product)
-    {
-        product.ToTable("products", "catalog", table => table.HasCheckConstraint("ck_products_stock", "stock >= 0"));
-        product.Property(p => p.Id).ValueGeneratedNever();
-        product.Property<uint>("Version").IsRowVersion();
-    }
-}
-'@
-            "$catalog/Features/Products/ProductStockProvider.cs" = @"
-using Microsoft.EntityFrameworkCore;
-using Todo.Api.Common.Database;
-using Todo.Api.Modules.Catalog.Contracts;
-
-namespace Todo.Api.Modules.Catalog.Features.Products;
-
-$($counter[0])
-"@
-            'src/Todo.Api/Modules/Orders/Domain/Orders/OrderItem.cs' = "namespace Todo.Api.Modules.Orders.Domain.Orders;`n`ninternal sealed record OrderItem(Guid ProductId, int Quantity);`n"
-            'src/Todo.Api/Modules/Orders/Features/Orders/PlaceOrder.cs' = @"
-using Microsoft.EntityFrameworkCore;
-using Todo.Api.Common.Auth;
-using Todo.Api.Common.Database;
-using Todo.Api.Common.Domain;
-using Todo.Api.Common.Web;
-using Todo.Api.Modules.Catalog.Contracts;
-using Todo.Api.Modules.Orders.Domain.Orders;
-
-namespace Todo.Api.Modules.Orders.Features.Orders;
-
-internal sealed record PlaceOrderCommand(IReadOnlyList<OrderItem> Items);
-
-internal sealed record PlaceOrderResponse(Guid Id);
-
-$($counter[1])
-internal sealed class PlaceOrderEndpoint : IEndpoint
-{
-    public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/api/orders", async (PlaceOrderCommand command, PlaceOrderCommandHandler handler, CancellationToken ct) =>
-            (await handler.Handle(command, ct)).ToCreated(placed => `$"/api/orders/{placed.Id}"));
-}
-"@
-            'tests/Todo.Api.Tests/CounterTests.cs' = @'
-using System.Data.Common;
-using System.Net;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
-using Todo.Api.Common.Database;
-using Todo.Api.Modules.Catalog.Domain.Products;
-
-namespace Todo.Api.Tests;
-
-public sealed class CounterTests(ApiFactory api) : IClassFixture<ApiFactory>
-{
-    [Fact]
-    public async Task Twenty_buyers_at_once_all_get_a_piece_while_stock_is_left()
-    {
-        var product = await AddAsync(stock: 100);
-        var (answers, orders) = await BuyAsync(api, 20, _ => [product]);
-        Assert.All(answers, answer => Assert.Equal(HttpStatusCode.Created, answer));
-        Assert.Equal((80, 20), (await StockAsync(product), orders));
-    }
-
-    [Fact]
-    public async Task The_last_ten_pieces_go_to_ten_of_twenty_buyers()
-    {
-        var product = await AddAsync(stock: 10);
-        var (answers, orders) = await BuyAsync(api, 20, _ => [product]);
-        Assert.Equal(10, answers.Count(answer => answer == HttpStatusCode.Created));
-        Assert.Equal(10, answers.Count(answer => answer == HttpStatusCode.Conflict));
-        Assert.Equal((0, 10), (await StockAsync(product), orders));
-    }
-
-    [Fact]
-    public async Task An_order_with_one_item_out_of_stock_takes_nothing()
-    {
-        Guid[] products = [await AddAsync(stock: 5), await AddAsync(stock: 0)];
-        var (answers, orders) = await BuyAsync(api, 1, _ => products);
-        Assert.Equal([HttpStatusCode.Conflict], answers);
-        Assert.Equal((5, 0), (await StockAsync(products[0]), orders));
-    }
-
-    [Fact]
-    public async Task Orders_for_the_same_products_in_opposite_order_do_not_deadlock()
-    {
-        Guid[] products = [await AddAsync(stock: 100), await AddAsync(stock: 100)];
-        var deadlocks = new Deadlocks();
-        await using var app = With(deadlocks);
-        var (answers, _) = await BuyAsync(app, 20, buyer => buyer % 2 == 0 ? products : [products[1], products[0]]);
-        Assert.All(answers, answer => Assert.Equal(HttpStatusCode.Created, answer));
-        Assert.Equal((80, 80, 0), (await StockAsync(products[0]), await StockAsync(products[1]), deadlocks.Count));
-    }
-
-    [Fact]
-    public async Task A_connection_lost_before_the_commit_takes_the_stock_once()
-    {
-        var product = await AddAsync(stock: 5);
-        await using var app = With(new LosesFirstCommit());
-        var (answers, orders) = await BuyAsync(app, 1, _ => [product]);
-        Assert.Equal([HttpStatusCode.Created], answers);
-        Assert.Equal((4, 1), (await StockAsync(product), orders));
-    }
-
-    private WebApplicationFactory<Program> With(IInterceptor interceptor) =>
-        api.WithWebHostBuilder(web => web.ConfigureTestServices(services =>
-            services.ConfigureDbContext<AppDbContext>(db => db.AddInterceptors(interceptor))));
-
-    private static async Task<(HttpStatusCode[] Answers, int Orders)> BuyAsync(
-        WebApplicationFactory<Program> app, int buyers, Func<int, Guid[]> products)
-    {
-        var user = Guid.CreateVersion7();
-        var client = app.CreateClient();
-        client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, user.ToString());
-        var answers = await Task.WhenAll(Enumerable.Range(0, buyers).Select(buyer => client.PostAsJsonAsync("/api/orders",
-            new { items = products(buyer).Select(id => new { productId = id, quantity = 1 }) })));
-        using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        return ([.. answers.Select(answer => answer.StatusCode)], await db.Orders.CountAsync(order => order.CustomerId == user));
-    }
-
-    private async Task<Guid> AddAsync(int stock)
-    {
-        using var scope = api.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var product = Product.Create(stock);
-        db.Products.Add(product);
-        await db.SaveChangesAsync();
-        return product.Id;
-    }
-
-    private async Task<int> StockAsync(Guid id)
-    {
-        using var scope = api.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        return await db.Products.Where(product => product.Id == id).Select(product => product.Stock).SingleAsync();
-    }
-
-    private sealed class LosesFirstCommit : DbTransactionInterceptor
-    {
-        private int commits;
-
-        public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction,
-            TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default) =>
-            Interlocked.Increment(ref commits) == 1 ? throw new NpgsqlException("Lost.", new IOException()) : new(result);
-    }
-
-    private sealed class Deadlocks : DbCommandInterceptor
-    {
-        private int count;
-
-        public int Count => count;
-
-        public override Task CommandFailedAsync(
-            DbCommand command, CommandErrorEventData eventData, CancellationToken cancellationToken = default)
-        {
-            if (eventData.Exception is PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected })
-                Interlocked.Increment(ref count);
-            return Task.CompletedTask;
-        }
-    }
-}
-'@
-        }
-        foreach ($file in $shop.Keys) { $target = Join-Path $plain $file; New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null; [IO.File]::WriteAllText($target, $shop[$file]) }
-        $edits = @(
-            @('src/Todo.Api/Program.cs', '    .AddOrdersModule();', "    .AddOrdersModule();`nTodo.Api.Modules.Catalog.CatalogModule.AddCatalogModule(builder.Services);"),
-            @('src/Todo.Api/Common/Database/AppDbContext.cs', '    public DbSet<Order> Orders', "    public DbSet<Modules.Catalog.Domain.Products.Product> Products => Set<Modules.Catalog.Domain.Products.Product>();`n    public DbSet<Order> Orders"),
-            @('src/Todo.Api/Modules/Orders/Domain/Orders/Order.cs', '    public static Order Place(', "    public static Order Place(Guid customerId, IReadOnlyList<OrderItem> items) =>`n        Place(customerId, `"A-1`", items.Sum(item => item.Quantity));`n`n    public static Order Place("),
-            @('src/Todo.Api/Modules/Orders/Domain/Orders/OrderErrors.cs', '    public static readonly Error AlreadyCancelled', "    public static Error OutOfStock(Guid productId) =>`n        new(`"Orders.OutOfStock`", `$`"Product {productId} is out of stock.`", ErrorType.Conflict);`n`n    public static readonly Error AlreadyCancelled"))
-        foreach ($edit in $edits) { $target = Join-Path $plain $edit[0]; [IO.File]::WriteAllText($target, [IO.File]::ReadAllText($target).Replace($edit[1], $edit[2])) }
-        Push-Location $plain
-        try {
-            $output = & { $ErrorActionPreference = 'Continue'; & dotnet ef migrations add Catalog --project src/Todo.Api --output-dir Common/Database/Migrations 2>&1 | ForEach-Object { "$_" } }
-            $output += & { $ErrorActionPreference = 'Continue'; & dotnet test Todo.Api.slnx --nologo --logger 'console;verbosity=normal' --filter 'FullyQualifiedName~CounterTests|FullyQualifiedName~ArchitectureTests' 2>&1 | ForEach-Object { "$_" } }
-        } finally { Pop-Location }
-        Check 'the counter code in dotnet.md: buyers at once each get a piece while stock is left, never more than there is, and it fits the architecture tests' ($LASTEXITCODE -eq 0 -and
-            @($output -match '^\s*Passed .*CounterTests\.').Count -eq 5) ($output -match 'error|Failed|Expected|Actual')
-
         $output = & $dev start -Dashboard
         Check 'dev.ps1 starts the API' ($LASTEXITCODE -eq 0) $output
         $output = & $dev send user POST api/orders '{"reference":"A-1","quantity":2}'
@@ -920,7 +694,7 @@ public sealed class CounterTests(ApiFactory api) : IClassFixture<ApiFactory>
         $exit = $LASTEXITCODE; $left = & $sql postgres "SELECT count(*) FROM users.users WHERE username LIKE 'rehearsal%'"
         $kept = @(docker volume ls -q --filter 'name=two-servers-' | Where-Object { $_ -notin $volumes })
         Check 'the second-server rehearsal passes every check, on a clone that leaves this deploy alone and no volume behind' ($exit -eq 0 -and -not $kept -and "$output" -match 'SUMMARY: all passed' -and "$output" -notmatch 'NOT RUN' -and "$left" -eq '0' -and [IO.File]::ReadAllText((Join-Path $root '.deploy\current')) -eq $current) ($output, "rehearsal accounts in this deploy: $left", "volumes left: $kept")
-    } else { Write-Output 'NOT RUN: the counter code, dev.ps1 and deploy.ps1 (no Linux containers: Docker is off, or this is a Windows runner)' }
+    } else { Write-Output 'NOT RUN: dev.ps1 and deploy.ps1 (no Linux containers: Docker is off, or this is a Windows runner)' }
 } finally {
     if (Test-Path -LiteralPath $dev) { & $dev stop }
     if (Test-Path -LiteralPath (Join-Path $root '.deploy')) {   # its containers, volumes and image

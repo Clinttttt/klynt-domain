@@ -1,4 +1,4 @@
-using Project.Api.Common.Domain;
+using Project.Common.Domain;
 
 namespace Project.Api.Modules.Orders.Domain.Orders;
 

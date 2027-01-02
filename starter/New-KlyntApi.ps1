@@ -35,24 +35,27 @@ Get-ChildItem -LiteralPath $starter -Recurse -File -Force |
         $plan.Add([pscustomobject]@{ Source = $_.FullName; Target = $target })
     }
 $shared = [ordered]@{
-    'templates\dotnet\Result.example.cs'              = 'src\Project.Api\Common\Domain\Result.cs'
-    'templates\dotnet\ApiResults.example.cs'          = 'src\Project.Api\Common\Web\ApiResults.cs'
-    'templates\dotnet\Endpoints.example.cs'           = 'src\Project.Api\Common\Web\Endpoints.cs'
-    'templates\dotnet\ValidatorExtensions.example.cs' = 'src\Project.Api\Common\ValidatorExtensions.cs'
-    'templates\dotnet\ArchitectureTests.example.cs'   = 'tests\Project.Api.Tests\ArchitectureTests.cs'
+    'templates\dotnet\Result.example.cs'              = 'src\Project.Common\Domain\Result.cs'
+    'templates\dotnet\ApiResults.example.cs'          = 'src\Project.Common\Web\ApiResults.cs'
+    'templates\dotnet\Endpoints.example.cs'           = 'src\Project.Common\Web\Endpoints.cs'
+    'templates\dotnet\ValidatorExtensions.example.cs' = 'src\Project.Common\ValidatorExtensions.cs'
+    'templates\dotnet\ArchitectureTests.example.cs'   = 'tests\Project.ArchitectureTests\ArchitectureTests.cs'
 }
 foreach ($entry in $shared.GetEnumerator()) {
     $plan.Add([pscustomobject]@{ Source = Join-Path $klyntRoot $entry.Key; Target = $entry.Value })
 }
 
 $secretsId = [guid]::NewGuid().ToString()
+# Todo.Api gives Todo.Common and Todo.UnitTests; a name without .Api keeps the whole name.
+$base = $Name -replace '\.Api$', ''
+function Rename([string]$text) { [regex]::Replace($text.Replace('Project.Api', $Name), '(?<![\w.])Project\.(?=(Common|ArchitectureTests|UnitTests|IntegrationTests)\b)', "$base.") }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $kept = New-Object 'System.Collections.Generic.List[string]'; $written = New-Object 'System.Collections.Generic.List[string]'
 foreach ($item in $plan) {
-    $file = $item.Target.Replace('Project.Api', $Name); $target = Join-Path $Path $file
+    $file = Rename $item.Target; $target = Join-Path $Path $file
     if (Test-Path -LiteralPath $target) { $kept.Add($target); continue }
     $text = [IO.File]::ReadAllText($item.Source)
-    $text = $text.Replace('Project.Api', $Name).Replace('KLYNT_USER_SECRETS_ID', $secretsId)
+    $text = (Rename $text).Replace('KLYNT_USER_SECRETS_ID', $secretsId)
     if (-not $Delivery -and $item.Target -eq '.klynt\verification.md') {   # the note describes only the files this project has
         $text = $text -replace ' CI runs the same on every push, and `test-before\.ps1` on every pull request \(a `refactor` label allows a change without a test\)\.', '' -replace '(?ms)^## Deploy and load\r?\n.*?(?=^## )', ''
     }
@@ -93,11 +96,10 @@ if ($missing) { Write-Output "Not ready on this PC: $($missing -join '; '). Ask 
 Write-Output 'Next: dotnet test (needs Docker). To try the running API: .\dev.ps1 start. Modules/Users is the sign-in: register, log in, refresh, log out. First admin, after registering, in the database:'
 Write-Output "  UPDATE users.users SET role = 'Admin' WHERE username = '<username in lower case>';"
 Write-Output 'Then replace the Orders example with the real feature, keeping its shape. Start by reading, in Modules/Orders: OrdersModule.cs,'
-Write-Output '  Features/Orders/PlaceOrder.cs, Features/Orders/GetOrderById.cs, Domain/Orders/Order.cs, Domain/Orders/OrderErrors.cs, Database/OrderConfiguration.cs;'
-Write-Output '  Common/Database/AppDbContext.cs; in the tests: OrdersTests.cs, ApiFactory.cs, TestAuthHandler.cs. Leave ArchitectureTests.cs unread:'
+Write-Output '  Features/Orders/PlaceOrder.cs, Features/Orders/GetOrderById.cs, Domain/Orders/Order.cs, Domain/Orders/OrderErrors.cs, Database/OrderConfiguration.cs,'
+Write-Output '  Database/OrdersDbContext.cs; in the tests: OrderTests.cs, OrdersTests.cs, ApiFactory.cs, TestAuthHandler.cs. Leave ArchitectureTests.cs unread:'
 Write-Output '  a failure names the file and the fix. When the feature is written, delete'
-Write-Output '  Modules/Orders, its two lines and using in Program.cs, its using and DbSet in AppDbContext, Common/Database/Migrations, and OrderTests.cs and'
-Write-Output '  OrdersTests.cs in the tests, then run'
-Write-Output "  dotnet ef migrations add Initial --project src/$Name --output-dir Common/Database/Migrations"
+Write-Output '  Modules/Orders, its two lines and using in Program.cs, and the Orders folders in the tests. Each new module gets its own first migration:'
+Write-Output "  dotnet ef migrations add Initial --project src/$Name --context InvoicesDbContext --output-dir Modules/Invoices/Database/Migrations"
 Write-Output 'Elsewhere Orders is only an example, in dev.ps1: its usage notes and its Git Bash message.'
 if ($Delivery) { Write-Output 'tests/load/load.js and the "read orders" step of deploy.ps1 call /api/orders: point them at the real feature.' }

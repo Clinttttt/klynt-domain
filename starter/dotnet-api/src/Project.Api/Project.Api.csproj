@@ -3,17 +3,15 @@
     <UserSecretsId>KLYNT_USER_SECRETS_ID</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="EFCore.NamingConventions" />
-    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Project.Api.Tests" />
+    <ProjectReference Include="..\Project.Common\Project.Common.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Project.ArchitectureTests" />
+    <InternalsVisibleTo Include="Project.UnitTests" />
+    <InternalsVisibleTo Include="Project.IntegrationTests" />
   </ItemGroup>
 </Project>

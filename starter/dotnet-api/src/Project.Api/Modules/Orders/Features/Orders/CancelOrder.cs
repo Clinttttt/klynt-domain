@@ -1,26 +1,32 @@
 using Microsoft.EntityFrameworkCore;
-using Project.Api.Common.Auth;
-using Project.Api.Common.Database;
-using Project.Api.Common.Domain;
-using Project.Api.Common.Web;
+using Project.Api.Modules.Orders.Database;
 using Project.Api.Modules.Orders.Domain.Orders;
+using Project.Common.Auth;
+using Project.Common.Domain;
+using Project.Common.Web;
 
 namespace Project.Api.Modules.Orders.Features.Orders;
 
 internal sealed record CancelOrderCommand(Guid OrderId);
 
-internal sealed class CancelOrderCommandHandler(AppDbContext db, CurrentUser user, TimeProvider clock)
+internal sealed class CancelOrderCommandHandler(OrdersDbContext db, CurrentUser currentUser, TimeProvider timeProvider)
 {
-    public async Task<Result> Handle(CancelOrderCommand command, CancellationToken ct)
+    public async Task<Result> Handle(CancelOrderCommand command, CancellationToken cancellationToken)
     {
-        var order = await db.Orders.SingleOrDefaultAsync(
-            o => o.Id == command.OrderId && o.CustomerId == user.Id, ct);
-        if (order is null) return OrderErrors.NotFound(command.OrderId);
+        Order? order = await db.Orders.SingleOrDefaultAsync(
+            o => o.Id == command.OrderId && o.CustomerId == currentUser.Id, cancellationToken);
+        if (order is null)
+        {
+            return OrderErrors.NotFound(command.OrderId);
+        }
 
-        var cancelled = order.Cancel(clock.GetUtcNow());
-        if (!cancelled.IsSuccess) return cancelled;
+        Result cancelled = order.Cancel(timeProvider.GetUtcNow());
+        if (!cancelled.IsSuccess)
+        {
+            return cancelled;
+        }
 
-        await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
 }
@@ -28,7 +34,9 @@ internal sealed class CancelOrderCommandHandler(AppDbContext db, CurrentUser use
 internal sealed class CancelOrderEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/api/orders/{id:guid}/cancel",
-            async (Guid id, CancelOrderCommandHandler handler, CancellationToken ct) =>
-                (await handler.Handle(new CancelOrderCommand(id), ct)).ToHttpResult());
+        app.MapPost("/api/orders/{id:guid}/cancel", async (
+            Guid id,
+            CancelOrderCommandHandler handler,
+            CancellationToken cancellationToken) =>
+            (await handler.Handle(new CancelOrderCommand(id), cancellationToken)).ToHttpResult());
 }

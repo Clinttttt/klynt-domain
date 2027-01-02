@@ -1,5 +1,5 @@
 # Proves that the evaluation fixtures and graders still separate right from wrong, without running any agent:
-# the weak and mixed projects build from today's starter, the static placement and leak checks pass the right references and fail each wrong one,
+# the weak and mixed projects build from the pinned starter, the static placement and leak checks pass the right references and fail each wrong one,
 # the grader's test step fails a missing WPF feature, a wrong one, a skipped test, a removed test and a crashed test host,
 # and, with Docker running Linux containers, the hidden tests fail on the weak and bare projects and pass on the right solution,
 # the entity-rule test catches a cancelled rule decided in the handler, even through a renamed helper, and tells it from no evidence,

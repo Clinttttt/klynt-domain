@@ -1,18 +1,25 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Project.Api.Common;
-using Project.Api.Common.Auth;
-using Project.Api.Common.Web;
 using Project.Api.Modules.Orders;
 using Project.Api.Modules.Users;
+using Project.Common;
+using Project.Common.Auth;
+using Project.Common.Database;
+using Project.Common.Web;
 
-var builder = WebApplication.CreateBuilder(args);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-builder.Services
-    .AddCommon(builder.Configuration)
-    .AddUsersModule()
-    .AddOrdersModule();
+builder.Services.AddOpenApi();
+builder.Services.AddCommonInfrastructure(builder.Configuration, "Project.Api");
+builder.Services.AddUsersModule();
+builder.Services.AddOrdersModule();
 
-var app = builder.Build();
+WebApplication app = builder.Build();
+
+if (args.Contains("--migrate"))
+{
+    await app.Services.ApplyModuleMigrationsAsync();
+    return;
+}
 
 app.UseTrustedProxyForwarding();
 app.UseExceptionHandler(new ExceptionHandlerOptions
@@ -28,7 +35,9 @@ app.UseCsrfProtection();
 app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
+{
     app.MapOpenApi().AllowAnonymous();
+}
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") })
@@ -36,6 +45,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check 
 
 app.MapUsersEndpoints();
 app.MapOrdersEndpoints();
-app.Run();
+
+await app.RunAsync();
 
 public partial class Program;

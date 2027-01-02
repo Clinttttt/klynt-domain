@@ -6,7 +6,7 @@ House rules for anything a browser calls: sign-in from a browser, CORS, security
 
 - Tokens live in HttpOnly, Secure, `SameSite=Lax` cookies that the API sets, never in `localStorage` or `sessionStorage`, which any injected script can read. With an identity provider, the backend keeps its tokens (backend-for-frontend).
 - On a 401, call `POST /api/users/refresh` once, then repeat the request; requests that fail together share one refresh. Refresh answers 401: go to sign-in. It answers 409: another tab has just refreshed, so repeat the request.
-- Cookie sign-in needs CSRF protection on every state-changing request: ASP.NET Core antiforgery with the token sent in a header. The .NET starter does both ([.NET API](../../architecture/backend/dotnet-api.md#sign-in)).
+- Cookie sign-in needs CSRF protection on every state-changing request: ASP.NET Core antiforgery with the token sent in a header. The .NET starter does both ([.NET sign-in](../../architecture/backend/dotnet-sign-in.md)).
 - Mobile apps are not browsers: tokens there go in the platform's secure storage.
 - Same origin first: serve the SPA from the API's origin, and in development proxy `/api` through the dev server. Then CORS is not needed.
 - When CORS is needed, list the exact origins from configuration. `SetIsOriginAllowed(_ => true)` with credentials lets any site call the API as the user.

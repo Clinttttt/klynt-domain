@@ -1,5 +1,5 @@
-using Project.Api.Common.Domain;
 using Project.Api.Modules.Users.Contracts;
+using Project.Common.Domain;
 
 namespace Project.Api.Modules.Users.Domain.Users;
 

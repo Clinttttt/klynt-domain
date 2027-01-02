@@ -1,7 +1,8 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace Project.Api.Common.Web;
+namespace Project.Common.Web;
 
 [ApiController]
 [Route("api/[controller]")]

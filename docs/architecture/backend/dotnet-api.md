@@ -11,23 +11,23 @@ Place new code by this table before the first edit. In an existing project, keep
 | Endpoint / controller | bind the request, declare the auth policy, call one handler, map its result to HTTP | uses `DbContext`, branches on business data, or grows past ~15 lines → move the logic into the handler |
 | Handler (one per use case) | run the use case: load, call domain methods, save, return a result | takes `HttpContext`, `ClaimsPrincipal` or `IFormFile`, returns `IResult`/`IActionResult`, or calls another handler → take plain values, return a result |
 | Domain entity | invariants and state changes, exposed as methods | state set from outside (`order.Status = ...`), EF attributes, I/O → add a method such as `order.Cancel(now)` |
-| `Common/` | what every module uses: `DbContext`, sign-in checks, error responses, clients shared by 2+ modules | names a module, or holds business rules → move it into the module |
+| `Project.Common` | what every module uses: sign-in checks, error responses, clients shared by 2+ modules | holds business rules → move it into the module |
 | `Program.cs` | one line per module, and the middleware order | logic → move it to its owner |
 
 - Expected failures (not found, conflict, validation, forbidden) return as a result value; unexpected faults stay exceptions, handled once at the HTTP boundary as ProblemDetails.
 - Authorization happens twice: the endpoint declares the policy, the handler scopes every query to the current user or tenant.
-- A module is a business area with its own data and rules, in its own database schema: Catalog, Orders and Delivery are three, not one Orders. Other modules use only its `Contracts/`: interfaces, records and constants. When they need more, add it there and implement it inside the module.
+- A module is a business area with its own data and rules, in its own `DbContext` and database schema: Catalog, Orders and Delivery are three, not one Orders. Other modules use only its `Contracts/`: interfaces, records and constants. When they need more, add it there and implement it inside the module.
 - A use case is one route. Same steps with a different value are one: `ChangeRole`, not `MakeAdmin` and `MakeMember`. Different rules are two: `PackOrder`, `CancelOrder`.
 - A use case never calls another one. Behavior two use cases share goes to the entity, a provider, or a domain event.
-- A feature folder holds one file per use case, a provider they share (`JwtProvider`), and the class behind a contract. A response record stays in the file of the use case that returns it; cookies, options and rate limits go to `Common/`. A timed job is a `BackgroundService` in its use case's file that calls the handler.
+- A feature folder holds one file per use case, a provider they share (`JwtProvider`), and the class behind a contract. A response record stays in the file of the use case that returns it; cookies, options and rate limits go to `Project.Common`. A timed job is a `BackgroundService` in its use case's file that calls the handler.
 - Entities inherit `Entity` (`public Guid Id { get; private init; } = Guid.CreateVersion7();`), are created through a factory method that enforces invariants, and change state through methods. Time arrives as a parameter, stored as UTC. EF mapping lives in the module's `Database/`.
 - Error codes live in one catalog per entity, next to it: `OrderErrors.NotFound(id)`, `OrderErrors.AlreadyCancelled`.
 - Input rules live in the use case's FluentValidation validator and check shape: required, length, format, range. The handler starts with `ValidateToErrorAsync`, or `ValidationBehavior` runs them (mediator); each field stops at its first error. A list also needs `RuleForEach(c => c.Items).NotNull()`. Business rules stay in the entity, uniqueness in the database.
 - Reads use `AsNoTracking()` and project straight into the response record.
 - A number that many requests change at once (stock, seats, a balance) changes in one conditional `UPDATE`. Loading and saving it answers 409 to a buyer while stock is left. Code: [Counters](../../stacks/backend/dotnet.md#counters).
-- `TimeProvider` for time (`FakeTimeProvider` in tests). `CurrentUser` in `Common/Auth/` reads claims; handlers take it as a dependency.
+- `TimeProvider` for time (`FakeTimeProvider` in tests). `CurrentUser` reads claims; handlers take it as a dependency.
 
-Copy `templates/dotnet/ArchitectureTests.example.cs` into the test project. It checks this placement, module boundaries and migrations ([Enforcement](../../verification/checks.md)). A failure names the file and the fix, so do not read the tests first.
+Copy `templates/dotnet/ArchitectureTests.example.cs` into `tests/Project.ArchitectureTests`. It checks this placement, module boundaries and migrations ([Enforcement](../../verification/checks.md)). A failure names the file and the fix, so do not read the tests first.
 
 ## Start and layout
 
@@ -41,28 +41,26 @@ It creates the solution, its build settings, [build checks](../../verification/c
 
 Add `-Delivery` for CI, deployment or a load test. It also creates a GitHub workflow that runs the tests on every push and the base branch's `test-before.ps1` on every pull request, Dependabot, `deploy.ps1` with `compose.yaml`, a load test ([Deploy and maintain](#deploy-and-maintain)), and `agent.ps1` for unattended tasks ([Nobody watching](../../core/trust-model.md#nobody-watching)). To add them later, run the starter with the same `-Name` and `-Delivery` in an empty folder and copy what is missing.
 
-A modular monolith: one project, a folder per module (a business area), a file per use case:
+A modular monolith: one API project with a folder per module, one class library for what modules share, a file per use case. `Todo.Api` gives `Todo.Common`; a name without `.Api` is kept whole:
 
 ```text
+src/Project.Common/                    Auth, Database, Domain (Entity, Result), Web, ValidatorExtensions
 src/Project.Api/
 ├── Program.cs                         one line per module, the middleware order
-├── Common/
-│   ├── Auth/                          JWT check, AuthCookies, CurrentUser, Csrf
-│   ├── Database/                      AppDbContext, Migrations/
-│   ├── Domain/                        Entity, Result
-│   ├── Web/                           IEndpoint, ApiResults, RateLimiting, TrustedProxies, GlobalExceptionHandler
-│   └── ValidatorExtensions.cs
 └── Modules/{Module}/
     ├── {Module}Module.cs              Add{Module}Module() and Map{Module}Endpoints()
     ├── Permissions.cs                 only when roles grant different actions
     ├── Contracts/                     the only part other modules may use
     ├── Domain/{Area}/                 entities, {Entity}Errors.cs
-    ├── Database/                      EF Core configurations, in the module's schema
+    ├── Database/                      {Module}DbContext, Schemas, configurations, Migrations/
     └── Features/{Area}/{UseCase}.cs   command or query, response, validator (only with input rules), handler, endpoint
+tests/Project.ArchitectureTests/       structure; the owner approves changes
+tests/Project.UnitTests/               entities and rules, no database
+tests/Project.IntegrationTests/        routes against a real PostgreSQL
 ```
 
 - Types carry the use case's full name: `CancelOrder.cs` holds `CancelOrderCommand`, `CancelOrderCommandHandler` and `CancelOrderEndpoint`; a read has `...Query` and `...QueryHandler`. `AddUseCases` registers the module's classes whose names end in `Handler`, and its validators; `MapEndpoints` maps its endpoints.
-- A new module: copy `OrdersModule.cs`, add its two lines to `Program.cs` and its `DbSet`s to `AppDbContext`, and name its schema in `ToTable("invoices", "billing")`.
+- A new module: copy `OrdersModule.cs`, `OrdersDbContext.cs` and `Schemas.cs`, add its two lines to `Program.cs`, and create its own first migration: `dotnet ef migrations add Initial --project src/Todo.Api --context BillingDbContext --output-dir Modules/Billing/Database/Migrations`. The owner adds that folder to `.codex/config.toml`.
 - A file past ~200 lines becomes a folder with one file per type.
 - `ToHttpResult()` and `ToCreated(...)` return typed results, so OpenAPI lists every response. An endpoint that does more states its return type: `async Task<Results<NoContent, ApiProblem>> (...) =>`.
 
@@ -84,65 +82,60 @@ namespace Project.Api.Modules.Orders.Features.Orders;
 
 internal sealed record CancelOrderCommand(Guid OrderId);
 
-internal sealed class CancelOrderCommandHandler(AppDbContext db, CurrentUser user, TimeProvider clock)
+internal sealed class CancelOrderCommandHandler(OrdersDbContext db, CurrentUser currentUser, TimeProvider timeProvider)
 {
-    public async Task<Result> Handle(CancelOrderCommand command, CancellationToken ct)
+    public async Task<Result> Handle(CancelOrderCommand command, CancellationToken cancellationToken)
     {
-        var order = await db.Orders.SingleOrDefaultAsync(
-            o => o.Id == command.OrderId && o.CustomerId == user.Id, ct);
-        if (order is null) return OrderErrors.NotFound(command.OrderId);
+        Order? order = await db.Orders.SingleOrDefaultAsync(
+            o => o.Id == command.OrderId && o.CustomerId == currentUser.Id, cancellationToken);
+        if (order is null)
+        {
+            return OrderErrors.NotFound(command.OrderId);
+        }
 
-        var cancelled = order.Cancel(clock.GetUtcNow());
-        if (!cancelled.IsSuccess) return cancelled;
+        Result cancelled = order.Cancel(timeProvider.GetUtcNow());
+        if (cancelled.IsSuccess)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
 
-        await db.SaveChangesAsync(ct);
-        return Result.Success();
+        return cancelled;
     }
 }
 
 internal sealed class CancelOrderEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/api/orders/{id:guid}/cancel",
-            async (Guid id, CancelOrderCommandHandler handler, CancellationToken ct) =>
-                (await handler.Handle(new CancelOrderCommand(id), ct)).ToHttpResult());
+        app.MapPost("/api/orders/{id:guid}/cancel", async (
+            Guid id, CancelOrderCommandHandler handler, CancellationToken cancellationToken) =>
+            (await handler.Handle(new CancelOrderCommand(id), cancellationToken)).ToHttpResult());
 }
 ```
 
-With a mediator, the command implements `ICommand`, the handler implements `ICommandHandler<CancelOrderCommand>`, the endpoint takes `ISender` and calls `sender.Send(command, ct)`, and validation runs in `ValidationBehavior`, which skips requests that return no `Result`.
+Explicit types and braces always; the build refuses `var` and an `if` without braces.
+
+With a mediator, the command implements `ICommand`, the handler implements `ICommandHandler<CancelOrderCommand>`, the endpoint takes `ISender` and calls `sender.Send(command, cancellationToken)`, and validation runs in `ValidationBehavior`, which skips requests that return no `Result`.
 
 ## Sign-in
 
-`Modules/Users` signs people in to a web app with username and password: `POST /api/users/register`, `/login`, `/refresh`, `/logout`, and `GET /api/users/me`, which the frontend calls on start.
-
-- Signing in creates two tokens, both in HttpOnly cookies, which no script can read: a JWT access token for 15 minutes, and a random refresh token for 7 days, stored as a hash.
-- When a request answers 401, the frontend calls `POST /api/users/refresh` once and repeats the request. Each refresh replaces both tokens and reads the user again.
-- Logout ends the refresh token, and a role change applies at the next refresh: an access token already issued keeps working until it expires.
-- `Jwt:SecretKey` signs the tokens: at least 64 random characters, one key for every server. The API does not start without it. `dev.ps1` and `deploy.ps1` create their own; otherwise use `dotnet user-secrets`, and a secret store when deployed.
-- A signed-in request that changes data repeats the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header.
-- Rate limits are policies in `Common/Web/RateLimiting.cs`, put on an endpoint with `RequireRateLimiting`; a handler holds none. Sign-in and register allow 30 attempts a minute per address (`SignInAttemptsPerMinute`), then answer 429 with `Retry-After`.
-- Passwords have at least 15 characters, NIST SP 800-63B-4's minimum without a second factor.
-- First admin: register, run `UPDATE users.users SET role = 'Admin' WHERE username = 'ana';` on the database (usernames are stored in lower case), sign in again.
-- Deployed: keep the Data Protection keys in shared storage, or a deployment makes the CSRF tokens of open pages wrong. Behind a proxy, set `ForwardedHeaders:TrustedProxies` to its address or network (`deploy.ps1` does), or all users share one sign-in limit. No wider range: a client inside it can fake its address.
-- Mobile apps, other services and company accounts: an identity provider (OpenID Connect) proves who calls, and `users` holds the role. Find the user by issuer and user id, never by email; put its GUID and role in the claims.
-- A project without sign-in copies the starter's `Modules/Users`, `Common/Auth`, `Common/Web/RateLimiting.cs` and their lines in `Program.cs`.
+`Modules/Users` is ready to use: register, sign in, refresh, sign out. Before changing it, adding an admin, or connecting a frontend, a mobile app or company accounts: [.NET sign-in](dotnet-sign-in.md).
 
 ## Deploy and maintain
 
 - `/health/live` answers while the process runs; `/health/ready` also needs the database.
 - Database commands retry transient errors (`EnableRetryOnFailure`), such as a lost connection. Explicit transactions: [PostgreSQL](../../stacks/databases/postgresql.md), Transactions and concurrency.
-- With `-Delivery`, `deploy.ps1` rehearses a release on this PC with the steps a server runs (Ship in [Workflows](../../workflows.md)). The image comes from `dotnet publish /t:PublishContainer` and runs as a non-root user. The CSRF keys live in the `home` volume, and the JWT key in `.deploy/settings`, so a deploy keeps everyone signed in. The API connects with its own role, which reads and writes rows only; migrations keep the owner role. `backup`, `restore-test` and the `load` tests (capacity, spike, soak) measure what [Scaling](../scaling.md) acts on.
+- With `-Delivery`, `deploy.ps1` rehearses a release on this PC with the steps a server runs (Ship in [Workflows](../../workflows.md)). The image comes from `dotnet publish /t:PublishContainer` and runs as a non-root user. The CSRF keys live in the `home` volume, and the JWT key in `.deploy/settings`, so a deploy keeps everyone signed in. The API connects with its own role, which reads and writes rows only; the new image applies every module's migrations first, started with `--migrate`, as the owner role. `backup`, `restore-test` and the `load` tests (capacity, spike, soak) measure what [Scaling](../scaling.md) acts on.
 - Metrics, traces, logs: [Scaling](../scaling.md), Signals.
 
 ## Templates
 
 The starter has the first three rows and the architecture tests. Copy from `templates/dotnet/` when a trigger fires; a project with its own version keeps it.
 
-| File | Copy when | Into | Then |
+| File | Copy when | Into `Project.Common` | Then |
 | --- | --- | --- | --- |
-| `Result.example.cs`, `ApiResults.example.cs` | no result type | `Common/Domain/`, `Common/Web/` | |
-| `Endpoints.example.cs` | Minimal APIs | `Common/Web/` | `AddUseCases(typeof(OrdersModule))`, `app.MapEndpoints(typeof(OrdersModule))` |
-| `ValidatorExtensions.example.cs` | input rules and no mediator | `Common/` | inject `IValidator<PlaceOrderCommand>` into the handler |
-| `Messaging.example.cs` | its row in Code structure | `Common/Messaging/` | `AddMediatR(o => { o.RegisterServicesFromAssembly(assembly); o.AddOpenBehavior(typeof(ValidationBehavior<,>)); })` |
-| `ApiBaseController.example.cs` | controllers | `Common/Web/` | without a mediator, drop `Sender` and take `[FromServices] CancelOrderCommandHandler handler` |
-| `PermissionAuthorization.example.cs`, `Permissions.example.cs` | its row in Code structure | `Common/Auth/`, `Modules/{Module}/` | in the module: `AddPermissions(Permissions.ByRole)`; `.RequirePermission(Permissions.Update)`; the owner lists the file in `.codex/config.toml` |
+| `Result.example.cs`, `ApiResults.example.cs` | no result type | `Domain/`, `Web/` | |
+| `Endpoints.example.cs` | Minimal APIs | `Web/` | `AddUseCases(typeof(OrdersModule))`, `app.MapEndpoints(typeof(OrdersModule))` |
+| `ValidatorExtensions.example.cs` | input rules and no mediator | its root | inject `IValidator<PlaceOrderCommand>` into the handler |
+| `Messaging.example.cs` | its row in Code structure | `Messaging/` | `AddMediatR(o => { o.RegisterServicesFromAssembly(assembly); o.AddOpenBehavior(typeof(ValidationBehavior<,>)); })` |
+| `ApiBaseController.example.cs` | controllers | `Web/` | without a mediator, drop `Sender` and take `[FromServices] CancelOrderCommandHandler handler` |
+| `PermissionAuthorization.example.cs`, `Permissions.example.cs` | its row in Code structure | `Auth/`; `Modules/{Module}/` in the API | in the module: `AddPermissions(Permissions.ByRole)`; `.RequirePermission(Permissions.Update)`; the owner lists the file in `.codex/config.toml` |

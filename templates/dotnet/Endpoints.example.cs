@@ -1,7 +1,9 @@
 using FluentValidation;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace Project.Api.Common.Web;
+namespace Project.Common.Web;
 
 public interface IEndpoint
 {
@@ -12,8 +14,13 @@ public static class ModuleExtensions
 {
     public static IServiceCollection AddUseCases(this IServiceCollection services, Type module)
     {
-        foreach (var type in ClassesIn(module))
-            if (type.Name.EndsWith("Handler", StringComparison.Ordinal)) services.TryAddScoped(type);
+        foreach (Type type in ClassesIn(module))
+        {
+            if (type.Name.EndsWith("Handler", StringComparison.Ordinal))
+            {
+                services.TryAddScoped(type);
+            }
+        }
 
         return services.AddValidatorsFromAssembly(
             module.Assembly, filter: found => IsIn(module, found.ValidatorType), includeInternalTypes: true);
@@ -21,8 +28,10 @@ public static class ModuleExtensions
 
     public static IEndpointRouteBuilder MapEndpoints(this IEndpointRouteBuilder app, Type module)
     {
-        foreach (var endpoint in ClassesIn(module).Where(type => type.IsAssignableTo(typeof(IEndpoint))))
+        foreach (Type endpoint in ClassesIn(module).Where(type => type.IsAssignableTo(typeof(IEndpoint))))
+        {
             ((IEndpoint)Activator.CreateInstance(endpoint)!).MapEndpoint(app);
+        }
 
         return app;
     }

@@ -36,10 +36,8 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
-      - name: dotnet-ef and cloudflared, pinned
+      - name: cloudflared, pinned
         run: |
-          dotnet tool install --global dotnet-ef --version 11.0.1
-          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
           curl -fsSL -o "$RUNNER_TEMP/cloudflared" https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64
           echo "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2  $RUNNER_TEMP/cloudflared" | sha256sum -c -
           sudo install -m 755 "$RUNNER_TEMP/cloudflared" /usr/local/bin/cloudflared

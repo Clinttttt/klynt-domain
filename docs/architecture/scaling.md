@@ -50,7 +50,7 @@ The starter is set up for one server. Before a second one runs, each item passes
 
 | Item | Check |
 | --- | --- |
-| Data Protection (CSRF) keys in shared storage, and one `Jwt:SecretKey` ([.NET API](backend/dotnet-api.md), Sign-in) | sign in on server 1, then change something on server 2: no 400 or 401 |
+| Data Protection (CSRF) keys in shared storage, and one `Jwt:SecretKey` ([.NET sign-in](backend/dotnet-sign-in.md)) | sign in on server 1, then change something on server 2: no 400 or 401 |
 | Forwarded headers | the sign-in limit counts the client's address, not the proxy's |
 | Rate limits count per server | the effective limit is noted (per server times servers), or the limit moves to the edge |
 | Pool budget | the sum of `Max Pool Size` across servers stays below `max_connections`, with room for migrations and admin |
